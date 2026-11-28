@@ -166,7 +166,7 @@ ok('2026 rows read as abbreviations, every number on the league\'s A+-to-F scale
   && APP.includes('grade(c4Vals,c4Of(r.t),true)') && APP.includes('c4lg?grade(pctVals,r.pct,true):liqColor(r.pct)'), true);
 
 ok('2026 on, the list is followed by a team dropdown and that team\'s calls, read on demand',
-  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''") && APP.includes('pw=ok?(w.esp-w.missed-avgW)/10:0') && APP.includes('type=lineupiq&seasonId=${season}&v=3&calls=${team}')
+  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''") && APP.includes('cw=(r-e)*cost/10, gw=w.esp-w.missed, pw=(gw-avgW)/10, c4w=(cw+pw)/2') && APP.includes('type=lineupiq&seasonId=${season}&v=3&calls=${team}')
   && APP.includes('<select id="liq-team-select" onchange="_liqTeam=this.value;renderLineupIQ()">'), true);
 
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');

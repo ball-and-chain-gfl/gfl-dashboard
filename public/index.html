@@ -136,7 +136,7 @@
     /* A full-width row button: scaling it reads as the row twitching. The
        locker room's team picker is the same shape. */
     .lr-pick-b:active,.rp-cell:active,
-    .coaching-row:active,.hm-row:active,.dm-row:active,.tn-row:active,
+    .coaching-row:active,.hm-row:active,.dm-row:active,.tn-row:active,.lc-wkrow:active,
     .sb-row:active,.lh-row:active,.nt-card:active,.gfl-egg:active,#logo:active,
     /* the plant is a <g> inside the locker-room svg: a scale there is in user
        units against the whole drawing, so it shifted the pot rather than
@@ -6746,14 +6746,26 @@
     .lc-bad .lc-pts,.lc-empty .lc-n,.lc-empty .lc-pts{color:var(--red);}
     .lc-good .lc-pts{color:var(--green);}
     .lc-short{display:none;}
-    /* each week's share of C4: the calls and points halves as the formula */
-    .lc-sum{padding:2px 0 12px;}
-    .lc-wf{padding:0 0 6px;margin-bottom:4px;border-bottom:1px dashed var(--border);}
-    .lc-f{display:grid;grid-template-columns:52px minmax(0,1fr) 56px;align-items:baseline;gap:8px;padding:2px 0;}
-    .lc-fl{font-family:'Inter',sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);}
-    .lc-fx{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
-    .lc-fv{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;}
-    .lc-sum .lc-fv{font-size:14px;}
+    /* each week's share of C4: the formula once, then a row a week */
+    .lc-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;padding:10px 12px;margin:0 0 12px;border:1px solid var(--border);border-radius:4px;font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
+    .lc-key b{color:var(--text);font-weight:700;}
+    .lc-key em{font-style:normal;font-weight:700;color:#E0B67B;}
+    .lc-tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+    .lc-tab th{font-family:'Inter',sans-serif;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text3);text-align:right;padding:0 6px 8px;white-space:nowrap;}
+    .lc-tab td{font-size:13px;text-align:right;padding:9px 6px;border-top:1px solid var(--border);white-space:nowrap;color:var(--text2);}
+    .lc-tab .l{text-align:left;}
+    .lc-tab td.lc-c4{font-weight:700;}
+    .lc-of{color:var(--text3);font-size:11px;}
+    .lc-tot td{font-weight:700;color:var(--text);background:rgba(255,255,255,0.04);}
+    .lc-wkrow{cursor:pointer;}
+    .lc-wkrow:hover td{background:rgba(255,255,255,0.025);}
+    .lc-wkrow td.l{font-weight:700;color:var(--text);}
+    .lc-chev{font-size:9px;color:var(--text3);margin-right:7px;transition:transform .15s;}
+    .lc-wkrow.open .lc-chev{transform:rotate(90deg);}
+    .lc-callrow>td{text-align:left;padding:2px 6px 10px;border-top:none;white-space:normal;}
+    .lc-chd>span{font-family:'Inter',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text3);}
+    .lc-chd>span.r{text-align:right;}
+    .lc-chd{padding:6px 0 2px;}
     .lc-row.lc-x{grid-template-columns:46px minmax(0,1fr) 22px minmax(0,1fr) 52px;}
     .lc-cr{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;}
     .lc-cr b{font-size:12.5px;font-variant-numeric:tabular-nums;}
@@ -6764,9 +6776,18 @@
       .lc-row{grid-template-columns:34px minmax(0,1fr) 16px minmax(0,1fr);gap:6px;}
       .lc-row.lc-x{grid-template-columns:30px minmax(0,1fr) 14px minmax(0,1fr) 40px;gap:5px;}
       .lc-row.lc-x .lc-p>.phs{display:none!important;}   /* no headshots: the names need the room (the photo's own style sets its display) */
-      .lc-f{grid-template-columns:44px minmax(0,1fr) 46px;gap:6px;}
-      .lc-fx{font-size:11px;}
       .lc-cr b{font-size:11.5px;}
+      .lc-key{grid-template-columns:1fr;font-size:11.5px;padding:9px 10px;}
+      .lc-tab .lc-dk{display:none;}
+      /* the card's width, shared out, whatever the labels' type does */
+      .lc-tab{table-layout:fixed;}
+      .lc-tab th:nth-child(1){width:17%;} .lc-tab th:nth-child(2){width:15%;} .lc-tab th:nth-child(3){width:12%;}
+      .lc-tab th:nth-child(4){width:15%;} .lc-tab th:nth-child(7){width:13%;} .lc-tab th:nth-child(8){width:14%;} .lc-tab th:nth-child(9){width:14%;}
+      .lc-tab th{font-size:9px;letter-spacing:0!important;padding:0 2px 7px;overflow:hidden;text-overflow:clip;}
+      .lc-tab td{font-size:11.5px;padding:9px 2px;overflow:hidden;}
+      .lc-of{font-size:10px;}
+      .lc-callrow>td{padding:2px 0 10px;}
+      .lc-chev{margin-right:4px;}
       .lc-p{gap:5px;}
       .lc-n,.lc-pts{font-size:12px;}
       .lc-sl{font-size:9.5px;}
