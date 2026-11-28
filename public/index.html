@@ -6746,10 +6746,26 @@
     .lc-bad .lc-pts,.lc-empty .lc-n,.lc-empty .lc-pts{color:var(--red);}
     .lc-good .lc-pts{color:var(--green);}
     .lc-short{display:none;}
+    /* each week's share of C4: the calls and points halves as the formula */
+    .lc-sum{padding:2px 0 12px;}
+    .lc-wf{padding:0 0 6px;margin-bottom:4px;border-bottom:1px dashed var(--border);}
+    .lc-f{display:grid;grid-template-columns:52px minmax(0,1fr) 56px;align-items:baseline;gap:8px;padding:2px 0;}
+    .lc-fl{font-family:'Inter',sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);}
+    .lc-fx{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
+    .lc-fv{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;}
+    .lc-sum .lc-fv{font-size:14px;}
+    .lc-row.lc-x{grid-template-columns:46px minmax(0,1fr) 22px minmax(0,1fr) 52px;}
+    .lc-cr{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;}
+    .lc-cr b{font-size:12.5px;font-variant-numeric:tabular-nums;}
+    .lc-cr i{font-style:normal;font-size:10px;color:var(--text3);}
     @media(max-width:768px){
       .lc-full{display:none;}
       .lc-short{display:inline;}
       .lc-row{grid-template-columns:34px minmax(0,1fr) 16px minmax(0,1fr);gap:6px;}
+      .lc-row.lc-x{grid-template-columns:30px minmax(0,1fr) 14px minmax(0,1fr) 40px;gap:5px;}
+      .lc-f{grid-template-columns:44px minmax(0,1fr) 46px;gap:6px;}
+      .lc-fx{font-size:11px;}
+      .lc-cr b{font-size:11.5px;}
       .lc-p{gap:5px;}
       .lc-n,.lc-pts{font-size:12px;}
       .lc-sl{font-size:9.5px;}

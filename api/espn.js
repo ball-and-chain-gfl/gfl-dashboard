@@ -1253,7 +1253,7 @@ export default async function handler(req, res) {
             b.projMissed += r.projMissed; b.gaps.push(...r.gaps);
             if (dbgTeam === team.id) detail.push({ week: wr.week, ...r });
             if (r.calls) {
-              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, calls: r.calls });
+              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, esp: r.projMissed, calls: r.calls });
               const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b[0]]).filter(x => x != null));
               entries.forEach(en => { if (want.has(en.playerId)) callNames[en.playerId] = en.playerPoolEntry?.player?.fullName || ''; });
             }
@@ -2524,20 +2524,23 @@ function liqWeek(entries, w, template, withCalls) {
     const right = !!(s && best.has(s.pid));                        // an empty spot is a miss
     if (right) correct++;
     const top = Math.max(...alts.map(b => b.proj));
-    gaps.push([+(top - (s ? s.proj : 0)).toFixed(2), right ? 1 : 0]);
+    const gap = +(top - (s ? s.proj : 0)).toFixed(2);
+    gaps.push([gap, right ? 1 : 0]);
     /* ── ONE CALL, AS THE LINEUP IQ CARD SHOWS IT (user 11-28) ──────────────────
        The spot, the man started and the bench option he was up against: on a
        right call the best-scoring bench man who rightly sat (a bench man the
        best lineup started at another spot was not his rival), on a wrong one
        the bench man the best lineup started instead, each named once a week
-       where the bench allows. [pid, pts, proj]. */
+       where the bench allows. [pid, pts, proj]. g is the call's difficulty, the
+       same number gaps carries, so the card can show what each call was
+       expected to be worth. */
     if (withCalls) {
       const byPts = alts.slice().sort((a, b) => b.pts - a.pts || b.proj - a.proj);
       const o = right
         ? (byPts.find(b => !best.has(b.pid)) || byPts[0])
         : (byPts.find(b => best.has(b.pid) && !named.has(b.pid)) || byPts.find(b => best.has(b.pid)) || byPts[0]);
       if (!right) named.add(o.pid);
-      calls.push({ sl, s: s ? [s.pid, s.pts, s.proj] : null, b: [o.pid, o.pts, o.proj], ok: right ? 1 : 0 });
+      calls.push({ sl, s: s ? [s.pid, s.pts, s.proj] : null, b: [o.pid, o.pts, o.proj], ok: right ? 1 : 0, g: gap });
     }
   });
   return { decisions, correct, opt: +opt.toFixed(2), act: +act.toFixed(2), missed: +Math.max(opt - act, 0).toFixed(2),

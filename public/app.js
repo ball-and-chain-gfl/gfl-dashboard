@@ -2656,7 +2656,7 @@ function renderLineupIQ(){
       ${c4lg&&c4lg.depth?`<span class="right liq-vp" style="color:${grade(vpVals,vpOf(r),true)}">${vpOf(r)>=0?'+':'−'}${Math.abs(vpOf(r)).toFixed(1)}</span>`:''}
       ${c4lg?`<span class="right liq-c4v" style="color:${grade(c4Vals,c4Of(r.t),true)}">${c4Of(r.t)>=0?'+':'−'}${Math.abs(c4Of(r.t)).toFixed(2)}</span>`:''}
     </div>`).join('')}
-  </div>${Number(season)>=C4_FROM?liqCallsHTML(season):''}`;
+  </div>${Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''}`;
 }
 /* ── ONE TEAM'S CALLS, WEEK BY WEEK (user 11-28) ──────────────────────────────
    Under the list, a dropdown like Trade ROI's and Waiver ROI's, and the picked
@@ -2674,7 +2674,7 @@ function liqCallsLoad(season,team){
     .then(d=>{ _liqCalls[k]=d&&Array.isArray(d.weeks)?d:'error';
       if(getSeason()===season&&String(_liqTeam)===String(team)&&document.getElementById('stats-liq')) renderLineupIQ(); });
 }
-function liqCallsHTML(season){
+function liqCallsHTML(season,lg){
   if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();
   const t=_teams.find(x=>x.id===Number(_liqTeam)); if(!t) return '';
   const opts=_teams.map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${x.name}</option>`).join('');
@@ -2694,16 +2694,48 @@ function liqCallsHTML(season){
   else{
     const wks=d.weeks.slice().sort((a,b)=>b.w-a.w);
     const all=wks.reduce((s,w)=>s+w.calls.length,0), right=wks.reduce((s,w)=>s+w.calls.filter(c=>c.ok).length,0);
-    body=`<div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${esc(t.name)}</span><span class="brk-val" style="color:${all&&right/all>=.5?'var(--green)':'var(--red)'}">${right} / ${all}</span></div>
+    /* ── EVERY WEEK IN THE FORMULA (user 11-28) ────────────────────────────────
+       C4 = (Calls + Points) ÷ 2, and both halves are sums over the weeks, so
+       each week gets its own share:
+         Calls   (right − expected) × the cost of a wrong call ÷ 10, where each
+                 call is expected right at the league's hit rate on calls that
+                 close (c4Score's groups) and earns 1 − that rate, or loses it
+         Points  (what ESPN's lineup would have left − what you left − the
+                 league's average gain spread evenly over the weeks) ÷ 10
+       The weeks add up to the season's C4, shown first as the same formula. */
+    const G=lg&&lg.depth&&lg.groups&&Array.isArray(lg.groups.edges)?lg.groups:null;
+    const cd=((_cmBreakdown[t.id]||{}).detail||{}).c4Detail||null, c4v=(_cmBreakdown[t.id]||{}).c4;
+    const tot=(_liq[season]||{})[t.id]||null;
+    const exp=c=>G&&c.g!=null?G.rate[G.edges.filter(e=>Number(c.g)>=e).length]:null;
+    const ok=G&&cd&&tot&&wks.every(w=>w.esp!=null&&w.calls.every(c=>c.g!=null));
+    const cost=lg?Number(lg.cost)||0:0, avgW=ok&&wks.length?lg.avgGain/wks.length:0;
+    const s2=v=>(v<0?'−':'+')+Math.abs(v).toFixed(2), u1=v=>(v<0?'−':'')+Math.abs(v).toFixed(1), u2=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
+    const col=v=>v>0.004?'var(--green)':v<-0.004?'var(--red)':'var(--text3)';
+    const fl=(label,expr,v)=>`<div class="lc-f"><span class="lc-fl">${label}</span><span class="lc-fx">${expr}</span><b class="lc-fv" style="color:${col(v)}">${s2(v)}</b></div>`;
+    const seasonF=ok?`<div class="lc-sum">
+        ${fl('Calls',`(${tot.correct} right − ${u1(cd.expected)} expected) × ${cost.toFixed(2)} ÷ 10`,cd.calls)}
+        ${fl('Points',`(${u1(tot.projMissed)} ESPN left − ${u1(tot.missed)} you left − ${u1(lg.avgGain)} league) ÷ 10`,cd.pts)}
+        ${fl('C4',`(${s2(cd.calls)} + ${s2(cd.pts)}) ÷ 2`,c4v)}
+      </div>`:'';
+    body=`<div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${esc(t.name)}</span>${ok?`<span class="brk-val" style="color:${col(c4v)}">C4 ${s2(c4v)}</span>`:`<span class="brk-val" style="color:${all&&right/all>=.5?'var(--green)':'var(--red)'}">${right} / ${all}</span>`}</div>
+      ${seasonF}
       ${wks.length?wks.map(w=>{ const n=w.calls.length, r=w.calls.filter(c=>c.ok).length;
+        const e=ok?w.calls.reduce((s,c)=>s+exp(c),0):0, cw=ok?(r-e)*cost/10:0, pw=ok?(w.esp-w.missed-avgW)/10:0, c4w=(cw+pw)/2;
         return `<div class="lc-wk">
-          <div class="lc-wh"><span class="lc-wn">Week ${w.w}</span><span class="lc-wr" style="color:${!n?'var(--text3)':r===n?'var(--green)':r?'#E0B67B':'var(--red)'}">${r} / ${n}</span><span class="lc-wm" style="color:${w.missed>0?'var(--red)':'var(--text3)'}">${w.missed>0?'−':''}${p1(w.missed)}</span></div>
-          ${n?w.calls.map(c=>`<div class="lc-row ${c.ok?'lc-ok':'lc-no'}">
+          <div class="lc-wh"><span class="lc-wn">Week ${w.w}</span><span class="lc-wr" style="color:${!n?'var(--text3)':r===n?'var(--green)':r?'#E0B67B':'var(--red)'}">${r} / ${n}</span>${ok?`<span class="lc-wm" style="color:${col(c4w)}">C4 ${s2(c4w)}</span>`:`<span class="lc-wm" style="color:${w.missed>0?'var(--red)':'var(--text3)'}">${w.missed>0?'−':''}${p1(w.missed)}</span>`}</div>
+          ${ok?`<div class="lc-wf">
+            ${fl('Calls',`(${r} right − ${u2(e)} expected) × ${cost.toFixed(2)} ÷ 10`,cw)}
+            ${fl('Points',`(${u1(w.esp)} ESPN left − ${u1(w.missed)} you left − ${u2(avgW)} league) ÷ 10`,pw)}
+            ${fl('C4',`(${s2(cw)} + ${s2(pw)}) ÷ 2`,c4w)}
+          </div>`:''}
+          ${n?w.calls.map(c=>{ const x=exp(c), cr=x==null?null:(c.ok?1:0)-x;
+            return `<div class="lc-row ${c.ok?'lc-ok':'lc-no'}${x==null?'':' lc-x'}">
             <span class="lc-sl">${LIQ_SLOT[c.sl]||'—'}</span>
             ${man(c.s,c.ok?'':'lc-bad')}
             <span class="lc-ic"><i class="fa ${c.ok?'fa-check':'fa-xmark'}"></i></span>
             ${man(c.b,c.ok?'lc-alt':'lc-good')}
-          </div>`).join(''):'<div class="brk-empty">No calls</div>'}
+            ${x==null?'':`<span class="lc-cr"><b style="color:${col(cr)}">${s2(cr)}</b><i>${Math.round(x*100)}%</i></span>`}
+          </div>`; }).join(''):'<div class="brk-empty">No calls</div>'}
         </div>`; }).join(''):'<div class="brk-empty">No finished weeks yet.</div>'}`;
   }
   return `<div class="picker-bar liq-pick" style="padding:18px 2px 14px">

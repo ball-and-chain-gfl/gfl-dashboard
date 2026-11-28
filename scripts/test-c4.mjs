@@ -82,7 +82,8 @@ const dl = S.liqWeek([e(WR, 4, 3.8, 9), e(WR, 4, 5.7, 8), e(TE, 23, 11.5, 9), e(
 ok('a right call is set against the bench man who rightly sat, not one the best lineup started elsewhere',
   dl.calls.map(c => [c.s[1], c.ok, c.b[1]]), [[3.8, 0, 20.7], [5.7, 1, 2], [11.5, 1, 2]]);
 ok('an empty spot is a wrong call with nobody started',
-  S.liqWeek([e(QB, 0, 20, 18), e(K, BN, 9, 7)], W, [0, 17], true).calls, [{ sl: 17, s: null, b: [id, 9, 7], ok: 0 }]);
+  S.liqWeek([e(QB, 0, 20, 18), e(K, BN, 9, 7)], W, [0, 17], true).calls, [{ sl: 17, s: null, b: [id, 9, 7], ok: 0, g: 7 }]);
+ok('each call carries the same difficulty the week\'s gaps do', FC.calls.map(c => c.g), F.gaps.map(g => g[0]));
 ok('the server answers ?calls=<team> with that team\'s weeks and names only',
   API.includes("const callsTeam = rules26 && req.query.calls ? Number(req.query.calls) : null;")
   && API.includes('return res.status(200).json({ season, team: callsTeam, weeks: callWeeks, names: callNames });'), true);
@@ -165,7 +166,7 @@ ok('2026 rows read as abbreviations, every number on the league\'s A+-to-F scale
   && APP.includes('grade(c4Vals,c4Of(r.t),true)') && APP.includes('c4lg?grade(pctVals,r.pct,true):liqColor(r.pct)'), true);
 
 ok('2026 on, the list is followed by a team dropdown and that team\'s calls, read on demand',
-  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season):''") && APP.includes('type=lineupiq&seasonId=${season}&v=3&calls=${team}')
+  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''") && APP.includes('pw=ok?(w.esp-w.missed-avgW)/10:0') && APP.includes('type=lineupiq&seasonId=${season}&v=3&calls=${team}')
   && APP.includes('<select id="liq-team-select" onchange="_liqTeam=this.value;renderLineupIQ()">'), true);
 
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
