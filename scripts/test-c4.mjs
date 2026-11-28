@@ -60,7 +60,26 @@ ok('an empty spot with a bench option: a wrong call, and its points are missed',
 head('finished weeks only, 2026 on');
 const API = fs.readFileSync(new URL('../api/espn.js', import.meta.url), 'utf8');
 ok('the last week read is the one before ESPN\'s current week', /const lastWeek = rules26 \? Math\.min\(regEnd, current - 1\) : regEnd;/.test(API), true);
-ok('2026 on uses the new week; before it, the old rules', /const rules26 = Number\(season\) >= 2026;/.test(API) && /if \(rules26\) \{\s+const r = liqWeek\(entries, wr\.week, template\);/.test(API), true);
+ok('2026 on uses the new week; before it, the old rules', /const rules26 = Number\(season\) >= 2026;/.test(API) && /if \(rules26\) \{\s+const r = liqWeek\(entries, wr\.week, template, callsTeam === team\.id\);/.test(API), true);
+
+head('one team\'s calls, for the Lineup IQ card');
+ok('the week everyone loads carries no calls', 'calls' in F, false);
+id = 0;
+const FC = S.liqWeek(full.map(x => ({ ...x })), W, LEAGUE, true);
+ok('asked for, the same week numbers and every call', [FC.decisions, FC.correct, FC.missed, FC.calls.length], [F.decisions, F.correct, F.missed, 5]);
+const pidOf = i => full[i].playerId;
+/* RB 10 right (ties the bench RB 10), RB 8 wrong (the bench RB 10 instead), WR 12 and
+   WR 9 right (the best lineup has WR 9 at FLEX), FLEX WR 7 wrong (the bench WR 15 instead) */
+const wrongs = FC.calls.filter(c => !c.ok);
+ok('the two wrong calls: RB 8 for the bench RB 10, FLEX WR 7 for the bench WR 15',
+  wrongs.map(c => [c.sl, c.s[1], c.b[1]]), [[2, 8, 10], [23, 7, 15]]);
+ok('each wrong call names the bench man the best lineup started', wrongs.every(c => [pidOf(9), pidOf(10)].includes(c.b[0])), true);
+ok('a call is [pid, pts, proj] for the starter and the bench option', FC.calls.every(c => c.s.length === 3 && c.b.length === 3), true);
+ok('an empty spot is a wrong call with nobody started',
+  S.liqWeek([e(QB, 0, 20, 18), e(K, BN, 9, 7)], W, [0, 17], true).calls, [{ sl: 17, s: null, b: [id, 9, 7], ok: 0 }]);
+ok('the server answers ?calls=<team> with that team\'s weeks and names only',
+  API.includes("const callsTeam = rules26 && req.query.calls ? Number(req.query.calls) : null;")
+  && API.includes('return res.status(200).json({ season, team: callsTeam, weeks: callWeeks, names: callNames });'), true);
 ok('the lineup is the league\'s own', /rosterSettings\?\.lineupSlotCounts/.test(API), true);
 
 /* ── C4 in the metric ── */
@@ -138,6 +157,10 @@ ok('the score breakdown shows C4, the Lineup IQ list carries it',
 ok('2026 rows read as abbreviations, every number on the league\'s A+-to-F scale (fewer missed points the good end)',
   APP.includes('sbTeamAb(_ownerMap[t.id],t.name)') && APP.includes('grade(missVals,r.d.missed,false)')
   && APP.includes('grade(c4Vals,c4Of(r.t),true)') && APP.includes('c4lg?grade(pctVals,r.pct,true):liqColor(r.pct)'), true);
+
+ok('2026 on, the list is followed by a team dropdown and that team\'s calls, read on demand',
+  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season):''") && APP.includes('type=lineupiq&seasonId=${season}&v=3&calls=${team}')
+  && APP.includes('<select id="liq-team-select" onchange="_liqTeam=this.value;renderLineupIQ()">'), true);
 
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

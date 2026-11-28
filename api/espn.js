@@ -1236,17 +1236,27 @@ export default async function handler(req, res) {
       const teams = {};
       const dbgTeam = req.query.debugTeam ? Number(req.query.debugTeam) : null;
       const detail = [];
+      /* ?calls=<teamId>: that team's every call, week by week, for the Lineup IQ
+         card. Asked for only when a team is picked, so the reply everyone loads
+         stays the size it was. */
+      const callsTeam = rules26 && req.query.calls ? Number(req.query.calls) : null;
+      const callWeeks = [], callNames = {};
       weekResults.forEach(wr => {
         if (!wr) return;
         (wr.data.teams || []).forEach(team => {
           const entries = team.roster?.entries || [];
           if (!entries.length) return;
           if (rules26) {
-            const r = liqWeek(entries, wr.week, template);
+            const r = liqWeek(entries, wr.week, template, callsTeam === team.id);
             const b = teams[team.id] || (teams[team.id] = { weeks: 0, decisions: 0, correct: 0, missed: 0, projMissed: 0, gaps: [] });
             b.weeks++; b.decisions += r.decisions; b.correct += r.correct; b.missed += r.missed;
             b.projMissed += r.projMissed; b.gaps.push(...r.gaps);
             if (dbgTeam === team.id) detail.push({ week: wr.week, ...r });
+            if (r.calls) {
+              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, calls: r.calls });
+              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b[0]]).filter(x => x != null));
+              entries.forEach(en => { if (want.has(en.playerId)) callNames[en.playerId] = en.playerPoolEntry?.player?.fullName || ''; });
+            }
             return;
           }
           const pool = [];        // everyone who could legally have been started
@@ -1312,6 +1322,10 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', isHistory
         ? 'public, max-age=300, s-maxage=2592000, stale-while-revalidate=86400'
         : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=3600');
+      if (callsTeam != null) {
+        callWeeks.sort((a, b) => a.w - b.w);
+        return res.status(200).json({ season, team: callsTeam, weeks: callWeeks, names: callNames });
+      }
       return res.status(200).json({ season, regEnd, regSource, regDbg, teams, ...(dbgTeam != null ? { detail } : {}) });
     } catch (err) { return res.status(500).json({ error: err.message, teams: {} }); }
   }
@@ -2464,7 +2478,7 @@ function replLinesFrom(players, posId, n, season) {
 /* One team's week under the 2026 lineup rules (see type=lineupiq): the best
    lineup the roster allowed, and how many of the starting spots a bench player
    could have filled were filled by a man in it. */
-function liqWeek(entries, w, template) {
+function liqWeek(entries, w, template, withCalls) {
   const SLOT_POS = { 0: [1], 1: [1], 2: [2], 3: [2, 3], 4: [3], 5: [3, 4], 6: [4], 7: [1, 2, 3, 4], 16: [16], 17: [5], 23: [2, 3, 4] };
   const BENCH = [20, 21, 24];
   const ps = (entries || []).map(e => {
@@ -2500,7 +2514,7 @@ function liqWeek(entries, w, template) {
   slots.forEach(sl => { const ok = SLOT_POS[sl];
     const p = projSorted.find(x => !byProj.has(x.pid) && (!ok || ok.includes(x.pos)));
     if (p) { byProj.add(p.pid); projAct += p.pts; } });
-  const used = new Set(); let decisions = 0, correct = 0; const gaps = [];
+  const used = new Set(); let decisions = 0, correct = 0; const gaps = [], calls = [];
   slots.forEach(sl => { const ok = SLOT_POS[sl];
     const s = starters.find(p => p.slot === sl && !used.has(p.pid));
     if (s) used.add(s.pid);
@@ -2511,7 +2525,16 @@ function liqWeek(entries, w, template) {
     if (right) correct++;
     const top = Math.max(...alts.map(b => b.proj));
     gaps.push([+(top - (s ? s.proj : 0)).toFixed(2), right ? 1 : 0]);
+    /* ── ONE CALL, AS THE LINEUP IQ CARD SHOWS IT (user 11-28) ──────────────────
+       The spot, the man started and the bench option he was up against: on a
+       right call the best-scoring bench option he beat (or tied), on a wrong
+       one the bench man the best lineup started instead. [pid, pts, proj]. */
+    if (withCalls) {
+      const byPts = alts.slice().sort((a, b) => b.pts - a.pts || b.proj - a.proj);
+      const o = right ? byPts[0] : (byPts.find(b => best.has(b.pid)) || byPts[0]);
+      calls.push({ sl, s: s ? [s.pid, s.pts, s.proj] : null, b: [o.pid, o.pts, o.proj], ok: right ? 1 : 0 });
+    }
   });
   return { decisions, correct, opt: +opt.toFixed(2), act: +act.toFixed(2), missed: +Math.max(opt - act, 0).toFixed(2),
-    projMissed: +Math.max(opt - projAct, 0).toFixed(2), gaps };
+    projMissed: +Math.max(opt - projAct, 0).toFixed(2), gaps, ...(withCalls ? { calls } : {}) };
 }

@@ -2656,7 +2656,61 @@ function renderLineupIQ(){
       ${c4lg&&c4lg.depth?`<span class="right liq-vp" style="color:${grade(vpVals,vpOf(r),true)}">${vpOf(r)>=0?'+':'−'}${Math.abs(vpOf(r)).toFixed(1)}</span>`:''}
       ${c4lg?`<span class="right liq-c4v" style="color:${grade(c4Vals,c4Of(r.t),true)}">${c4Of(r.t)>=0?'+':'−'}${Math.abs(c4Of(r.t)).toFixed(2)}</span>`:''}
     </div>`).join('')}
-  </div>`;
+  </div>${Number(season)>=C4_FROM?liqCallsHTML(season):''}`;
+}
+/* ── ONE TEAM'S CALLS, WEEK BY WEEK (user 11-28) ──────────────────────────────
+   Under the list, a dropdown like Trade ROI's and Waiver ROI's, and the picked
+   team's every call: the spot, the man started and the bench option he was up
+   against, newest week first. A right call shows the best bench option he beat;
+   a wrong one the bench man the best lineup started instead. Read on demand
+   (type=lineupiq&calls=<team>), once a session per team. 2026 on only: older
+   seasons were graded by other rules and have no calls to show. */
+let _liqTeam=null, _liqCalls={};
+const LIQ_SLOT={0:'QB',1:'QB',2:'RB',3:'RB/WR',4:'WR',5:'WR/TE',6:'TE',7:'OP',16:'D/ST',17:'K',23:'FLEX'};
+function liqCallsLoad(season,team){
+  const k=season+':'+team; if(_liqCalls[k]) return;
+  _liqCalls[k]='loading';
+  fetch(`${BASE}?type=lineupiq&seasonId=${season}&v=3&calls=${team}`).then(r=>r.ok?r.json():null).catch(()=>null)
+    .then(d=>{ _liqCalls[k]=d&&Array.isArray(d.weeks)?d:'error';
+      if(getSeason()===season&&String(_liqTeam)===String(team)&&document.getElementById('stats-liq')) renderLineupIQ(); });
+}
+function liqCallsHTML(season){
+  if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();
+  const t=_teams.find(x=>x.id===Number(_liqTeam)); if(!t) return '';
+  const opts=_teams.map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${x.name}</option>`).join('');
+  const k=season+':'+t.id, d=_liqCalls[k];
+  if(!d) liqCallsLoad(season,t.id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+  const nm=pid=>esc((d&&d.names&&d.names[pid])||pName(pid));
+  /* a phone shows "C. Keenum": the full name left room for three letters of it */
+  const short=n=>{ const w=n.split(' '); return w.length<2||/D\/ST$/.test(n)?n:w[0][0]+'. '+w.slice(1).join(' '); };
+  const p1=v=>(Number(v)||0).toFixed(1);
+  const man=(x,cls)=>x
+    ?`<span class="lc-p ${cls||''}">${playerImg(x[0],20,nm(x[0]))}<span class="lc-n"><span class="lc-full">${nm(x[0])}</span><span class="lc-short">${short(nm(x[0]))}</span></span><b class="lc-pts">${p1(x[1])}</b></span>`
+    :`<span class="lc-p lc-empty"><span class="lc-n">Empty</span><b class="lc-pts">0.0</b></span>`;
+  let body;
+  if(!d||d==='loading') body=`<div class="tab-loading"><i class="fa fa-circle-notch"></i>Loading ${esc(t.name)}'s calls…</div>`;
+  else if(d==='error'){ body='<div class="brk-empty">Couldn\'t load the calls.</div>'; delete _liqCalls[k]; } // the next draw asks again
+  else{
+    const wks=d.weeks.slice().sort((a,b)=>b.w-a.w);
+    const all=wks.reduce((s,w)=>s+w.calls.length,0), right=wks.reduce((s,w)=>s+w.calls.filter(c=>c.ok).length,0);
+    body=`<div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${esc(t.name)}</span><span class="brk-val" style="color:${all&&right/all>=.5?'var(--green)':'var(--red)'}">${right} / ${all}</span></div>
+      ${wks.length?wks.map(w=>{ const n=w.calls.length, r=w.calls.filter(c=>c.ok).length;
+        return `<div class="lc-wk">
+          <div class="lc-wh"><span class="lc-wn">Week ${w.w}</span><span class="lc-wr" style="color:${!n?'var(--text3)':r===n?'var(--green)':r?'#E0B67B':'var(--red)'}">${r} / ${n}</span><span class="lc-wm" style="color:${w.missed>0?'var(--red)':'var(--text3)'}">${w.missed>0?'−':''}${p1(w.missed)}</span></div>
+          ${n?w.calls.map(c=>`<div class="lc-row ${c.ok?'lc-ok':'lc-no'}">
+            <span class="lc-sl">${LIQ_SLOT[c.sl]||'—'}</span>
+            ${man(c.s,c.ok?'':'lc-bad')}
+            <span class="lc-ic"><i class="fa ${c.ok?'fa-check':'fa-xmark'}"></i></span>
+            ${man(c.b,c.ok?'lc-alt':'lc-good')}
+          </div>`).join(''):'<div class="brk-empty">No calls</div>'}
+        </div>`; }).join(''):'<div class="brk-empty">No finished weeks yet.</div>'}`;
+  }
+  return `<div class="picker-bar liq-pick" style="padding:18px 2px 14px">
+      <label for="liq-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
+      <select id="liq-team-select" onchange="_liqTeam=this.value;renderLineupIQ()">${opts}</select>
+    </div>
+    <div class="hist-item liq-calls">${body}</div>`;
 }
 let _liqSort={col:'pct',asc:false};
 function sortLIQ(col){ _liqSort={col,asc:_liqSort.col===col?!_liqSort.asc:false}; renderLineupIQ(); } // first click = highest first, like every other table

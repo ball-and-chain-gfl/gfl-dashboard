@@ -6727,6 +6727,33 @@
       .liq-miss{font-size:13px;}
       .liq-head>span{font-size:10px;}
     }
+    /* 2026 on: one team's calls, week by week, under the list */
+    .liq-calls .lc-wk{padding:10px 0 4px;border-top:1px solid var(--border);}
+    .liq-calls .brk-head+.lc-wk{border-top:none;padding-top:2px;}
+    .lc-wh{display:flex;align-items:baseline;gap:12px;margin-bottom:6px;}
+    .lc-wn{font-family:'Inter',sans-serif;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text2);flex:1;}
+    .lc-wr,.lc-wm{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;}
+    .lc-wm{min-width:44px;text-align:right;}
+    .lc-row{display:grid;grid-template-columns:46px minmax(0,1fr) 22px minmax(0,1fr);align-items:center;gap:8px;padding:5px 0;}
+    .lc-sl{font-family:'Inter',sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.4px;color:var(--text3);}
+    .lc-p{display:flex;align-items:center;gap:7px;min-width:0;}
+    .lc-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--text);}
+    .lc-pts{font-size:13px;font-variant-numeric:tabular-nums;color:var(--text);}
+    .lc-ic{text-align:center;font-size:13px;}
+    .lc-ok .lc-ic{color:var(--green);}
+    .lc-no .lc-ic{color:var(--red);}
+    .lc-alt .lc-n,.lc-alt .lc-pts{color:var(--text3);}
+    .lc-bad .lc-pts,.lc-empty .lc-n,.lc-empty .lc-pts{color:var(--red);}
+    .lc-good .lc-pts{color:var(--green);}
+    .lc-short{display:none;}
+    @media(max-width:768px){
+      .lc-full{display:none;}
+      .lc-short{display:inline;}
+      .lc-row{grid-template-columns:34px minmax(0,1fr) 16px minmax(0,1fr);gap:6px;}
+      .lc-p{gap:5px;}
+      .lc-n,.lc-pts{font-size:12px;}
+      .lc-sl{font-size:9.5px;}
+    }
     .trade-count{display:flex;align-items:baseline;justify-content:center;gap:7px;margin:0 0 12px;padding:0 0 11px;border-bottom:1px solid var(--border);}
     .tc-num{font-family:'Inter','DM Sans',sans-serif;font-size:22px;font-weight:700;line-height:1;letter-spacing:0.4px;color:var(--accent);}
     .tc-lbl{font-family:'Inter',sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:var(--text3);font-weight:600;line-height:1.3;}
