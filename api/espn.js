@@ -2514,7 +2514,7 @@ function liqWeek(entries, w, template, withCalls) {
   slots.forEach(sl => { const ok = SLOT_POS[sl];
     const p = projSorted.find(x => !byProj.has(x.pid) && (!ok || ok.includes(x.pos)));
     if (p) { byProj.add(p.pid); projAct += p.pts; } });
-  const used = new Set(); let decisions = 0, correct = 0; const gaps = [], calls = [];
+  const used = new Set(), named = new Set(); let decisions = 0, correct = 0; const gaps = [], calls = [];
   slots.forEach(sl => { const ok = SLOT_POS[sl];
     const s = starters.find(p => p.slot === sl && !used.has(p.pid));
     if (s) used.add(s.pid);
@@ -2527,11 +2527,16 @@ function liqWeek(entries, w, template, withCalls) {
     gaps.push([+(top - (s ? s.proj : 0)).toFixed(2), right ? 1 : 0]);
     /* ── ONE CALL, AS THE LINEUP IQ CARD SHOWS IT (user 11-28) ──────────────────
        The spot, the man started and the bench option he was up against: on a
-       right call the best-scoring bench option he beat (or tied), on a wrong
-       one the bench man the best lineup started instead. [pid, pts, proj]. */
+       right call the best-scoring bench man who rightly sat (a bench man the
+       best lineup started at another spot was not his rival), on a wrong one
+       the bench man the best lineup started instead, each named once a week
+       where the bench allows. [pid, pts, proj]. */
     if (withCalls) {
       const byPts = alts.slice().sort((a, b) => b.pts - a.pts || b.proj - a.proj);
-      const o = right ? byPts[0] : (byPts.find(b => best.has(b.pid)) || byPts[0]);
+      const o = right
+        ? (byPts.find(b => !best.has(b.pid)) || byPts[0])
+        : (byPts.find(b => best.has(b.pid) && !named.has(b.pid)) || byPts.find(b => best.has(b.pid)) || byPts[0]);
+      if (!right) named.add(o.pid);
       calls.push({ sl, s: s ? [s.pid, s.pts, s.proj] : null, b: [o.pid, o.pts, o.proj], ok: right ? 1 : 0 });
     }
   });

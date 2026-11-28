@@ -75,6 +75,12 @@ ok('the two wrong calls: RB 8 for the bench RB 10, FLEX WR 7 for the bench WR 15
   wrongs.map(c => [c.sl, c.s[1], c.b[1]]), [[2, 8, 10], [23, 7, 15]]);
 ok('each wrong call names the bench man the best lineup started', wrongs.every(c => [pidOf(9), pidOf(10)].includes(c.b[0])), true);
 ok('a call is [pid, pts, proj] for the starter and the bench option', FC.calls.every(c => c.s.length === 3 && c.b.length === 3), true);
+/* WR 3.8 and WR 5.7 started, TE 11.5 at FLEX; the bench WR 20.7 and WR 2.0.
+   The best lineup starts the 20.7 at WR for the 3.8, so the 5.7 and the TE were
+   right -- and the man they kept out is the 2.0, not the 20.7 who started too */
+const dl = S.liqWeek([e(WR, 4, 3.8, 9), e(WR, 4, 5.7, 8), e(TE, 23, 11.5, 9), e(WR, BN, 20.7, 10), e(WR, BN, 2, 5)], W, [4, 4, 23], true);
+ok('a right call is set against the bench man who rightly sat, not one the best lineup started elsewhere',
+  dl.calls.map(c => [c.s[1], c.ok, c.b[1]]), [[3.8, 0, 20.7], [5.7, 1, 2], [11.5, 1, 2]]);
 ok('an empty spot is a wrong call with nobody started',
   S.liqWeek([e(QB, 0, 20, 18), e(K, BN, 9, 7)], W, [0, 17], true).calls, [{ sl: 17, s: null, b: [id, 9, 7], ok: 0 }]);
 ok('the server answers ?calls=<team> with that team\'s weeks and names only',
