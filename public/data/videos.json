@@ -1,6 +1,13 @@
 {
- "updated": "2026-11-22T06:52:35.603Z",
+ "updated": "2026-11-29T01:18:49.328Z",
  "videos": [
+  {
+   "videoId": "IW55oMii58g",
+   "title": "Ball and Chain 12 2026",
+   "published": "2026-11-29T01:00:21+00:00",
+   "thumb": "https://i.ytimg.com/vi/IW55oMii58g/hqdefault.jpg",
+   "description": "The Coaching Metric is finally here and we go DEEP into detail to cover every bit of the formula"
+  },
   {
    "videoId": "YGxI80I0UkU",
    "title": "Ball and Chain 11 2026",
@@ -98,13 +105,6 @@
    "published": "2026-01-25T02:23:20+00:00",
    "thumb": "https://i.ytimg.com/vi/ltvbptk1lF8/hqdefault.jpg",
    "description": "Sad to see it come but glad it happened. The GFL 2025 comes to a close and it has been a wild ride. I'd like to be the first to thank you all for riding it with us."
-  },
-  {
-   "videoId": "3vGgxPd2fas",
-   "title": "Ball and Chain 17 2025",
-   "published": "2025-12-27T23:47:17+00:00",
-   "thumb": "https://i.ytimg.com/vi/3vGgxPd2fas/hqdefault.jpg",
-   "description": "here"
   }
  ]
 }
