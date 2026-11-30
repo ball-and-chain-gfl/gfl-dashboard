@@ -82,6 +82,9 @@ ok('the screen setup sits after the run-play else, not inside it', eng.indexOf('
 ok('drawing routes works in every mode, before the snap of a pass play', eng.includes("function drawOK(){ return S.phase==='pre'&&!S.runCall&&!S.jet; }"), true);
 ok('head to head overtime is college overtime too', mat.includes('function pvpOtNext()') && mat.includes('college:true,first,had:{a:0,b:0}'), true);
 ok('screen receivers wait at their spot', eng.includes('w.settle=true;') && eng.includes('return p.settle?inb(x,y):routeTail('), true);
+ok('head to head films: one doc per player per game, checkpoint after every play, the other side deleted at the end', [mat.includes("const filmId=(id,role)=>PVP_NS+'film_'+id+'_'+role"), mat.includes("ddMe(); bug(); if(GAME.refresh) GAME.refresh(); if(M.pvp&&M.pvp.mine) pvpCk(); },"), mat.includes('if(M.pvp){ const P=M.pvp; pvpFilmDel(P);')], [true, true, true]);
+ok('a reopened game picks its drive up from the checkpoint', mat.includes('if(ck) return pvpResume(ck,') && mat.includes('return pvpMyTurn(yd,tr); }'), true);
+ok('the engine records only when told to (head to head), from the hike', eng.includes('if(FILMON) recStart();') && eng.includes('if(REC) recTick(rdt); }'), true);
 ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&C.tos>0?'), true);
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));

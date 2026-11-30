@@ -428,7 +428,7 @@ function makeGame(){
   function pop(text,col,p,slow){ S.pops.push({text,col:col||'#FF8E1C',p,t0:S.t}); S.slow=Math.max(S.slow||0,S.t+(slow??(text==='Touchdown'?.9:.55))); }
   /* PARTICLES, in yards with a height, so they move with the field: dust, sparks, confetti */
   const DUST=['#8f8a80','#b8b2a6','#6d685f'], SPARK=['#FDFEFC','#F0CE26','#FDFEFC'], CONF=['#4C9EFF','#FF8E1C','#F0CE26','#4ade80','#D9325E','#FDFEFC'];
-  function burst(x,y,n,o){ for(let i=0;i<n;i++){ const a=Math.random()*P2, sp=(o.sp||2)*(.4+Math.random()*.8);
+  function burst(x,y,n,o){ if(REC&&!o.foot) REC.ev.push([Math.round(S.t*1000),Math.round(x*100)/100,Math.round(y*100)/100,n,o]); for(let i=0;i<n;i++){ const a=Math.random()*P2, sp=(o.sp||2)*(.4+Math.random()*.8);
     S.parts.push({x:x+(o.dx||0),y,z:o.z||0,vx:Math.cos(a)*sp+(o.vx||0),vy:Math.sin(a)*sp*.6,vz:(o.vz??2)*(.5+Math.random()),g:o.g??9,life:(o.life||.6)*(.6+Math.random()*.7),age:0,col:o.cols[Math.floor(Math.random()*o.cols.length)],s:o.s||2}); } }
   const dust=(p,n,vx)=>burst(p.x,p.y,n||10,{cols:DUST,sp:2.2,vz:1.6,vx:vx||0,life:.55});
   const sparks=(p,n)=>burst(p.x,p.y,n||8,{cols:SPARK,sp:7,vz:.4,z:1.3,g:0,life:.24});
@@ -579,7 +579,7 @@ function makeGame(){
       else if(p.cutUntil&&t<p.cutUntil&&p.route){ const a0=p.acc; p.acc=a0*(p.cutK||1); steer(p,tx,ty,dt,vmax); p.acc=a0; }
       else steer(p,tx,ty,dt,vmax);
       p.x+=p.vx*dt; p.y+=p.vy*dt;
-      if(S.home&&(S.home.rain||S.home.snow)&&!p.down&&t>(p.stepT||0)&&Math.hypot(p.vx,p.vy)>2.8){ p.stepT=t+.13+Math.random()*.05; burst(p.x+(Math.random()-.5)*.3,p.y,S.home.snow?8:7,{cols:S.home.snow?['#ffffff','#ffffff','#eef4fa']:['#3d86e0','#2f74cc','#5b9cec'],sp:2.2,vz:S.home.snow?2.6:3.2,g:9,life:.55,s:S.home.snow?4:3}); }
+      if(S.home&&(S.home.rain||S.home.snow)&&!p.down&&t>(p.stepT||0)&&Math.hypot(p.vx,p.vy)>2.8){ p.stepT=t+.13+Math.random()*.05; burst(p.x+(Math.random()-.5)*.3,p.y,S.home.snow?8:7,{foot:1,cols:S.home.snow?['#ffffff','#ffffff','#eef4fa']:['#3d86e0','#2f74cc','#5b9cec'],sp:2.2,vz:S.home.snow?2.6:3.2,g:9,life:.55,s:S.home.snow?4:3}); }
       const sp=Math.hypot(p.vx,p.vy); if(p===carrier&&S.cut&&t<S.cut.until+.12) p.facing=p.vy>=-.5?'up':'down';
       if(sp>3&&!p.down&&p.pos!=='OL'&&(!p.hT||t-p.hT>.1)){ const ux=p.vx/sp, uy=p.vy/sp; if(p.hx!=null&&p.hx*ux+p.hy*uy<.7&&!(p.plantUntil>t-.3)){ p.plantUntil=t+.12; p.plantDir=Math.sign(p.hx*uy-p.hy*ux)||1; } p.hx=ux; p.hy=uy; p.hT=t; }
       else if(sp<=3) p.hx=null;
@@ -1091,6 +1091,55 @@ function makeGame(){
     if(S.cut&&S.carrier&&S.t<S.cut.t0+.4){ const [x,y]=toS(S.carrier.x,S.carrier.y), a=Math.max(0,1-(S.t-S.cut.t0)/.4), d=S.cut.dir; ctx.strokeStyle='rgba(76,158,255,'+a.toFixed(2)+')'; ctx.lineWidth=2.5;
       [0,8].forEach(o=>{ const bx=x+d*(26+o); ctx.beginPath(); ctx.moveTo(bx-d*5,y-38); ctx.lineTo(bx,y-32); ctx.lineTo(bx-d*5,y-26); ctx.stroke(); }); }
   }
+  /* ── FILM (user 11-25): in head to head each of your live plays is recorded, so the other phone can watch your drive on its
+     own field: every man's spot and pose, the ball, the camera, the two-man scenes and the callouts, fifteen times a second
+     from the hike to a beat after the whistle. Spots go as small whole-number steps from the frame before; everything
+     else only when it changes. Played back, the spots are smoothed between frames and the game clock (S.t) runs between
+     them too, so the scenes, which are drawn from S.t, play as they did. ── */
+  let REC=null, FILMS=[], FILMON=false, FP=null;
+  const FHZ=15, PSKIP=new Set(['x','y','ph','vx','vy','hx','hy','hT','mvx','mvy','stepT','acc','vmax','react','turn','x0','y0','tx','ty','w','rate','_tk','leg','seg']);
+  const SKEYS=['phase','ball','carrier','catcher','picker','QB','RB','pitchV','runCall','loose','fx','cut','bobble','stretch','seq','ps','landed','call','togo','goal','yd','jet','tgt','slow','pops','flashT','kind','scr','thrown','caught','secure'];
+  function serV(v,d){ if(v==null) return null; const ty=typeof v; if(ty==='number') return Math.round(v*100)/100; if(ty==='string'||ty==='boolean') return v; if(ty!=='object') return undefined;
+    const i=S.P.indexOf(v); if(i>=0) return {$:i}; if(d>3||(typeof Image!=='undefined'&&v instanceof Image)||v.nodeType) return undefined;
+    if(Array.isArray(v)) return v.map(x=>{ const q=serV(x,d+1); return q===undefined?null:q; });
+    const o={}; for(const k in v){ const q=serV(v[k],d+1); if(q!==undefined) o[k]=q; } return o; }
+  function pPrims(p){ const o={}; for(const k in p){ if(PSKIP.has(k)) continue; const v=p[k], ty=typeof v; if(ty==='number') o[k]=Math.round(v*100)/100; else if(ty==='string'||ty==='boolean'||v===null) o[k]=v; } return o; }
+  function recStart(){ REC={r:0,nx:0,fr:[],ev:[],pp:S.P.map(()=>({})),ps:{},q:null,tail:null,m:{fc:FC,bf:BF,n:S.P.length}}; recFrame(); }
+  function recFrame(){ const R=REC, F={r:Math.round(R.r*1000),t:Math.round(S.t*1000),v:Math.round(VIEW*100),c:[Math.round(S.cam.x*10),Math.round(S.cam.y*10)]};
+    const q=[]; S.P.forEach(p=>q.push(Math.round(p.x*10),Math.round(p.y*10),Math.round((p.ph||0)*10)));
+    F.q=R.q?q.map((v,i)=>v-R.q[i]):q; R.q=q;
+    const pc=[]; S.P.forEach((p,i)=>{ const cur=pPrims(p), prev=R.pp[i], ch={}; let any=0; for(const k in cur) if(cur[k]!==prev[k]){ ch[k]=cur[k]; any=1; } for(const k in prev) if(!(k in cur)){ ch[k]=null; any=1; } if(any) pc.push(i,ch); R.pp[i]=cur; });
+    if(pc.length) F.p=pc;
+    const sc={}; let any=0; SKEYS.forEach(k=>{ const v=serV(S[k],0), js=JSON.stringify(v===undefined?null:v); if(js!==R.ps[k]){ R.ps[k]=js; sc[k]=JSON.parse(js); any=1; } }); if(any) F.s=sc;
+    R.fr.push(F); }
+  function recTick(rdt){ const R=REC; R.r+=rdt; if(S.phase==='regroup'||S.phase==='pre'){ recEnd(); return; }
+    if(R.r>=R.nx){ recFrame(); R.nx=R.r+1/FHZ; }
+    if(S.phase==='done'){ if(R.tail==null) R.tail=R.r; else if(R.r-R.tail>1.3){ recFrame(); recEnd(); } } }
+  const filmOf=R=>({m:R.m,fr:R.fr.slice(),ev:R.ev.slice(),res:(document.querySelector('#res')||{}).innerHTML||''});
+  function recEnd(){ if(!REC) return; FILMS.push(filmOf(REC)); REC=null; }
+  /* playing one back: spots smoothed between frames, everything else as of the last frame passed */
+  const fres=v=>{ if(v&&typeof v==='object'){ if(v.$!=null&&Object.keys(v).length===1) return FP.P[v.$]; if(Array.isArray(v)) return v.map(fres); const o={}; for(const k in v) o[k]=fres(v[k]); return o; } return v; };
+  function filmApply(i){ const F=FP.F.fr[i];
+    if(F.p) for(let j=0;j<F.p.length;j+=2){ const p=FP.P[F.p[j]], ch=F.p[j+1]; for(const k in ch){ if(ch[k]===null) delete p[k]; else p[k]=ch[k]; } p.ri=null; }
+    if(F.s) for(const k in F.s) S[k]=fres(F.s[k]);
+    if(S.phase==='done'&&!FP.shown){ FP.shown=true; const el=document.querySelector('#res'); if(el&&FP.F.res){ el.innerHTML=FP.F.res; el.className='result show'; } } }
+  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; }
+    const X=[]; let acc=null; F.fr.forEach(fr=>{ acc=acc?acc.map((v,i)=>v+fr.q[i]):fr.q.slice(); X.push(acc); });
+    const k0={o:KIT.o,d:KIT.d}; if(opt.swap) setKits(k0.d,k0.o);
+    FC=F.m.fc; BF=F.m.bf;
+    FP={F,X,P:Array.from({length:F.m.n},()=>({})),ci:-1,r:0,sp:opt.sp||1,end:F.fr[F.fr.length-1].r/1000,hold:opt.hold??.8,ev:0,onEnd:opt.onEnd,k0,swap:!!opt.swap,shown:false};
+    S.P=FP.P; S.rec=[]; S.hold=null; S.drawR=null; S.selR=null; S.mot=null; S.parts=[]; S.pops=[]; S.stretch=null; S.seq=null; S.ps=null; S.fx=null; S.loose=null; S.landed=null; S.bobble=null; S.pitchV=null;
+    const el=document.querySelector('#res'); if(el) el.className='result';
+    FP.ci=0; filmApply(0); filmTick(0); }
+  function filmTick(rdt){ const Q=FP, fr=Q.F.fr; Q.r+=rdt*Q.sp; const R=Q.r*1000;
+    while(Q.ci+1<fr.length&&fr[Q.ci+1].r<=R){ Q.ci++; filmApply(Q.ci); }
+    const a=Math.max(0,Q.ci), b=Math.min(fr.length-1,a+1), fa=fr[a], fb=fr[b], u=b>a?clamp((R-fa.r)/Math.max(1,fb.r-fa.r),0,1):0, XA=Q.X[a], XB=Q.X[b], L=(i)=>(XA[i]+(XB[i]-XA[i])*u)/10;
+    Q.P.forEach((p,i)=>{ p.x=L(i*3); p.y=L(i*3+1); p.ph=L(i*3+2); });
+    S.t=(fa.t+(fb.t-fa.t)*u)/1000; VIEW=(fa.v+(fb.v-fa.v)*u)/100; if(W){ K=W/VIEW; SC=36/VIEW; } S.cam.x=(fa.c[0]+(fb.c[0]-fa.c[0])*u)/10; S.cam.y=(fa.c[1]+(fb.c[1]-fa.c[1])*u)/10;
+    while(Q.ev<Q.F.ev.length&&Q.F.ev[Q.ev][0]<=S.t*1000){ const e=Q.F.ev[Q.ev++]; burst(e[1],e[2],e[3],e[4]); }
+    stepParts(rdt*Q.sp);
+    if(Q.r>Q.end+Q.hold) filmEnd(true); }
+  function filmEnd(done){ const Q=FP; if(!Q) return; FP=null; if(Q.swap) setKits(Q.k0.o,Q.k0.d); if(Q.onEnd) Q.onEnd(done); }
   let last=0;
   /* THE CAMERA PULLS BACK while you're choosing a throw (and before the snap), far enough to keep every receiver and the
      end of his route in view, out to the sideline; once somebody's running with it, it comes back in to 30 yards across.
@@ -1098,14 +1147,14 @@ function makeGame(){
   function frame(rdt){ let tgt=30; const QB=S.QB, choosing=S.phase==='pre'||S.phase==='regroup'||S.phase==='motion'||(S.phase==='live'&&!S.runCall&&!S.carrier&&(S.ball.holder===QB||S.ball.air));
     if(choosing&&S.rec){ let span=0; S.rec.forEach(p=>{ span=Math.max(span,Math.abs(p.x-S.cam.x)); if(p.route&&S.phase!=='live') p.route.forEach(([rx])=>span=Math.max(span,Math.abs(p.x+rx-S.cam.x))); else if(p.route) span=Math.max(span,Math.abs(routeAt(p,S.t+.6).x-S.cam.x)); }); tgt=clamp(2*(span+4),30,48); }
     VIEW+=(tgt-VIEW)*Math.min(1,rdt*(tgt>VIEW?3:1.6)); if(W){ K=W/VIEW; SC=36/VIEW; } }
-  function loop(now){ const rdt=Math.min(.04,(now-last)/1000)||0; last=now; if(S.on&&S.P&&S.P.length) frame(rdt);
-    try{ if(S.on){ const slow=S.t<(S.slow||0), dt=rdt*(S.hold?.45:1)*(slow?.4:1), M=MATCH;
+  function loop(now){ const rdt=Math.min(.04,(now-last)/1000)||0; last=now; if(S.on&&S.P&&S.P.length&&!FP) frame(rdt);
+    try{ if(S.on&&FP){ filmTick(rdt); draw(); } else if(S.on){ const slow=S.t<(S.slow||0), dt=rdt*(S.hold?.45:1)*(slow?.4:1), M=MATCH;
       if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(M&&M.liveTick) M.liveTick(dt); }
       else if(S.phase==='regroup'){ runRegroup(rdt); if(M&&M.preTick) M.preTick(rdt); }
       else if(S.phase==='motion') runMotion(rdt);
       else if(S.phase==='pre'){ if(M&&M.preTick) M.preTick(rdt); }
       else if(S.phase==='done'&&S.t<99){ S.t+=dt; if(S.fx) runFx(dt); if(S.ps) runPs(); if(M&&M.preTick) M.preTick(rdt);
-      S.P.forEach(p=>{ if(p.fxd) return; if(p.state==='dive'&&S.t>p.until){ p.state='down'; } if(HOLD.has(p.state)&&p.state!=='dive'&&S.t>p.until) p.state='stance'; p.vx*=.85; p.vy*=.85; p.x+=p.vx*dt; p.y+=p.vy*dt; }); } stepParts(dt); draw(); }
+      S.P.forEach(p=>{ if(p.fxd) return; if(p.state==='dive'&&S.t>p.until){ p.state='down'; } if(HOLD.has(p.state)&&p.state!=='dive'&&S.t>p.until) p.state='stance'; p.vx*=.85; p.vy*=.85; p.x+=p.vx*dt; p.y+=p.vy*dt; }); } stepParts(dt); draw(); if(REC) recTick(rdt); }
     }catch(e){ console.error(e); }
     requestAnimationFrame(loop); }
   function buttons(){
@@ -1165,7 +1214,7 @@ function makeGame(){
     if(rg){ carry(keep,0); S.phase='regroup'; }
     $('#res').className='result'; hint(rg?'Getting set':preHint()); buttons();
   }
-  function hike(){ if(document.querySelector('.subs.show')) return; if(S.phase==='done') return MATCH.next(); if(S.phase!=='pre') return;
+  function hike(){ if(document.querySelector('.subs.show')) return; if(S.phase==='done') return MATCH.next(); if(S.phase!=='pre') return; if(FILMON) recStart();
     if(S.jet||S.mot){ S.phase='motion'; S.mt=0; buttons(); hint('Motion'); return; }
     snap(); }
   function snap(){ S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); }
@@ -1218,5 +1267,7 @@ function makeGame(){
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
   return { men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, setHome(h){ S.home=h; if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); }, regroup, refresh(){ buttons(); },
+    filmOn(b){ FILMON=!!b; if(!b) REC=null; }, filmReset(){ FILMS=[]; REC=null; }, films(){ return REC?[...FILMS,Object.assign(filmOf(REC),{part:1})]:FILMS.slice(); }, filmCount(){ return FILMS.length+(REC?1:0); }, filmStop(){ recEnd(); },
+    playFilm, filmSpeed(x){ if(FP) FP.sp=x; }, filmAbort(){ filmEnd(false); }, filmPlaying(){ return !!FP; },
     show(on){ S.on=on; if(on) size(); }, S, throwTo, toS, leadOf, hike, reset, update, size };
 }
