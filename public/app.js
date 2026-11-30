@@ -12042,6 +12042,26 @@ function schedBookPrice(me,opp,week,season,meta){
   return {p, ml:amFromProb(Math.min(0.95,p+0.025)),
     spread:Math.max(0.5,Math.round(spread*2)/2), fav:favA, total};
 }
+/* ── THIS WEEK'S GAME, AT THE HOMEPAGE'S NUMBER (user 11-30) ─────────────────
+   The schedule's Win% asks what each side is CAPABLE of (schedWinProb, above),
+   which is right for every week still to come: nobody has set those lineups.
+   The week being played is different: it already has a number, the one at the
+   top of its matchup card -- ESPN's for the lineups as set, then the live curve
+   once points land (fcCurveFor, the same call the playoff simulation makes).
+   So that one row reads it, and the projected finish and the brackets under the
+   table, which call each game off the row's Win%, follow it as the week goes.
+   Null for any other week, or if the curve can't be drawn: the capability
+   number stands. Reads nothing new: the curve is built from what is in memory. */
+function schedNowP(ownerA,ownerB,wk){
+  try{
+    const info=schedSeason(); if(!info||info.complete||!info.meta) return null;
+    const cur=Number(info.week)||schedCurWeek(info.season); if(!cur||Number(wk)!==cur) return null;
+    const owners=info.meta.owners||{}, tid=o=>{ const k=Object.keys(owners).find(t=>owners[t]===o); return k!=null?Number(k):null; };
+    const a=tid(ownerA), b=tid(ownerB); if(a==null||b==null) return null;
+    const pts=fcCurveFor(info,a,b), p=pts&&pts.length?pts[pts.length-1].p:null;
+    return p>0&&p<1?p:null;
+  }catch(e){ return null; }
+}
 function schedRows(owner){
   const book=sbBuild(); if(!book) return null;
   const info=schedSeason(); const meta=info.meta; if(!meta) return null;
@@ -12066,7 +12086,7 @@ function schedRows(owner){
     const oppOwner=(ho===owner)?ao:ho;
     const opp=rowOf(oppOwner); if(!opp) return;
     const wk=m.week;
-    const p=schedWinProb(me,opp,wk);              // best legal lineup, no hold
+    const p=schedNowP(owner,oppOwner,wk)??schedWinProb(me,opp,wk);   // this week: the homepage's number; later weeks: best legal lineup, no hold
     const bk=schedBookPrice(me,opp,wk,info.season,meta);   // the same, with the hold
     // last completed season for the opponent, plus the all-time head to head
     const lastSp=(opp.sp||[]).filter(s=>s.g>0).slice(-1)[0]||null;
@@ -12179,7 +12199,7 @@ function schedProjSeeds(){
     const H=rowOf(ho), A=rowOf(ao);
     if(!T[ho]||!T[ao]||!H||!A) return;
     const wk=m.matchupPeriodId;
-    if(schedCall(ho,ao,schedWinProb(H,A,wk)).win){ T[ho].w++; T[ao].l++; } else { T[ao].w++; T[ho].l++; }
+    if(schedCall(ho,ao,schedNowP(ho,ao,wk)??schedWinProb(H,A,wk)).win){ T[ho].w++; T[ao].l++; } else { T[ao].w++; T[ho].l++; }
     const pj=schedEspnProj(wk)||{};
     T[ho].ppf+=pj[ho]>0?pj[ho]:(Number(H.ppg)||0);
     T[ao].ppf+=pj[ao]>0?pj[ao]:(Number(A.ppg)||0);

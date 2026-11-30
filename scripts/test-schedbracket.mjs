@@ -32,8 +32,9 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)), [
   'function schedAllTimePct(owner){', 'function schedTeamOf(owner){', 'function schedCall(owner,oppOwner,p){',
   'function schedProjSeeds(){', 'function schedBracketsHTML(){',
 ], ['schedProjSeeds', 'schedBracketsHTML', 'set'], `
-let _h2hAll={}, _ownerMap={}, _teams=[], _book=null, _season=null, _p={}, _proj={};
-const set=(k,v)=>{ if(k==='teams') _teams=v; if(k==='om') _ownerMap=v; if(k==='book') _book=v; if(k==='season') _season=v; if(k==='p') _p=v; if(k==='proj') _proj=v; if(k==='h2h') _h2hAll=v; };
+let _h2hAll={}, _ownerMap={}, _teams=[], _book=null, _season=null, _p={}, _proj={}, _now={};
+const set=(k,v)=>{ if(k==='teams') _teams=v; if(k==='om') _ownerMap=v; if(k==='book') _book=v; if(k==='season') _season=v; if(k==='p') _p=v; if(k==='proj') _proj=v; if(k==='h2h') _h2hAll=v; if(k==='now') _now=v; };
+const schedNowP=(a,b,w)=>_now[a+'|'+b+'|'+w]??null;
 const sbBuild=()=>_book; const schedSeason=()=>_season;
 const schedWinProb=(a,b,w)=>_p[a.owner+'|'+b.owner]!=null?_p[a.owner+'|'+b.owner]:0.6;
 const schedEspnProj=w=>_proj[w]||null;
@@ -67,6 +68,16 @@ const s7 = P.seeds.find(x => x.owner === 'o7'), s8 = P.seeds.find(x => x.owner =
 ok('level at 5-3: o7 ahead on projected points for', [s7.w, s8.w, s7.seed < s8.seed], [5, 5, true]);
 ok('projected points for = points so far + the projected score left', [s7.ppf, s8.ppf], [840 + 140, 830 + 90]);
 M.set('teams', teams); M.set('p', {}); M.set('proj', {});
+
+head('the week being played is called at the homepage number (user 11-30)');
+/* o1 v o12 in week 8: capability says o1 at 60%, but the matchup card has o12 ahead (o1 at 30%) */
+M.set('now', { 'o1|o12|8': 0.3 });
+P = M.schedProjSeeds();
+const n1 = P.seeds.find(x => x.owner === 'o1'), n12 = P.seeds.find(x => x.owner === 'o12');
+ok('o12 takes the game the card has them winning', [n1.w, n1.l, n12.w, n12.l], [11, 1, 1, 11]);
+M.set('now', {});
+P = M.schedProjSeeds();
+ok('no card number: the capability number calls it', [P.seeds.find(x => x.owner === 'o1').w], [12]);
 
 head('the championship bracket');
 const html = M.schedBracketsHTML();
