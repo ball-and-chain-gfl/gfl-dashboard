@@ -142,7 +142,7 @@ async function tMakeAll(T,list){ for(const G of list){ try{ await tMake(T,G); }c
 /* a game just ended (on either phone): its result goes in, and whatever it unlocks is made */
 async function tourReportGame(g){ if(!g||!g.tour) return; const res=tResOf(g,null); let made=[];
   const N=await tourWrite(T=>{ made=[]; if(!T||T.id!==g.tour.id||!tApply(T,g.tour.k,res)) return null; made=tAdvance(T,Date.now()); return T; });
-  if(N&&made.length) await tMakeAll(N,made); }
+  if(N&&made.length) await tMakeAll(N,made); if(N&&N.status==='done') await tourNotify(N); }
 /* past the deadline: a game that ended but never reported goes in as it ended; one still going is a forfeit for the
    side whose move it is (and its head-to-head game is closed). Any phone that loads the tournament does this. */
 async function tourSweep(){ const T=TOUR; if(!tourOn(T)||!T.games) return; const now=Date.now(), late=T.games.filter(g=>!g.res&&g.due<now); if(!late.length) return;
@@ -154,7 +154,18 @@ async function tourSweep(){ const T=TOUR; if(!tourOn(T)||!T.games) return; const
     res[G.k]=tResOf(g,lose); }
   if(!Object.keys(res).length) return; let made=[];
   const N=await tourWrite(F=>{ made=[]; if(!F||F.id!==T.id) return null; let ch=0; Object.entries(res).forEach(([k,r])=>{ if(tApply(F,k,r)) ch++; }); if(!ch) return null; made=tAdvance(F,Date.now()); return F; });
-  if(N&&made.length) await tMakeAll(N,made); }
+  if(N&&made.length) await tMakeAll(N,made); if(N&&N.status==='done') await tourNotify(N); }
+
+/* ═══ THE LEAGUE HEARS ABOUT IT (user 12-01) ═══ when a tournament opens, ends or is called off, a short note goes into
+   every manager's head-to-head list (live/<ns>box_<tid>, its own field "tour"). The homepage already reads that list on
+   arriving, so the "Tournament started" and "Tournament champion" cards cost no read of their own. One write a manager. */
+function tourNote(T){ const s=tSummary(T);
+  return {id:T.id,st:T.status==='done'?'done':T.status==='cancelled'?'cancelled':'open',size:T.size,invite:T.invite,at:Date.now(),
+    champ:s?s.champ:null,opp:s?s.opp:null,final:s?s.final:null}; }
+async function tourNotify(T){ if(!T) return; const note=tourNote(T), ids=new Set([pvpTid(),...pvpTeams().map(o=>String(o.tid)),...Object.keys(T.teams||{})]);
+  await Promise.all([...ids].filter(Boolean).map(tid=>fetch(pvpUrl(PVP_NS+'box_'+tid)+'&updateMask.fieldPaths=tour',{method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({fields:{tour:{stringValue:JSON.stringify(note)}}})}).catch(()=>{})));
+  try{ if(window.parent!==window) parent.postMessage({gfl:'season-tournote',tid:pvpTid(),tour:note},location.origin); }catch(e){} }
 
 /* ═══ THE TROPHY CASE ═══ a tournament you won goes in with your season titles */
 function tourTrophySync(){ const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s) all.push(s); }
@@ -175,6 +186,9 @@ function tourWire(){ const box=$('#tour-acts'); if(!box) return; box.innerHTML=t
   const v=$('#tour-view'); if(v) v.onclick=()=>tourOpen(); const n=$('#tour-new'); if(n) n.onclick=()=>tourNew(); tourBadge();
   /* read on coming to the menu, at most once a minute (a tap, never a timer) */
   if(!TOUR_BUSY&&Date.now()-TOUR_AT>60e3){ TOUR_BUSY=true; tourGet().then(()=>{ tourTrophySync(); tourWire(); return tourSweep(); }).then(()=>tourWire()).catch(()=>{}).finally(()=>{ TOUR_BUSY=false; }); } }
+addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-open-tour') return; if(document.querySelector('#scr-game.on')) return; tourOpen(); });
+if(new URLSearchParams(location.search).get('tour')){ const t0=Date.now(), t=setInterval(()=>{ if(Date.now()-t0>20000) return clearInterval(t);
+  if(typeof MATCH!=='undefined'&&MATCH&&document.querySelector('[id^=scr-].on')){ clearInterval(t); tourOpen(); } },150); }
 /* what's waiting on you: your move in a tournament game, or a tournament you can join */
 function tourBadge(){ const me=pvpTid(); let n=tourCanJoin(TOUR)?1:0; if(PVP_BOX) n+=PVP_BOX.games.filter(x=>x.tour&&x.st==='active'&&x.turn===me).length;
   document.querySelectorAll('[data-tour]').forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); }
@@ -208,11 +222,11 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
       try{ await tourWrite(F=>{ if(tourOn(F)) throw new Error('running'); old=F; const hist=((F&&F.hist)||[]).slice(), s=tSummary(F); if(s&&!hist.some(h=>h.id===s.id)) hist.push(s);
           return {id,v:1,created:now,by:pvpTid(),size:n,invite:R.invite,invited:R.invite==='direct'?R.invited.slice():[],seed:R.seed,rules,status:'join',teams:{},order:[],games:[],hist:hist.slice(-30)}; });
         if(old&&old.status==='done') pvpPut(PVP_NS+'tour_'+old.id,old,PVP_NS+'tour').catch(()=>{});
-        TOUR_TAB=null; return tourView(); }
+        tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null; return tourView(); }
       catch(e){ toastS(e.message==='running'?'A tournament is already going':'Couldn’t start it'); draw(); } }; };
   draw(); }
 async function tourCancel(){ if(!confirm('Cancel this tournament?')) return;
-  try{ await tourWrite(F=>{ if(!F||!['join','seeding'].includes(F.status)) return null; F.status='cancelled'; F.cancelled=Date.now(); return F; }); }catch(e){ toastS('Couldn’t cancel it'); } setupScreen(); }
+  try{ const N=await tourWrite(F=>{ if(!F||!['join','seeding'].includes(F.status)) return null; F.status='cancelled'; F.cancelled=Date.now(); return F; }); if(N) await tourNotify(N); }catch(e){ toastS('Couldn’t cancel it'); } setupScreen(); }
 
 /* ═══ JOINING ═══ a team built under the tournament's rules; the last team in starts it */
 function tourJoin(){ const T=TOUR; if(!tourCanJoin(T)) return;

@@ -10189,7 +10189,7 @@ function seasonGate(){
    footer and section bar don't show. In a game itself (the frame says which screen it's on) the frame takes the whole
    screen and the nav steps aside, so the score, the field and the play buttons are all in view; the game's own menu
    button (top left of its scoreboard) asks for the nav back, and it goes again when the menu closes. */
-let _seasonGame=false, _seasonOpenPvp=false;
+let _seasonGame=false, _seasonOpenPvp=false, _seasonOpenTour=false;
 function seasonNavSync(){
   const on=_activeTab==='season'&&!!document.querySelector('.season-frame'), full=on&&_seasonGame, r=document.documentElement;
   r.classList.toggle('season-on',on); r.classList.toggle('season-full',full); if(!full) r.classList.remove('season-peek');
@@ -10207,11 +10207,11 @@ function renderSeason(){
      its top sits just under the nav. After switchTab's own reset to the top, hence the wait. */
   setTimeout(seasonNavSync,0);
   if(el.querySelector('iframe')) return;            /* a game in progress keeps going while you look elsewhere */
-  setTimeout(()=>{ _seasonOpenPvp=false; },0);
+  setTimeout(()=>{ _seasonOpenPvp=false; _seasonOpenTour=false; },0);
   /* the game is handed your team as it is now (its name and logo here), so a rename or a new picture shows up in new seasons */
   const tid=(_me&&_me.teamId)||'', cur=_teams.find(t=>String(t.id)===String(tid)), lg=cur&&_logoMap[cur.id];
   const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'']));
-  el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
+  el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
 }
 const isTestProfile=()=>!!_me&&_me.k1===TEST_PROFILE;
 
@@ -20017,6 +20017,8 @@ const NT_KINDS={
   pvp:    {icon:'fa-user-group',   tone:'royal'},
   gsinv:  {icon:'fa-football',     tone:'good'},
   gsturn: {icon:'fa-football',     tone:'cool'},
+  gstour: {icon:'fa-trophy',       tone:'royal'},
+  gschamp:{icon:'fa-trophy',       tone:'gold'},
   gswin:  {icon:'fa-trophy',       tone:'gold'},
   gsloss: {icon:'fa-football',     tone:'ember'},
   gstie:  {icon:'fa-football',     tone:'cool'},
@@ -23316,23 +23318,23 @@ function ntAchGrants(out){
    arriving at the homepage at most once every ten minutes (never on a render), and only for an account GFL Seasons is
    open to. Whenever the game's own Head to head list loads, it hands that list up to this page, so answering an
    invite in the game clears the card here without a read. */
-let _gsInv={tid:'',at:0,games:[]};
+let _gsInv={tid:'',at:0,games:[],tour:null};
 const GS_INV_GAP=10*60*1000;
 async function gsInvPoll(force){
   if(_fsQuota||!seasonAllowed()) return;
   const tid=String((_me&&_me.teamId)||''); if(!tid) return;
   if(!force&&_gsInv.tid===tid&&Date.now()-_gsInv.at<GS_INV_GAP) return;
-  _gsInv.at=Date.now(); if(_gsInv.tid!==tid) _gsInv={tid,at:_gsInv.at,games:[]};
+  _gsInv.at=Date.now(); if(_gsInv.tid!==tid) _gsInv={tid,at:_gsInv.at,games:[],tour:null};
   try{
     const r=fsNoteResponse(await fetch(liveDocUrl('pvpbox_'+tid),{cache:'no-store'}));
     if(r.status===404){ gsInvTake(tid,[]); return; }
     if(!r.ok) return;                                   /* unknown, not empty: keep what is in hand */
-    const d=await r.json(), games=[];
-    Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} });
+    const d=await r.json(), games=[]; let tour=null;
+    Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });
     /* the game writes only the other side's entry on each drive and keeps this manager's on the device until the store
        catches up (gfl-pvp-own-pvp-<game>): lay it over, or a drive just sent reads as "Your move" again */
     games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem('gfl-pvp-own-pvp-'+g.id)||'null'); if(o&&(o.at||0)>(g.at||0)) games[i]=o; }catch(e){} });
-    gsInvTake(tid,games);
+    gsInvTake(tid,games,tour);
   }catch(e){}
 }
 /* WHAT'S WAITING ON YOU in head to head, counted on a red badge after "GFL Seasons" in the menu: an invite to you,
@@ -23354,12 +23356,14 @@ function gsBadgeSync(){
     if(!e){ e=document.createElement('b'); e.className='tab-dd-badge'; b.appendChild(e); }
     e.textContent=n>9?'9+':String(n); e.setAttribute('aria-label',n+' waiting on you in head to head'); });
 }
-function gsInvTake(tid,games){
+function gsInvTake(tid,games,tour){
   if(String((_me&&_me.teamId)||'')!==String(tid)) return;
-  _gsInv.tid=String(tid); _gsInv.games=games||[]; try{ gsBadgeSync(); }catch(e){}
+  _gsInv.tid=String(tid); _gsInv.games=games||[]; if(tour!==undefined) _gsInv.tour=tour||null; try{ gsBadgeSync(); }catch(e){}
   if(_activeTab==='home'){ try{ renderNotifications(); orderHomeTodo(); }catch(e){} }
 }
-addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-pvpbox') return; gsInvTake(e.data.tid,e.data.games); });
+addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-pvpbox') return; gsInvTake(e.data.tid,e.data.games,e.data.tour); });
+/* a tournament this manager just started, ended or called off: the note, merged in, no read */
+addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-tournote'||!e.data.tour) return; gsInvTake(e.data.tid,_gsInv.games,e.data.tour); });
 /* one game's entry, as a move is made in the game: merged in, no read */
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-pvpentry'||!e.data.entry) return;
   if(String((_me&&_me.teamId)||'')!==String(e.data.tid)) return; const g=(_gsInv.games||[]).filter(x=>x&&x.id!==e.data.entry.id); g.unshift(e.data.entry); gsInvTake(e.data.tid,g); });
@@ -23379,6 +23383,17 @@ function ntGflInvites(out){
       art:ntStat((_ownerMap||{})[Number(x.opp&&x.opp.tid)]||'',esc(x.opp.name||'A manager'),mine+'–'+theirs,mine>theirs?'you lead':mine<theirs?'you trail':'tied',0),
       body:x.tour?'Your ball in the GFL Seasons tournament.':'Your ball in GFL Seasons head to head.', go:'gflseasons'});
   });
+  /* TOURNAMENTS (user 12-01): the whole league hears when one starts and when one ends, for three days each. The note
+     sits in this manager's own list, which the homepage already reads. A cancelled one raises nothing. */
+  const T=_gsInv.tour, TFOR=3*24*3600*1000;
+  if(T&&T.id&&Date.now()-(Number(T.at)||0)<TFOR){
+    if(T.st==='open') out.push({kind:'gstour', day:ntDayOf(Number(T.at)||Date.now()), id:'gstour:'+T.id, title:'Tournament started',
+      art:ntStat('','GFL Seasons',esc(String(T.size||''))+' teams',T.invite==='direct'?'invite only':'open to join',0), body:'A GFL Seasons tournament is under way.', go:'gftour'});
+    if(T.st==='done'&&T.champ){ const f=T.final;
+      out.push({kind:'gschamp', day:ntDayOf(Number(T.at)||Date.now()), id:'gschamp:'+T.id, title:'Tournament champion',
+        art:ntStat((_ownerMap||{})[Number(T.champ.tid)]||'',esc(T.champ.name||'A manager'),f?(f.ff?'W':f.m+'–'+f.t):'',f?'won the final':'champion',0),
+        body:esc(T.champ.name||'A manager')+' won the GFL Seasons tournament'+(T.opp&&T.opp.name?' over '+esc(T.opp.name):'')+'.', go:'gftour'}); }
+  }
   /* THE RESULT: a finished game raises a card for both sides, won, lost or tied, for three days (both lists are
      written when the last drive ends, so this costs no read of its own) */
   const GS_DONE_FOR=3*24*3600*1000;
@@ -23556,12 +23571,14 @@ function ntVoteMsgHTML(){
     :`<div class="nt-vmsg"><i class="fa fa-circle-check"></i>${_ntVoteMsg.ok}</div>`;
 }
 /* what the button on a card with somewhere to go says */
-const NT_GO={gflseasons:'Open GFL Seasons',bets:'Open My Bets',graph:'See the graph',extremes:'See the list',bam:'Play Build a Manager'};
+const NT_GO={gflseasons:'Open GFL Seasons',gftour:'View tournament',bets:'Open My Bets',graph:'See the graph',extremes:'See the list',bam:'Play Build a Manager'};
 function ntGo(where,id){
   if(where==='bets'){ switchTab('book'); try{ sbSetView('mine'); }catch(e){} }
   if(where==='bam'){ switchTab('bam'); window.scrollTo(0,0); }
   if(where==='gflseasons'){ const f=document.querySelector('.season-frame'); _seasonOpenPvp=!f; switchTab('season');
     if(f){ try{ f.contentWindow.postMessage({gfl:'season-open-pvp'},location.origin); }catch(e){} } }
+  if(where==='gftour'){ const f=document.querySelector('.season-frame'); _seasonOpenTour=!f; switchTab('season');
+    if(f){ try{ f.contentWindow.postMessage({gfl:'season-open-tour'},location.origin); }catch(e){} } }
   if(where==='graph') ntGoGraph(id);
   if(where==='extremes') ntGoExtremes(id);
 }

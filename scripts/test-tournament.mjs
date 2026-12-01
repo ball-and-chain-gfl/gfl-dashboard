@@ -13,6 +13,7 @@
  */
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { lifter } from './lib/lift.mjs';
 
 const NL = String.fromCharCode(10);
 let pass = 0, fail = 0;
@@ -22,7 +23,7 @@ const ok = (name, got, want) => {
   fail++; console.log('  FAIL  ' + name + NL + '          got  ' + g + NL + '          want ' + w);
 };
 const src = fs.readFileSync(new URL('../public/season/tour.js', import.meta.url), 'utf8');
-const ctx = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Date });
+const ctx = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Date, URLSearchParams, location: { search: '' }, addEventListener: () => {} });
 vm.runInContext(src + NL + 'this.X={tTree,tRoundName,tBegin,tAdvance,tApply,tGroupRows,tGroupSeeds,tKnownPairs,tResOf,tLeaders,tSummary,tRecord,tGroupsFor,tByesFor};', ctx);
 const X = ctx.X;
 const ids = n => Array.from({ length: n }, (_, i) => 't' + (i + 1));
@@ -116,5 +117,17 @@ ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PV
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
 ok('stamina is off in tournament games, injuries stay', [mat.includes('GAME.staOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(!S.injury&&Math.random()<(HURT[kind]||.004)')], [true, true, true]);
 ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });'), true);
+console.log(NL + 'the whole league hears when one starts and ends');
+{ const grab = lifter(new URL('../public/app.js', import.meta.url));
+  const cards = (tour, now) => { const c = vm.createContext({ _me: { teamId: '5' }, seasonAllowed: () => true, _ownerMap: { 1: 'Mara' }, _gsInv: { games: [], tour }, Date: { now: () => now || 2e12 }, Number, String,
+      ntDayOf: t => 'd' + t, ntStat: (o, n, v, l) => [o, n, v, l].join('|') });
+    vm.runInContext(grab('function ntGflInvites(out){') + NL + 'this.f=ntGflInvites;', c); const out = []; c.f(out); return out.map(x => [x.kind, x.title, x.art, x.go]); };
+  ok('a tournament opens: a card for everyone', cards({ id: 't1', st: 'open', size: 8, invite: 'open', at: 2e12 - 1000 }), [['gstour', 'Tournament started', '|GFL Seasons|8 teams|open to join', 'gftour']]);
+  ok('it ends: the champion, crest and final score', cards({ id: 't1', st: 'done', size: 8, at: 2e12, champ: { tid: '1', name: 'Marathon Men' }, opp: { name: 'Florida Man' }, final: { m: 27, t: 20 } }), [['gschamp', 'Tournament champion', 'Mara|Marathon Men|27–20|won the final', 'gftour']]);
+  ok('called off: no card', cards({ id: 't1', st: 'cancelled', size: 8, at: 2e12 }), []);
+  ok('three days on: gone', cards({ id: 't1', st: 'open', size: 8, at: 2e12 - 3 * 864e5 - 1 }), []);
+  const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
+  ok('start, end and cancel each send it', [src.includes('tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null;'), src.split("if(N&&N.status==='done') await tourNotify(N);").length - 1, src.includes('if(N) await tourNotify(N);')], [true, 2, true]); }
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
