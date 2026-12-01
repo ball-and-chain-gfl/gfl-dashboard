@@ -148,7 +148,7 @@ function toastS(s){ let t=document.getElementById('pv-toast'); if(!t){ t=documen
    purple (isPurp is his id). Each defense is a real Legend defense raised to 99 in all four, so all ten of its men are 99s,
    every one of them blue. Time and weather are picked as in any invite. */
 function gabeFive(){ const W=POOL.filter(isPurp).sort((a,b)=>a.season-b.season), w1=W[0], w2=W[1]||W[0];
-  const mk=(pos,season)=>({id:w1.id,n:'Gabe Davis',pos,season,r:99,a:[99,99,99,99],sk:w1.sk,tm:w1.tm});
+  const mk=(pos,season)=>({id:w1.id,n:'Gabe Davis',pos,season,r:99,a:[0,1,2,3].map(i=>i===SPI[pos]?96:99),sk:w1.sk,tm:w1.tm});   /* speed tops out at 96 */
   return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)]; }
 function gabeD(){ const L=DEFS.filter(d=>TIER(d.r,1)==='legend'), d=L[Math.floor(Math.random()*L.length)]||DEFS[0]; return Object.assign({},d,{r:99,a:[99,99,99,99]}); }
 function pvpBuild(rules,done,back){ QUICK=false; SETUP=null;
@@ -184,7 +184,7 @@ async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return
 async function pvpDecline(id){ try{ const g=await pvpLoad(id); if(g&&g.status==='invited'){ g.status='declined'; await pvpSave(g); await pvpBoxes(g,{turn:''}); } }catch(e){ toastS('Couldn’t decline'); } pvpHub(); }
 async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpHub();
   const role=pvpRoleOf(g), me=g[role], op=g[role==='a'?'b':'a'];
-  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a) p.a=q.a.slice(); })); }
+  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};
   const meT=Object.assign({},ME,{name:me.name,logo:me.logo||ME.logo});
