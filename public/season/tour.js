@@ -18,14 +18,14 @@
    opens and again when the tournament is opened; every change is a fresh read and a guarded write, so two phones
    finishing games at once can't wipe each other out.
 
-   SEEDING. Random and manual set seeds 1 to N. A group stage deals the teams at random into groups (two of three for 6,
-   two of five for 10, four of three for 12) where everyone plays everyone; the group finish sets the seeds: group
+   SEEDING. Random and manual set seeds 1 to N. A group stage deals the teams at random into groups (one of four for 4,
+   two of three for 6, two of four for 8, two of five for 10, four of three for 12) where everyone plays everyone; the group finish sets the seeds: group
    winners first, then runners-up, and so on (within a place: record, point differential, points scored, coin flip).
    The top places get the byes. Ties inside a group: head to head, point differential, points scored, coin flip. A
    forfeit counts as a win and a loss, never as points. Groupmates are kept apart in the first game each team plays. */
 const TOUR_QLEN=900, TOUR_DUE=2*864e5;
 const T_POS={4:[1,4,2,3],8:[1,8,4,5,3,6,2,7],16:[1,16,8,9,4,13,5,12,2,15,7,10,3,14,6,11]};
-const tGroupsFor=n=>n===12?4:n===6||n===10?2:0;
+const tGroupsFor=n=>({4:1,6:2,8:2,10:2,12:4})[n]||0;   /* 4: one group of four; 8: two of four (user 12-01: group play at every size) */
 const tByesFor=n=>({6:1,10:3,12:1})[n]||0;
 const tBracketP=n=>n<=4?4:n<=8?8:16;
 function tHash(s){ let h=2166136261; for(const c of String(s)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return (h>>>0)/4294967296; }
@@ -184,14 +184,14 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
   const R={size:'8',invite:'open',invited:[],seed:'random',mode:'spin',pos:['any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2}};
   const all=[pvpMe(),...pvpTeams()], TI=['any','bronze','silver','gold','legend'], TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
   const seg=(k,opts)=>`<div class="qs-seg" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="${R[k]===v?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  const draw=()=>{ const n=+R.size, grp=!!tGroupsFor(n); if(R.seed==='group'&&!grp) R.seed='random'; R.invited=R.invited.filter(t=>all.some(o=>o.tid===t));
+  const draw=()=>{ const n=+R.size; R.invited=R.invited.filter(t=>all.some(o=>o.tid===t));
     const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), inv=R.invite==='open'||R.invited.length===n, ok=inv&&(R.mode!=='pack'||tot===5);
     const sc0=$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0;
     $('#scr-match').innerHTML=`<div class="mu pv tr-new"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Tournament</b><span></span></div>
       <span class="qs-l">Participants</span>${seg('size',[['4','4'],['6','6'],['8','8'],['10','10'],['12','12']])}
       <span class="qs-l">Invites</span>${seg('invite',[['open','Open'],['direct','Invite only']])}
       ${R.invite==='direct'?`<div class="pv-opps">${all.map(o=>`<button type="button" class="pv-o${R.invited.includes(o.tid)?' on':''}" data-i="${o.tid}">${crest(o)}<b>${esc(o.name)}</b></button>`).join('')}</div><small class="tr-cnt${inv?'':' bad'}">${R.invited.length} of ${n}</small>`:''}
-      <span class="qs-l">Seeding</span>${seg('seed',(grp?[['group','Group stage']]:[]).concat([['random','Random'],['manual','Manual']]))}
+      <span class="qs-l">Seeding</span>${seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])}
       <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['gabe','Gabe game']])}
       ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
       ${R.mode==='pack'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}

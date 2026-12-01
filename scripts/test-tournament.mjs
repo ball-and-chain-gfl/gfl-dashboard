@@ -3,7 +3,7 @@
  *
  *   SHAPES          4 and 8 have no byes; 6, 10 and 12 give the top 2, 6 and 4 seeds a bye
  *   PLAYED OUT      every size runs from the first game to a champion in N-1 games, nobody plays after losing
- *   GROUP STAGE     6 = two groups of 3, 10 = two of 5, 12 = four of 3, everyone plays everyone; the finish sets the
+ *   GROUP STAGE     4 = one group of 4, 6 = two of 3, 8 = two of 4, 10 = two of 5, 12 = four of 3, everyone plays everyone; the finish sets the
  *                   seeds (winners first), the top places get the byes, groupmates don't meet in their first game
  *   TIES            head to head, then point differential, points scored, coin flip; a forfeit is a win and a loss
  *                   but no points
@@ -57,7 +57,7 @@ for (const n of [4, 6, 8, 10, 12]) {
 { const T = mkT(8, 'manual'); X.tBegin(T, 1e12); ok('manual seeding waits for the BFT with no games made', { st: T.status, games: T.games.length }, { st: 'seeding', games: 0 }); }
 
 console.log(NL + 'the group stage');
-for (const [n, ng, per, games] of [[6, 2, 3, 6], [10, 2, 5, 20], [12, 4, 3, 12]]) {
+for (const [n, ng, per, games] of [[4, 1, 4, 6], [6, 2, 3, 6], [8, 2, 4, 12], [10, 2, 5, 20], [12, 4, 3, 12]]) {
   const T = mkT(n, 'group'); X.tBegin(T, 1e12);
   ok(n + ' teams: ' + ng + ' groups of ' + per + ', ' + games + ' group games', { st: T.status, groups: T.groups.map(g => g.length), games: T.games.length, all: T.games.every(g => g.grp != null) }, { st: 'groups', groups: Array(ng).fill(per), games, all: true });
   const pairs = new Set(T.games.map(g => [g.a, g.b].sort().join('|'))); ok(n + ' teams: everyone plays everyone in their group once', pairs.size === games && T.groups.every(G => G.every((a, i) => G.every((b, j) => i === j || pairs.has([a, b].sort().join('|'))))), true);
@@ -67,12 +67,13 @@ for (const [n, ng, per, games] of [[6, 2, 3, 6], [10, 2, 5, 20], [12, 4, 3, 12]]
   ok(n + ' teams: the group winners are the top seeds', T.seeds.slice(0, ng).slice().sort(), winners);
   const grp = {}; T.groups.forEach((G, gi) => G.forEach(t => grp[t] = gi));
   const clash = X.tKnownPairs(n).filter(([x, y]) => grp[T.seeds[x - 1]] === grp[T.seeds[y - 1]]).length;
-  ok(n + ' teams: groupmates kept apart in their first game', clash, 0);
+  if (ng > 1) ok(n + ' teams: groupmates kept apart in their first game', clash, 0);
   const byes = X.tTree(T)[0].filter(m => m.bye).map(m => m.w); const k = X.tByesFor(n);
   ok(n + ' teams: the top ' + k + ' of each group have the byes', byes.slice().sort(), T.groups.flatMap(G => G.slice().sort((a, b) => +a.slice(1) - +b.slice(1)).slice(0, k)).sort());
   ok(n + ' teams: then the bracket plays out', { st: T.status, ko: T.games.filter(g => g.grp == null).length }, { st: 'done', ko: n - 1 });
 }
-ok('4 and 8 have no group stage', [X.tGroupsFor(4), X.tGroupsFor(8)], [0, 0]);
+ok('group play at every size: 4 in one group, 8 in two', [X.tGroupsFor(4), X.tGroupsFor(8)], [1, 2]);
+ok('the setup screen always offers all three seedings', src.includes("seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])"), true);
 
 console.log(NL + 'tie-breaks and forfeits');
 { /* three teams all 1-1: point differential decides */
