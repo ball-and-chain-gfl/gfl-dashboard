@@ -118,11 +118,11 @@ async function pvpNew(){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
       <span class="qs-l">Time</span>${seg('time',[['day','Day'],['dusk','Dusk'],['night','Night']])}
       <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['900','15 min']])}
       <span class="qs-l">Weather</span>${seg('wx',[['clear','Clear'],['rain','Rain'],['snow','Snow']])}
-      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack']])}
+      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['gabe','Gabe game']])}
       ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
       ${R.mode==='pack'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
-      <span class="qs-l">Defense</span>${seg('dst',TI.map(t=>[t,TL[t]]))}
-      <button class="btn w" id="pv-go"${R.mode==='pack'&&tot!==5?' disabled':''}>Build my team</button></div>`;
+      ${R.mode==='gabe'?'':`<span class="qs-l">Defense</span>${seg('dst',TI.map(t=>[t,TL[t]]))}`}
+      <button class="btn w" id="pv-go"${R.mode==='pack'&&tot!==5?' disabled':''}>${R.mode==='gabe'?'Send invite':'Build my team'}</button></div>`;
     { const sc=$('#scr-match .mu.pv'); if(sc) sc.scrollTop=y0; if(window.scrollY!==wy0) window.scrollTo(0,wy0); }
     $('#pv-back').onclick=()=>pvpHub();
     document.querySelectorAll('.pv-o').forEach(b=>b.onclick=()=>{ const o=opps.find(x=>x.tid===b.dataset.o); if(o&&o.busy) return toastS('You already have a game going with '+o.name); R.opp=b.dataset.o; draw(); });
@@ -131,7 +131,7 @@ async function pvpNew(){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
     document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(Object.values(R.pack).reduce((a,c)=>a+c,0)<5){ R.pack[b.dataset.p]++; draw(); } });
     document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ if(R.pack[b.dataset.m]>0){ R.pack[b.dataset.m]--; draw(); } });
     $('#pv-go').onclick=async()=>{ try{ const bx=await pvpBoxGet(pvpTid()); if(pvpOpenWith(bx,R.opp)) return toastS('You already have a game going with '+(opps.find(x=>x.tid===R.opp)||{}).name); }catch(e){}
-      const rules={qlen:+R.qlen||420,mode:R.mode,pos:R.pos.slice(0,5).concat(R.dst),pack:{...R.pack},dst:R.dst}, o=opps.find(x=>x.tid===R.opp);
+      const rules={qlen:+R.qlen||420,mode:R.mode,pos:R.pos.slice(0,5).concat(R.dst),pack:{...R.pack},dst:R.mode==='gabe'?'legend':R.dst}, o=opps.find(x=>x.tid===R.opp);
       pvpBuild(rules,async team=>{ const g={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),v:1,created:Date.now(),status:'invited',time:R.time,wx:R.wx,rules,
           a:Object.assign(pvpMe(),{team}),b:{tid:o.tid,name:o.name,logo:o.logo,team:null},next:'a',drives:[],score:{a:0,b:0}};
         try{ await pvpSave(g); await pvpBoxes(g); toastS('Invite sent to '+o.name); }catch(e){ toastS('Couldn’t send the invite'); } pvpHub(); }); }; };
@@ -141,7 +141,18 @@ function toastS(s){ let t=document.getElementById('pv-toast'); if(!t){ t=documen
 /* ═══ BUILDING A TEAM UNDER THE INVITE'S RULES ═══
    spin: a spin at every spot; pos: each spot random or a set tier; pack: one pack of five with the tiers chosen, dealt to
    random spots like the season pack, then the defense: a spin, at the tier the invite sets or any tier */
-function pvpBuild(rules,done){ QUICK=false; SETUP=null; PVP_BUILD={rules,done}; DR.i=0; DR.got=[];
+/* ═══ THE GABE GAME (user 12-01) ═══
+   Every offensive spot is Gabe Davis. The two WR spots are his real cards (2022 and 2023); the QB, RB and TE Gabes are made
+   here and live only in a Gabe game: never in the pool, packs, seasons or quick games. Every Gabe is 99 in all four and
+   purple (isPurp is his id). Each defense is a real Legend defense raised to 99 in all four, so all ten of its men are 99s,
+   every one of them blue. Time and weather are picked as in any invite. */
+function gabeFive(){ const W=POOL.filter(isPurp).sort((a,b)=>a.season-b.season), w1=W[0], w2=W[1]||W[0];
+  const mk=(pos,season)=>({id:w1.id,n:'Gabe Davis',pos,season,r:99,a:[99,99,99,99],sk:w1.sk,tm:w1.tm});
+  return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)]; }
+function gabeD(){ const L=DEFS.filter(d=>TIER(d.r,1)==='legend'), d=L[Math.floor(Math.random()*L.length)]||DEFS[0]; return Object.assign({},d,{r:99,a:[99,99,99,99]}); }
+function pvpBuild(rules,done){ QUICK=false; SETUP=null;
+  if(rules.mode==='gabe'){ PVP_BUILD=null; PVP_FORCE=null; const five=gabeFive(), d=gabeD(); DR.i=6; DR.got=[...five,d];
+    return done({five:five.map(slim),dst:{id:d.id,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}}); } PVP_BUILD={rules,done}; DR.i=0; DR.got=[];
   if(rules.mode==='pack'){ const tz=[]; Object.entries(rules.pack).forEach(([t,n])=>{ for(let i=0;i<n;i++) tz.push(t); }); PVP_FORCE=[null,null,null,null,null,rules.dst&&rules.dst!=='any'?rules.dst:null]; return seasonPack(tz.sort(()=>Math.random()-.5)); }
   const dz=rules.dst||rules.pos[5]||'any'; PVP_FORCE=(rules.mode==='pos'?rules.pos.slice(0,5):[0,0,0,0,0].map(()=>'any')).concat(dz).map(t=>t==='any'?null:t); screen('draft'); stageSpin(); }
 function pvpBuilt(){ const b=PVP_BUILD; PVP_BUILD=null; PVP_FORCE=null; const got=DR.got.slice(0,6);
@@ -154,12 +165,12 @@ function pvpMarkSeen(g){ if(!g||g.status!=='done') return; try{ localStorage.set
 /* ═══ ACCEPT, DECLINE, PLAY ═══ */
 /* THE TERMS: an invite shows everything the other manager set before you take it */
 function pvpTermsHTML(g){ const R=g.rules||{}, TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
-  const team=R.mode==='pack'?'One pack: '+['legend','gold','silver','bronze'].filter(t=>(R.pack||{})[t]).map(t=>R.pack[t]+' '+TL[t]).join(', ')
+  const team=R.mode==='gabe'?'Gabe game: five Gabe Davises':R.mode==='pack'?'One pack: '+['legend','gold','silver','bronze'].filter(t=>(R.pack||{})[t]).map(t=>R.pack[t]+' '+TL[t]).join(', ')
     :R.mode==='pos'?'Pick per spot':'Spin every spot';
   const spots=R.mode==='pos'?`<div class="pv-terms">${SLOTS.slice(0,5).map((s,i)=>`<div><span>${s}</span><b>${TL[(R.pos||[])[i]||'any']}</b></div>`).join('')}</div>`:'';
   const row=(l,v)=>`<div><span>${l}</span><b>${v}</b></div>`;
   return `<div class="pv-terms">${row('Quarters',Math.round((R.qlen||420)/60)+' minutes')}${row('Time',{day:'Day',dusk:'Dusk',night:'Night'}[g.time]||'Night')}${row('Weather',{clear:'Clear',rain:'Rain',snow:'Snow'}[g.wx]||'Clear')}
-    ${row('Teams',team)}${row('Defense',TL[R.dst||(R.pos||[])[5]||'any'])}${row('Overtime','Until somebody wins')}</div>${spots}`; }
+    ${row('Teams',team)}${row('Defense',R.mode==='gabe'?'Legend, all ten men 99':TL[R.dst||(R.pos||[])[5]||'any'])}${row('Overtime','Until somebody wins')}</div>${spots}`; }
 async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||g.status!=='invited') return pvpHub();
   let crossed=null; try{ const bx=await pvpBoxGet(pvpTid()), o=pvpOpenWith(bx,g.a.tid,id); if(o&&o.st==='active') return toastS('Finish your game with '+g.a.name+' first'); if(o) crossed=o.id; }catch(e){}
   screen('match'); $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Invite</b><span></span></div>

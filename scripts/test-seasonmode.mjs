@@ -89,6 +89,8 @@ ok('clips: a Clip button on the result bar, its choices only on tap, the last fi
 ok('the result-screen buttons never wire a button that is not there', eng.includes("if($('#away')) $('#away').onclick=") && eng.includes("if($('#scr')) $('#scr').onclick="), true);
 ok('a two-point try takes no time off the clock', mat.includes("liveTick(dt){ if(M.poss==='me'&&!M.conv) tick(dt); }"), true);
 ok('Gabe Davis: 99 in all four, purple, still a Legend', [fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('PURP_IDS=new Set([4243537])'), fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); }'), eng.includes('ctx.strokeStyle=p.purp?PURPC:TIERC[TIER(p.r)];')], [true, true, true]);
+{ const pv=fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8');
+  ok('head to head has a Gabe game: five Gabes, a 99 Legend defense, no draft, made only there', [pv.includes("['gabe','Gabe game']"), pv.includes("return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)];"), pv.includes("return Object.assign({},d,{r:99,a:[99,99,99,99]});"), pv.includes("if(rules.mode==='gabe'){")], [true, true, true, true]); }
 ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&C.tos>0?'), true);
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));
