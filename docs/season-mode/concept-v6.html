@@ -125,6 +125,20 @@
   .pv-n{display:inline-block;margin-left:6px;min-width:18px;padding:2px 5px;background:var(--red);color:#fff;font:800 11px/1 var(--sans);border-radius:9px;}
   .pv-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--p1,#15181D);color:#fff;padding:10px 14px;font:700 13px var(--sans,Inter);opacity:0;transition:opacity .2s;z-index:9999;pointer-events:none;}
   .pv-toast.show{opacity:1;}
+  /* TOURNAMENTS */
+  .mu.pv .qs-seg[data-k=size]{grid-template-columns:repeat(5,minmax(0,1fr));} .mu.pv .qs-seg[data-k=invite]{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .tr-cnt{font:700 12px var(--sans);color:var(--text3);} .tr-cnt.bad{color:var(--red);}
+  .bt-none{align-self:stretch;font:700 13px/1.3 var(--sans);color:var(--text);background:rgba(8,9,11,.78);padding:10px 12px;clip-path:var(--notch2);text-align:center;}
+  .tr-act{align-self:stretch;margin-top:4px;padding:12px;}
+  .tr-seed button.pv-g{border:0;width:100%;color:var(--text);font:inherit;text-align:left;cursor:pointer;} .tr-seed .pv-g.sel{box-shadow:inset 0 0 0 2px var(--sky);background:var(--p3);}
+  .tr-sn{font:400 24px/1 var(--px,Silkscreen);color:var(--yellow);padding-right:4px;}
+  .tr-champ{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;background:linear-gradient(180deg,#3a2f0c,#1A1E25);box-shadow:inset 0 0 0 2px var(--yellow);clip-path:var(--notch);text-align:center;}
+  .tr-champ .tag{color:var(--yellow);} .tr-cw{display:flex;align-items:center;gap:10px;} .tr-cw img,.tr-cw .ini{width:44px;height:44px;object-fit:contain;} .tr-cw b{font:800 18px/1.2 var(--sans);}
+  .tr-champ em{font:600 12px/1.3 var(--sans);font-style:normal;color:var(--text2);}
+  .tr-gms{display:flex;flex-direction:column;gap:2px;}
+  .tr-gm{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;background:var(--p1);padding:7px 8px;font:600 12px/1.2 var(--sans);color:var(--text3);}
+  .tr-gm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .tr-gm span:last-child{text-align:right;} .tr-gm span.w{color:var(--text);} .tr-gm b{font:800 12.5px/1 var(--sans);color:var(--text);white-space:nowrap;}
+  .tr-top .hv-c canvas.trophy{width:40px;height:50px;}
   .qs-l{font:700 11px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--text3);margin-top:6px;}
   .qs-seg{display:grid;grid-template-columns:repeat(3,92px);gap:6px;}
   .qs-seg button{border:0;padding:12px 6px;font:700 14px/1 var(--sans);color:var(--text2);background:var(--p2);clip-path:var(--notch2);cursor:pointer;}
@@ -1059,6 +1073,7 @@ let TEAMS,POOL,DEFS,ME,CPU,GAME,SIM,MATCH;
 <script src="v6-engine.js"></script>
 <script src="v6-match.js"></script>
 <script src="v6-season.js"></script>
+<script src="v6-tour.js"></script>
 <script src="v6-pvp.js"></script>
 <script>
 (async()=>{

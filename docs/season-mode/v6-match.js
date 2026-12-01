@@ -575,7 +575,8 @@ function makeMatch(){
     subSlot(i,p){ const out=M.lineup[i], s=M.ps[i]; if(out&&Object.values(s).some(v=>v)) (M.subLog=M.subLog||[]).push({p:out,s:{...s}});
       M.ps[i]={att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,long:0,fum:0}; M.lineup[i]=p; GAME.sub(i,p); } };
   function final(){
-    if(M.pvp){ const P=M.pvp; pvpFilmDel(P); Promise.resolve(P.sending).then(()=>{ if(P.doc&&(P.doc.status==='done'||P.doc.drives.some(d=>d.done))) pvpMarkSeen(Object.assign({},P.doc,{status:'done'})); }).catch(()=>{}); }
+    if(M.pvp){ const P=M.pvp; pvpFilmDel(P); Promise.resolve(P.sending).then(()=>{ if(P.doc&&(P.doc.status==='done'||P.doc.drives.some(d=>d.done))){ pvpMarkSeen(Object.assign({},P.doc,{status:'done'}));
+      if(P.doc.tour&&typeof tourReportGame==='function') tourReportGame(P.doc).catch(()=>{}); } }).catch(()=>{}); }
     /* a playoff game can't end level: overtime, and a field goal wins it */
     if(M.mustWin&&M.score[0]===M.score[1]&&!M.otS){ const w=Math.random()<.5+((DR.got.slice(0,5).reduce((s,p)=>s+p.r,0)/5)-M.oppO)/60?0:1; M.score[w]+=3; M.ot=true; bug(); }
     const [a,b]=M.score, res=(a>b?'You win':a<b?'You lose':'A tie')+(M.ot?' in overtime':''), col=a>b?'var(--gold)':a<b?'var(--red)':'var(--text2)', s=M.st;
@@ -598,7 +599,7 @@ function makeMatch(){
       ${typeof shareButton==='function'?shareButton('game','Share this result'):''}<button class="btn w" id="again">${typeof QUICK!=='undefined'&&QUICK?(localStorage.getItem('gfl-season-v1')?'Back to the season':'Play again'):typeof LG!=='undefined'&&LG?'Back to the season':'Play again'}</button></div>`;
     if(typeof shareWarm==='function') setTimeout(()=>shareWarm('game','g'+Date.now(),()=>cardGame(gameShareData(M))),0);
     /* a quick game goes in no book; a season game does */
-    if(M.pvp){ $('#again').textContent='Back to your games'; $('#again').onclick=()=>pvpHub(); return; }
+    if(M.pvp){ const tr=!!(M.pvp.doc&&M.pvp.doc.tour)&&typeof tourOpen==='function'; $('#again').textContent=tr?'Back to the tournament':'Back to your games'; $('#again').onclick=()=>tr?tourOpen():pvpHub(); return; }
     if(typeof QUICK!=='undefined'&&QUICK) $('#again').onclick=()=>quickDone();
     else if(typeof LG!=='undefined'&&LG){ seasonFinal(M); $('#again').onclick=()=>seasonContinue(); }
     else $('#again').onclick=()=>{ DR.i=0; DR.got=[]; screen('match'); };

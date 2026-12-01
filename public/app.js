@@ -23377,7 +23377,7 @@ function ntGflInvites(out){
     const sc=x.score||{}, mine=sc[x.role]||0, theirs=sc[x.role==='a'?'b':'a']||0;
     out.push({kind:'gsturn', day:ntDayOf(Number(x.at)||Date.now()), id:'gsturn:'+x.id+':'+(x.at||0), title:'Your move',
       art:ntStat((_ownerMap||{})[Number(x.opp&&x.opp.tid)]||'',esc(x.opp.name||'A manager'),mine+'–'+theirs,mine>theirs?'you lead':mine<theirs?'you trail':'tied',0),
-      body:'Your ball in GFL Seasons head to head.', go:'gflseasons'});
+      body:x.tour?'Your ball in the GFL Seasons tournament.':'Your ball in GFL Seasons head to head.', go:'gflseasons'});
   });
   /* THE RESULT: a finished game raises a card for both sides, won, lost or tied, for three days (both lists are
      written when the last drive ends, so this costs no read of its own) */

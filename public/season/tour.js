@@ -1,0 +1,317 @@
+/* ═══ TOURNAMENTS (user 12-01) ═══
+   One tournament at a time for the whole league, in its place on the menu where the quick game was.
+
+   WHO DOES WHAT. Only the BFT can start one (and, while teams are joining or the bracket is being set, cancel it). The
+   BFT picks the size (4, 6, 8, 10 or 12), open or invite-only joining (the BFT picks the teams), the seeding (a group
+   stage for 6, 10 and 12, random, or the BFT's own order) and how every team is built, as in head to head. Nobody else
+   sees any of that: they see "No tournament in progress", or "View tournament".
+
+   EVERY GAME is head to head under the hood (live/pvp_<id>): 15-minute quarters, Legend defenses only, the time of day
+   and the weather rolled for each game. So "your move", the homepage cards, film and resume all work as they do there.
+   A game not finished two days after it's made is a forfeit for the side whose move it is.
+
+   A TEAM is built once, on joining, by the tournament's rules, and plays every game of it. It has nothing to do with
+   the manager's season.
+
+   THE STORE: one document, live/<ns>tour_cur: the settings, the teams, every game (who, when, the result and both box
+   scores), and a short history of past tournaments (their champions, for the trophy case). It's read once when the menu
+   opens and again when the tournament is opened; every change is a fresh read and a guarded write, so two phones
+   finishing games at once can't wipe each other out.
+
+   SEEDING. Random and manual set seeds 1 to N. A group stage deals the teams at random into groups (two of three for 6,
+   two of five for 10, four of three for 12) where everyone plays everyone; the group finish sets the seeds: group
+   winners first, then runners-up, and so on (within a place: record, point differential, points scored, coin flip).
+   The top places get the byes. Ties inside a group: head to head, point differential, points scored, coin flip. A
+   forfeit counts as a win and a loss, never as points. Groupmates are kept apart in the first game each team plays. */
+const TOUR_QLEN=900, TOUR_DUE=2*864e5;
+const T_POS={4:[1,4,2,3],8:[1,8,4,5,3,6,2,7],16:[1,16,8,9,4,13,5,12,2,15,7,10,3,14,6,11]};
+const tGroupsFor=n=>n===12?4:n===6||n===10?2:0;
+const tByesFor=n=>({6:1,10:3,12:1})[n]||0;
+const tBracketP=n=>n<=4?4:n<=8?8:16;
+function tHash(s){ let h=2166136261; for(const c of String(s)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return (h>>>0)/4294967296; }
+const tCoin=(T,tid)=>tHash(T.id+':'+tid);
+function tShuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function tPerms(a){ if(a.length<2) return [a.slice()]; const out=[]; a.forEach((x,i)=>tPerms(a.slice(0,i).concat(a.slice(i+1))).forEach(p=>out.push([x,...p]))); return out; }
+const tPct=r=>r.w+r.l?r.w/(r.w+r.l):0;
+
+/* ═══ A GROUP'S TABLE ═══ */
+function tGroupRows(T,gi){ const R={}; T.groups[gi].forEach(t=>R[t]={tid:t,w:0,l:0,pf:0,pa:0,g:0});
+  const G=T.games.filter(x=>x.grp===gi&&x.res);
+  G.forEach(x=>{ const r=x.res, lo=r.w===x.a?x.b:x.a; R[x.a].g++; R[x.b].g++; R[r.w].w++; R[lo].l++;
+    if(!r.ff){ R[x.a].pf+=r.a; R[x.a].pa+=r.b; R[x.b].pf+=r.b; R[x.b].pa+=r.a; } });
+  const rows=Object.values(R), key=r=>[tPct(r),r.w,-r.l], same=(a,b)=>{ const x=key(a), y=key(b); return x.every((v,i)=>v===y[i]); };
+  rows.sort((a,b)=>tPct(b)-tPct(a)||b.w-a.w||a.l-b.l);
+  const out=[]; for(let i=0;i<rows.length;){ let j=i+1; while(j<rows.length&&same(rows[i],rows[j])) j++; const run=rows.slice(i,j);
+    if(run.length>1){ const S=new Set(run.map(r=>r.tid)), hw={}; G.forEach(x=>{ if(S.has(x.a)&&S.has(x.b)) hw[x.res.w]=(hw[x.res.w]||0)+1; });
+      run.sort((a,b)=>(hw[b.tid]||0)-(hw[a.tid]||0)||(b.pf-b.pa)-(a.pf-a.pa)||b.pf-a.pf||tCoin(T,b.tid)-tCoin(T,a.tid)); }
+    out.push(...run); i=j; }
+  return out; }
+/* the matchups the bracket knows from the seeds alone: first-round games, and two bye teams that meet next */
+function tKnownPairs(N){ const P=tBracketP(N), pos=T_POS[P], m=[], out=[]; for(let i=0;i<P;i+=2) m.push([pos[i],pos[i+1]]);
+  m.forEach(([a,b])=>{ if(a<=N&&b<=N) out.push([a,b]); });
+  for(let i=0;i<m.length;i+=2){ const x=m[i], y=m[i+1]; if((x[0]>N||x[1]>N)&&(y[0]>N||y[1]>N)) out.push([Math.min(...x.filter(s=>s<=N)),Math.min(...y.filter(s=>s<=N))]); }
+  return out; }
+/* the seeds a finished group stage makes */
+function tGroupSeeds(T){ const tabs=T.groups.map((_,gi)=>tGroupRows(T,gi)), per=Math.max(...T.groups.map(g=>g.length)), tiers=[], grp={};
+  T.groups.forEach((g,gi)=>g.forEach(t=>grp[t]=gi));
+  for(let p=0;p<per;p++) tiers.push(tabs.map(t=>t[p]).filter(Boolean).sort((a,b)=>tPct(b)-tPct(a)||(b.pf-b.pa)-(a.pf-a.pa)||b.pf-a.pf||tCoin(T,b.tid)-tCoin(T,a.tid)));
+  let seeds=tiers.flat().map(r=>r.tid); const pairs=tKnownPairs(seeds.length);
+  let start=0; tiers.forEach((tier,ti)=>{ const n=tier.length, idx=Array.from({length:n},(_,i)=>start+i), top=start+n;
+    if(ti>0){ let best=null; tPerms(idx).forEach(perm=>{ const s=seeds.slice(); perm.forEach((from,i)=>s[idx[i]]=seeds[from]);
+        const bad=pairs.filter(([x,y])=>x<=top&&y<=top&&grp[s[x-1]]===grp[s[y-1]]).length, mv=perm.filter((f,i)=>f!==idx[i]).length;
+        if(!best||bad<best.bad||(bad===best.bad&&mv<best.mv)) best={bad,mv,s}; }); seeds=best.s; }
+    start=top; });
+  return seeds; }
+
+/* ═══ THE BRACKET ═══ worked out from the seeds and the results, never stored */
+function tTree(T){ const N=T.seeds.length, P=tBracketP(N), pos=T_POS[P], sd=s=>s<=N?T.seeds[s-1]:null, GK={}; T.games.forEach(g=>GK[g.k]=g);
+  const R=[]; let cur=[]; for(let i=0;i<P;i+=2) cur.push({a:sd(pos[i]),b:sd(pos[i+1])});
+  for(let r=0;;r++){ cur.forEach((m,i)=>{ m.k='k'+r+'-'+i; m.r=r; m.bye=r===0&&(m.a==null||m.b==null); m.game=GK[m.k]||null;
+      m.w=m.bye?(m.a!=null?m.a:m.b):(m.game&&m.game.res?m.game.res.w:null); });
+    R.push(cur); if(cur.length===1) break; const nx=[]; for(let i=0;i<cur.length;i+=2) nx.push({a:cur[i].w,b:cur[i+1].w}); cur=nx; }
+  return R; }
+function tRoundName(R,r){ const n=R[r].length*2; if(r===0&&R[0].some(m=>m.bye)) return 'First round'; return n===2?'Final':n===4?'Semifinals':n===8?'Quarterfinals':'Round of '+n; }
+function tGameLabel(T,G){ if(G.grp!=null) return 'Group '+'ABCD'[G.grp]; try{ return tRoundName(tTree(T),G.r); }catch(e){ return 'Tournament'; } }
+/* a game: the higher seed is the home team and has the ball first; the time and the weather are rolled for every game */
+function tMkG(T,k,a,b,x,now){ const tm=['day','dusk','night'][Math.floor(Math.random()*3)], q=Math.random(), wx=q<.6?'clear':q<.85?'rain':'snow';
+  return Object.assign({k,id:'tr'+T.id+k.replace('-','x'),a,b,time:tm,wx,at:now,due:now+TOUR_DUE},x||{}); }
+/* the bracket fills: start it once the last team is in */
+function tBegin(T,now){ const ids=T.order.slice(0,T.size), made=[];
+  if(T.seed==='group'&&tGroupsFor(T.size)){ const ng=tGroupsFor(T.size), sh=tShuffle(ids); T.groups=Array.from({length:ng},()=>[]); sh.forEach((t,i)=>T.groups[i%ng].push(t)); T.status='groups';
+    T.groups.forEach((g,gi)=>{ let n=0; for(let i=0;i<g.length;i++) for(let j=i+1;j<g.length;j++){ const fl=Math.random()<.5, G=tMkG(T,'g'+gi+'-'+(n++),fl?g[i]:g[j],fl?g[j]:g[i],{grp:gi},now); T.games.push(G); made.push(G); } });
+    return made; }
+  if(T.seed==='manual'){ T.status='seeding'; T.seeds=ids.slice(); return made; }
+  T.seeds=tShuffle(ids); T.status='ko'; return tAdvance(T,now); }
+/* after a result: the group stage ends when its last game does; any match with both teams known gets its game; the
+   final's winner is the champion */
+function tAdvance(T,now){ const made=[];
+  if(T.status==='groups'){ if(!T.games.filter(g=>g.grp!=null).every(g=>g.res)) return made; T.seeds=tGroupSeeds(T); T.status='ko'; }
+  if(T.status!=='ko') return made;
+  const sn=t=>T.seeds.indexOf(t);
+  tTree(T).forEach(rd=>rd.forEach(m=>{ if(!m.bye&&m.a!=null&&m.b!=null&&!m.game){ const hi=sn(m.a)<sn(m.b), G=tMkG(T,m.k,hi?m.a:m.b,hi?m.b:m.a,{r:m.r},now); T.games.push(G); made.push(G); } }));
+  const R=tTree(T), f=R[R.length-1][0]; if(f.w!=null){ T.status='done'; T.champ=f.w; T.done=now; }
+  return made; }
+/* one result into the tournament; false if it was already in */
+function tApply(T,k,res){ const G=(T.games||[]).find(x=>x.k===k); if(!G||G.res) return false; const r=Object.assign({},res);
+  r.w=r.ff?(r.ff==='a'?G.b:G.a):r.b>r.a?G.b:G.a; G.res=r; return true; }
+/* a finished head-to-head game as a result: the score and both box scores (each side's lines from its last drive) */
+const T_PK=['att','comp','py','ptd','int','sk','car','ry','rushtd','tgt','rec','recy','rtd','long','fum'];
+function tResOf(g,ff){ if(!g) return {a:0,b:0,ff:ff||'a',box:{a:null,b:null},at:Date.now()};
+  const D=g.drives||[], L=D[D.length-1], sc=(L&&L.after&&L.after.score)||g.score||{a:0,b:0};
+  const box=role=>{ for(let i=D.length-1;i>=0;i--) if(D[i].by===role&&D[i].ps) return D[i].ps.map(s=>T_PK.map(k=>(s&&s[k])||0)); return null; };
+  return {a:sc.a||0,b:sc.b||0,ot:!!(L&&L.after&&L.after.ot),ff:ff||null,box:{a:box('a'),b:box('b')},at:Date.now()}; }
+function tRecord(T,tid){ let w=0,l=0; (T.games||[]).forEach(g=>{ if(!g.res||(g.a!==tid&&g.b!==tid)) return; if(g.res.w===tid) w++; else l++; }); return w+'–'+l; }
+/* a finished tournament, short: what the history and the trophy case keep */
+function tSummary(T){ if(!T||T.status!=='done') return null; const R=tTree(T), f=R[R.length-1][0], G=f.game, w=T.champ, lo=f.a===w?f.b:f.a, tm=T.teams[w]||{}, ot=T.teams[lo]||{};
+  const ws=G&&G.res?(G.a===w?[G.res.a,G.res.b]:[G.res.b,G.res.a]):null;
+  return {id:T.id,size:T.size,done:T.done,champ:{tid:w,name:tm.name,logo:tm.logo||null},opp:{tid:lo,name:ot.name,logo:ot.logo||null},
+    final:ws?{m:ws[0],t:ws[1],ff:!!G.res.ff}:null,rec:tRecord(T,w),five:((tm.team&&tm.team.five)||[]).map(p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r}))}; }
+/* the stats: every player's lines added up, and every team's defense from what the other side's offense did */
+function tLeaders(T){ const P={}, D={};
+  (T.games||[]).forEach(g=>{ const r=g.res; if(!r||!r.box) return;
+    ['a','b'].forEach(side=>{ const tid=g[side], B=r.box[side], O=r.box[side==='a'?'b':'a'], tm=T.teams[tid]; if(!tm) return;
+      const d=D[tid]||(D[tid]={tid,name:tm.name,logo:tm.logo||null,dst:tm.team&&tm.team.dst,g:0,sk:0,int:0,fum:0,pa:0,pg:0});
+      d.g++; (O||[]).forEach(a=>{ d.sk+=a[5]||0; d.int+=a[4]||0; d.fum+=a[14]||0; }); if(!r.ff){ d.pa+=side==='a'?r.b:r.a; d.pg++; }
+      (B||[]).forEach((a,i)=>{ const p=tm.team&&tm.team.five&&tm.team.five[i]; if(!p) return; const key=tid+':'+i;
+        const s=P[key]||(P[key]=Object.assign({key,tid,id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,g:0},Object.fromEntries(T_PK.map(k=>[k,0]))));
+        s.g++; T_PK.forEach((k,j)=>{ if(k==='long') s.long=Math.max(s.long,a[j]||0); else s[k]+=a[j]||0; }); }); }); });
+  return {P:Object.values(P),D:Object.values(D)}; }
+
+/* ═══ THE STORE ═══ */
+let TOUR=null, TOUR_OK=false, TOUR_AT=0, TOUR_BUSY=false, TOUR_TAB=null, TOUR_SORT={tab:'pass',k:-1}, TOUR_SEL=null, TOUR_ORDER=null;
+const tourDoc=()=>PVP_NS+'tour_cur';
+const tourAdmin=()=>window.ACCT==='bft';
+const tourLive=T=>!!T&&T.status!=='cancelled';
+const tourOn=T=>tourLive(T)&&T.status!=='done';
+const tourCanJoin=T=>!!T&&T.status==='join'&&!T.teams[pvpTid()]&&T.order.length<T.size&&(T.invite==='open'||(T.invited||[]).includes(pvpTid()));
+async function tourGet(){ const T=await pvpGet(tourDoc()); TOUR=T; TOUR_OK=true; TOUR_AT=Date.now(); return T; }
+/* read fresh, change, write guarded; again if somebody wrote in between. fn returns the new tournament, or null for
+   "nothing to do" */
+async function tourWrite(fn){ for(let k=0;k<5;k++){ const T=await pvpGet(tourDoc()), N=fn(T?JSON.parse(JSON.stringify(T)):null);
+    if(!N){ TOUR=T; TOUR_OK=true; return null; }
+    try{ await pvpPut(tourDoc(),N,PVP_NS+'tour',!!T); TOUR=N; TOUR_OK=true; return N; }catch(e){ if(e.message!=='stale') throw e; } }
+  throw new Error('busy'); }
+/* a game's head-to-head document, made only if it isn't there yet; both managers' lists get it */
+function tPvpDoc(T,G){ const side=t=>{ const x=T.teams[t]; return {tid:x.tid,name:x.name,logo:x.logo||null,team:x.team}; };
+  return {id:G.id,v:1,created:Date.now(),status:'active',time:G.time,wx:G.wx,rules:T.rules,a:side(G.a),b:side(G.b),next:'a',drives:[],score:{a:0,b:0},tour:{id:T.id,k:G.k,lab:tGameLabel(T,G)}}; }
+async function tMake(T,G){ const g=tPvpDoc(T,G);
+  const r=await fetch(pvpUrl(PVP_NS+'_'+g.id)+'&currentDocument.exists=false',{method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({fields:{kind:{stringValue:PVP_NS},j:{stringValue:JSON.stringify(g)},at:{stringValue:String(Date.now())}}})});
+  if(r.ok){ try{ await pvpBoxes(g); }catch(e){} return true; } if(r.status===400||r.status===409||r.status===412) return false; throw new Error('write '+r.status); }
+async function tMakeAll(T,list){ for(const G of list){ try{ await tMake(T,G); }catch(e){} } }
+/* a game just ended (on either phone): its result goes in, and whatever it unlocks is made */
+async function tourReportGame(g){ if(!g||!g.tour) return; const res=tResOf(g,null); let made=[];
+  const N=await tourWrite(T=>{ made=[]; if(!T||T.id!==g.tour.id||!tApply(T,g.tour.k,res)) return null; made=tAdvance(T,Date.now()); return T; });
+  if(N&&made.length) await tMakeAll(N,made); }
+/* past the deadline: a game that ended but never reported goes in as it ended; one still going is a forfeit for the
+   side whose move it is (and its head-to-head game is closed). Any phone that loads the tournament does this. */
+async function tourSweep(){ const T=TOUR; if(!tourOn(T)||!T.games) return; const now=Date.now(), late=T.games.filter(g=>!g.res&&g.due<now); if(!late.length) return;
+  const res={};
+  for(const G of late){ let g; try{ g=await pvpLoad(G.id); }catch(e){ continue; }
+    if(g&&g.status==='done'){ res[G.k]=tResOf(g,null); continue; }
+    const lose=g&&g.status==='active'?g.next:'a';
+    if(g){ g.status='done'; g.ff=lose; try{ await pvpSave(g,true); }catch(e){ continue; } pvpBoxes(g,{turn:''}).catch(()=>{}); }
+    res[G.k]=tResOf(g,lose); }
+  if(!Object.keys(res).length) return; let made=[];
+  const N=await tourWrite(F=>{ made=[]; if(!F||F.id!==T.id) return null; let ch=0; Object.entries(res).forEach(([k,r])=>{ if(tApply(F,k,r)) ch++; }); if(!ch) return null; made=tAdvance(F,Date.now()); return F; });
+  if(N&&made.length) await tMakeAll(N,made); }
+
+/* ═══ THE TROPHY CASE ═══ a tournament you won goes in with your season titles */
+function tourTrophySync(){ const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s) all.push(s); }
+  const add=all.filter(s=>s&&s.champ&&String(s.champ.tid)===me); if(!add.length) return;
+  const L=trophies(), have=new Set(L.filter(t=>t.kind==='tour').map(t=>t.tour)); let ch=0;
+  add.forEach(s=>{ if(have.has(s.id)) return; ch++; L.push({kind:'tour',tour:s.id,at:s.done||Date.now(),teams:s.size,name:s.champ.name,logo:s.champ.logo,col:'#F0CE26',rec:s.rec,
+    final:s.final?{m:s.final.m,t:s.final.t,ff:s.final.ff,opp:s.opp.name}:null,roster:s.five}); });
+  if(ch){ L.sort((a,b)=>(b.at||b.d||0)-(a.at||a.d||0)); try{ localStorage.setItem(TROPHY_KEY,JSON.stringify(L.slice(0,60))); }catch(e){} } }
+function tourTrophyHTML(T){ return `<div class="tro" style="--p:#F0CE26"><div class="tro-h"><canvas class="trophy"></canvas><div><span class="tag">Tournament · ${T.teams} teams</span><b>${esc(T.name)}</b><em>${T.rec}${T.final?` · won the final ${T.final.ff?'by forfeit':T.final.m+'–'+T.final.t} over ${esc(T.final.opp)}`:''}</em><small>${new Date(T.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></div></div>
+  ${T.roster&&T.roster.length?`<div class="tro-five">${T.roster.map(p=>`<div class="t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>`:''}</div>`; }
+
+/* ═══ THE MENU TILE ═══ */
+function tourTile(){ if(!TOUR_OK) return ''; const T=TOUR, live=tourLive(T), adm=tourAdmin();
+  const view=live?`<button class="btn w" id="tour-view" data-tour>View tournament</button>`:'';
+  const start=adm&&(!live||T.status==='done')?`<button class="btn${live?'':' w'}" id="tour-new">Start new tournament</button>`:'';
+  return view||start?view+start:'<span class="bt-none">No tournament in progress</span>'; }
+function tourWire(){ const box=$('#tour-acts'); if(!box) return; box.innerHTML=tourTile();
+  const v=$('#tour-view'); if(v) v.onclick=()=>tourOpen(); const n=$('#tour-new'); if(n) n.onclick=()=>tourNew(); tourBadge();
+  /* read on coming to the menu, at most once a minute (a tap, never a timer) */
+  if(!TOUR_BUSY&&Date.now()-TOUR_AT>60e3){ TOUR_BUSY=true; tourGet().then(()=>{ tourTrophySync(); tourWire(); return tourSweep(); }).then(()=>tourWire()).catch(()=>{}).finally(()=>{ TOUR_BUSY=false; }); } }
+/* what's waiting on you: your move in a tournament game, or a tournament you can join */
+function tourBadge(){ const me=pvpTid(); let n=tourCanJoin(TOUR)?1:0; if(PVP_BOX) n+=PVP_BOX.games.filter(x=>x.tour&&x.st==='active'&&x.turn===me).length;
+  document.querySelectorAll('[data-tour]').forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); }
+
+/* ═══ STARTING ONE (the BFT) ═══ */
+function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
+  const R={size:'8',invite:'open',invited:[],seed:'random',mode:'spin',pos:['any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2}};
+  const all=[pvpMe(),...pvpTeams()], TI=['any','bronze','silver','gold','legend'], TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
+  const seg=(k,opts)=>`<div class="qs-seg" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="${R[k]===v?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const draw=()=>{ const n=+R.size, grp=!!tGroupsFor(n); if(R.seed==='group'&&!grp) R.seed='random'; R.invited=R.invited.filter(t=>all.some(o=>o.tid===t));
+    const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), inv=R.invite==='open'||R.invited.length===n, ok=inv&&(R.mode!=='pack'||tot===5);
+    const sc0=$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0;
+    $('#scr-match').innerHTML=`<div class="mu pv tr-new"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Tournament</b><span></span></div>
+      <span class="qs-l">Participants</span>${seg('size',[['4','4'],['6','6'],['8','8'],['10','10'],['12','12']])}
+      <span class="qs-l">Invites</span>${seg('invite',[['open','Open'],['direct','Invite only']])}
+      ${R.invite==='direct'?`<div class="pv-opps">${all.map(o=>`<button type="button" class="pv-o${R.invited.includes(o.tid)?' on':''}" data-i="${o.tid}">${crest(o)}<b>${esc(o.name)}</b></button>`).join('')}</div><small class="tr-cnt${inv?'':' bad'}">${R.invited.length} of ${n}</small>`:''}
+      <span class="qs-l">Seeding</span>${seg('seed',(grp?[['group','Group stage']]:[]).concat([['random','Random'],['manual','Manual']]))}
+      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['gabe','Gabe game']])}
+      ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
+      ${R.mode==='pack'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
+      <button class="btn w" id="tr-go"${ok?'':' disabled'}>Start tournament</button></div>`;
+    { const sc=$('#scr-match .mu.pv'); if(sc) sc.scrollTop=y0; }
+    $('#pv-back').onclick=()=>setupScreen();
+    document.querySelectorAll('.qs-seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{ R[g.dataset.k]=b.dataset.v; draw(); }));
+    document.querySelectorAll('.pv-o[data-i]').forEach(b=>b.onclick=()=>{ const t=b.dataset.i, i=R.invited.indexOf(t); if(i>=0) R.invited.splice(i,1); else if(R.invited.length<+R.size) R.invited.push(t); draw(); });
+    document.querySelectorAll('.pv-pos select').forEach(s=>s.onchange=()=>{ R.pos[+s.dataset.i]=s.value; });
+    document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(Object.values(R.pack).reduce((a,c)=>a+c,0)<5){ R.pack[b.dataset.p]++; draw(); } });
+    document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ if(R.pack[b.dataset.m]>0){ R.pack[b.dataset.m]--; draw(); } });
+    $('#tr-go').onclick=async()=>{ $('#tr-go').disabled=true; const now=Date.now(), id=now.toString(36)+Math.random().toString(36).slice(2,5);
+      const rules={qlen:TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat('legend'),pack:{...R.pack},dst:'legend'}; let old=null;
+      try{ await tourWrite(F=>{ if(tourOn(F)) throw new Error('running'); old=F; const hist=((F&&F.hist)||[]).slice(), s=tSummary(F); if(s&&!hist.some(h=>h.id===s.id)) hist.push(s);
+          return {id,v:1,created:now,by:pvpTid(),size:n,invite:R.invite,invited:R.invite==='direct'?R.invited.slice():[],seed:R.seed,rules,status:'join',teams:{},order:[],games:[],hist:hist.slice(-30)}; });
+        if(old&&old.status==='done') pvpPut(PVP_NS+'tour_'+old.id,old,PVP_NS+'tour').catch(()=>{});
+        TOUR_TAB=null; return tourView(); }
+      catch(e){ toastS(e.message==='running'?'A tournament is already going':'Couldn’t start it'); draw(); } }; };
+  draw(); }
+async function tourCancel(){ if(!confirm('Cancel this tournament?')) return;
+  try{ await tourWrite(F=>{ if(!F||!['join','seeding'].includes(F.status)) return null; F.status='cancelled'; F.cancelled=Date.now(); return F; }); }catch(e){ toastS('Couldn’t cancel it'); } setupScreen(); }
+
+/* ═══ JOINING ═══ a team built under the tournament's rules; the last team in starts it */
+function tourJoin(){ const T=TOUR; if(!tourCanJoin(T)) return;
+  pvpBuild(T.rules,async team=>{ let made=[];
+    try{ const N=await tourWrite(F=>{ made=[]; const me=pvpTid(); if(!F||F.id!==T.id||F.status!=='join') throw new Error('closed'); if(F.teams[me]) return null;
+        if(F.invite==='direct'&&!(F.invited||[]).includes(me)) throw new Error('closed'); if(F.order.length>=F.size) throw new Error('full');
+        F.teams[me]={tid:me,name:ME.name,logo:ME.logo||null,team,at:Date.now()}; F.order.push(me); if(F.order.length>=F.size) made=tBegin(F,Date.now()); return F; });
+      if(N&&made.length) await tMakeAll(N,made); toastS('You’re in'); }
+    catch(e){ toastS(e.message==='full'?'The tournament is full':e.message==='closed'?'Joining has closed':'Couldn’t join'); }
+    tourOpen(); },()=>tourOpen()); }
+async function tourLock(){ const order=(TOUR_ORDER||[]).slice(); let made=[];
+  try{ const N=await tourWrite(F=>{ made=[]; if(!F||F.status!=='seeding') return null; const s=order.filter(t=>F.teams[t]); if(s.length!==F.size) return null; F.seeds=s; F.status='ko'; made=tAdvance(F,Date.now()); return F; });
+    if(N&&made.length) await tMakeAll(N,made); }catch(e){ toastS('Couldn’t set the bracket'); }
+  TOUR_ORDER=null; TOUR_SEL=null; tourView(); }
+async function tourPlay(k){ const T=TOUR, G=T&&(T.games||[]).find(x=>x.k===k); if(!G) return; let g=null;
+  try{ g=await pvpLoad(G.id); if(!g){ await tMake(T,G); } }catch(e){ return toastS('Couldn’t load the game'); } pvpOpen(G.id); }
+
+/* ═══ THE HUB ═══ the bracket (and the groups), your games, the leaders. Nothing else. */
+const T_ICONS={groups:['............','.####..####.','.#..#..#..#.','.#..#..#..#.','.####..####.','............','............','.####..####.','.#..#..#..#.','.#..#..#..#.','.####..####.','............'],
+  bracket:['............','####........','...#........','...####.....','...#..#.....','####..#.....','......######','####..#.....','...#..#.....','...####.....','...#........','####........'],
+  leaders:['............','.......##...','.......##...','...##..##...','...##..##...','...##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','############','............']};
+const tIcon=k=>{ let r=''; T_ICONS[k].forEach((row,y)=>[...row].forEach((c,x)=>{ if(c==='#') r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`; })); return `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">${r}</svg>`; };
+async function tourOpen(tab){ screen('hub'); if(!$('#tr-root')) $('#scr-hub').innerHTML='<div class="hb-body" id="tr-root"><div class="lg-empty">Loading</div></div>';
+  try{ await tourGet(); }catch(e){ if(!TOUR){ toastS('Couldn’t load the tournament'); return setupScreen(); } }
+  try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
+  tourTrophySync(); if(!tourLive(TOUR)) return setupScreen(); if(!tab) TOUR_TAB=null; tourView(tab);
+  tourSweep().then(()=>{ if($('#tr-root')&&$('#scr-hub.on')) tourView(); }).catch(()=>{}); }
+function tStatus(T){ if(T.status==='join') return 'Joining · '+T.order.length+' of '+T.size; if(T.status==='seeding') return 'Bracket soon'; if(T.status==='groups') return 'Group stage';
+  if(T.status==='done') return (T.teams[T.champ]||{}).name||'Champion';
+  const R=tTree(T); for(let r=0;r<R.length;r++) if(R[r].some(m=>!m.bye&&m.w==null)) return tRoundName(R,r); return 'Tournament'; }
+function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); screen('hub');
+  const tabs=(T.groups?[['gr','Groups','groups']]:[]).concat([['br','Bracket','bracket'],['ld','Leaders','leaders']]);
+  if(tab) TOUR_TAB=tab; if(!TOUR_TAB||!tabs.some(t=>t[0]===TOUR_TAB)) TOUR_TAB=T.status==='groups'?'gr':'br';
+  const me=pvpTid(), inIt=!!T.teams[me]&&['groups','ko','done'].includes(T.status), B0=$('#tr-root'), y0=B0?B0.scrollTop:0;
+  const body=TOUR_TAB==='gr'?tYoursHTML(T,true)+tGroupsHTML(T):TOUR_TAB==='ld'?tLeadersHTML(T):tYoursHTML(T,false)+tBracketTab(T);
+  $('#scr-hub').innerHTML=`<div class="hb-top g tr-top" style="--tcol:#F0CE26"><div class="fade"><div class="dots"></div></div>
+      <div class="hb-me"><div class="hv-c"><canvas class="trophy"></canvas></div><div><span class="tag">Tournament · ${T.size} teams</span><b>${esc(tStatus(T))}</b>
+        ${inIt?`<div class="hb-chips"><span class="c-rec">${tRecord(T,me)}</span></div>`:''}</div>
+        <div class="hb-tl"><button class="home-btn" id="tr-menu" aria-label="Main menu">${HOME_ICON}</button></div></div></div>
+    <div class="hb-body" id="tr-root">${body}</div>
+    <div class="hb-tabs gnav" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k,l,ic])=>`<button data-tt="${k}" class="${k===TOUR_TAB?'on':''}">${tIcon(ic)}<span>${l}</span></button>`).join('')}</div>`;
+  paintTrophies(); const B1=$('#tr-root'); if(B1&&y0&&!tab) B1.scrollTop=y0;
+  $('#tr-menu').onclick=()=>setupScreen();
+  document.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{ TOUR_TAB=b.dataset.tt; tourView(TOUR_TAB); });
+  document.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:b.dataset.tk,k:-1}; tourView(); });
+  document.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:TOUR_SORT.tab,k:+b.dataset.ts}; tourView(); });
+  document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>tourPlay(b.dataset.play));
+  const j=$('#tr-join'); if(j) j.onclick=()=>tourJoin();
+  const c=$('#tr-cancel'); if(c) c.onclick=()=>tourCancel();
+  const nw=$('#tr-new'); if(nw) nw.onclick=()=>tourNew();
+  const lk=$('#tr-lock'); if(lk) lk.onclick=()=>{ lk.disabled=true; tourLock(); };
+  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.sd; if(TOUR_SEL==null) TOUR_SEL=i; else { const o=TOUR_ORDER; [o[TOUR_SEL],o[i]]=[o[i],o[TOUR_SEL]]; TOUR_SEL=null; } tourView(); }); }
+/* your games still to play: whose move, and how long before it's a forfeit */
+function tYoursHTML(T,groups){ const me=pvpTid(), now=Date.now(), mine=(T.games||[]).filter(g=>!g.res&&(g.a===me||g.b===me)&&(groups?g.grp!=null:g.grp==null)); if(!mine.length) return '';
+  const left=G=>{ const h=Math.max(0,Math.ceil((G.due-now)/36e5)); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };
+  return `<div class="sh">Your <b>games</b></div><div class="pv-list">${mine.map(G=>{ const op=T.teams[G.a===me?G.b:G.a]||{}, e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===G.id), yours=!e||e.turn===me;
+    return `<div class="pv-g${yours?' you':''}"><span class="pv-c">${crest(op)}</span><span class="pv-t"><b>${esc(op.name||'')}</b><small>${tGameLabel(T,G)} · ${yours?'Your move':'Their move'} · ${left(G)}</small></span><span class="pv-a"><button class="btn${yours?' w':''}" data-play="${G.k}">${yours?'Play':'Watch'}</button></span></div>`; }).join('')}</div>`; }
+function tTeamsList(T,seeding){ const ids=seeding?TOUR_ORDER:T.invite==='direct'?(T.invited||[]):T.order, me=pvpTid();
+  const nm=t=>T.teams[t]||(seeding?null:[pvpMe(),...pvpTeams()].find(o=>o.tid===t))||{name:'Team '+t};
+  return `<div class="pv-list${seeding?' tr-seed':''}">${ids.map((t,i)=>{ const x=nm(t), inn=!!T.teams[t];
+    return `<${seeding?'button type="button" data-sd="'+i+'"':'div'} class="pv-g${t===me?' you':''}${seeding&&TOUR_SEL===i?' sel':''}"><span class="pv-c">${crest(x)}</span><span class="pv-t"><b>${esc(x.name)}</b>${seeding||T.invite!=='direct'?'':`<small>${inn?'In':'Invited'}</small>`}</span><span class="pv-a">${seeding?`<b class="tr-sn">${i+1}</b>`:''}</span></${seeding?'button':'div'}>`; }).join('')}</div>`; }
+function tBracketTab(T){ const adm=tourAdmin();
+  if(T.status==='join') return `<div class="sh">Teams <b>· ${T.order.length} of ${T.size}</b></div>${T.order.length||T.invite==='direct'?tTeamsList(T,false):'<div class="lg-empty">Nobody yet</div>'}
+    ${tourCanJoin(T)?'<button class="btn w tr-act" id="tr-join">Join · build my team</button>':''}${adm?'<button class="btn tr-act" id="tr-cancel">Cancel tournament</button>':''}`;
+  if(T.status==='seeding'){ if(!adm) return `<div class="sh">Teams <b>· ${T.size}</b></div>${tTeamsList(Object.assign({},T,{invite:'open'}),false)}`;
+    if(!TOUR_ORDER||TOUR_ORDER.length!==T.size) TOUR_ORDER=(T.seeds||T.order).slice(0,T.size);
+    return `<div class="sh">Seeds</div>${tTeamsList(T,true)}<button class="btn w tr-act" id="tr-lock">Lock the bracket</button><button class="btn tr-act" id="tr-cancel">Cancel tournament</button>`; }
+  if(T.status==='groups') return '<div class="sh">Playoff <b>bracket</b></div><div class="lg-empty">After the group stage</div>';
+  const champ=T.status==='done'?T.teams[T.champ]:null, s=champ?tSummary(T):null;
+  return (champ?`<div class="tr-champ"><canvas class="trophy big"></canvas><span class="tag">Champions</span><div class="tr-cw">${crest(champ)}<b>${esc(champ.name)}</b></div>${s&&s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc(s.opp.name)}</em>`:''}</div>`:'')
+    +`<div class="sh">Playoff <b>bracket</b></div>${tBracketHTML(T)}`+(adm&&T.status==='done'?'<button class="btn w tr-act" id="tr-new">Start new tournament</button>':''); }
+function tBracketHTML(T){ const R=tTree(T), me=pvpTid(), sn=t=>T.seeds.indexOf(t)+1, nm=t=>T.teams[t]||{name:'?'};
+  const row=(t,sc,w,l)=>t==null?`<div class="bk-t tbd"><i></i><span class="ini">?</span><b>To be decided</b><em></em></div>`
+    :`<div class="bk-t${w?' w':''}${l?' l':''}${t===me?' me':''}"><i>${sn(t)}</i>${crest(nm(t))}<b>${esc(nm(t).name)}</b><em>${sc??''}</em></div>`;
+  const cols=R.map((rd,r)=>{ const byes=r===0?rd.filter(m=>m.bye):[], games=rd.filter(m=>!m.bye);
+    return `<div class="bk-col"><span class="tag">${tRoundName(R,r)}</span>${byes.map(m=>`<div class="bk-g bye${m.w===me?' mine':''}">${row(m.w,'Bye')}</div>`).join('')}${games.map(m=>{ const g=m.game, res=g&&g.res, ff=res&&res.ff;
+      const sc=t=>!res?'':ff?(m.w===t?'W':'FF'):(g.a===t?res.a:res.b);
+      return `<div class="bk-g${m.a===me||m.b===me?' mine':''}">${row(m.a,sc(m.a),res&&m.w===m.a,res&&m.w===m.b)}${row(m.b,sc(m.b),res&&m.w===m.b,res&&m.w===m.a)}${res&&res.ot?'<span class="bk-ot">OT</span>':''}</div>`; }).join('')}</div>`; });
+  const ch=T.champ!=null?nm(T.champ):null;
+  cols.push(`<div class="bk-col ch"><span class="tag">Champion</span><div class="bk-champ${T.champ===me?' me':''}">${ch?`${crest(ch)}<b>${esc(ch.name)}</b>`:'<span class="ini">?</span><b>To be decided</b>'}</div></div>`);
+  return `<div class="bk">${cols.join('')}</div>`; }
+function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size), sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0', nm=t=>T.teams[t]||{name:'?'};
+  return T.groups.map((g,gi)=>{ const rows=tGroupRows(T,gi), G=T.games.filter(x=>x.grp===gi&&x.res);
+    return `<div class="sh">Group <b>${'ABCD'[gi]}</b></div><div class="tbl" style="--n:4"><div class="tr th"><span>#</span><span>Team</span><span>W–L</span><span>PF</span><span>PA</span><span>+/–</span></div>
+      ${rows.map((r,i)=>`<div class="tr${r.tid===me?' me':''}${i<k?' in':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${crest(nm(r.tid))}<span><b>${esc(nm(r.tid).name)}</b></span></span><span>${r.w}–${r.l}</span><span>${r.pf}</span><span>${r.pa}</span><span>${sgn(r.pf-r.pa)}</span></div>`
+        +(i===k-1&&i<rows.length-1?'<div class="pline">Bye line</div>':'')).join('')}</div>
+      ${G.length?`<div class="tr-gms">${G.map(x=>{ const r=x.res; return `<div class="tr-gm"><span class="${r.w===x.a?'w':''}">${esc(nm(x.a).name)}</span><b>${r.ff?(r.w===x.a?'W – FF':'FF – W'):r.a+' – '+r.b}</b><span class="${r.w===x.b?'w':''}">${esc(nm(x.b).name)}</span></div>`; }).join('')}</div>`:''}`; }).join(''); }
+function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid(), tab=TOUR_SORT.tab, nm=t=>T.teams[t]||{name:'?'};
+  const TT=[['pass','Passing'],['rush','Rushing'],['recv','Receiving'],['def','Defense']];
+  const chips=`<div class="lgc">${TT.map(([k,l])=>`<button data-tk="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}</div>`;
+  const V={pass:{rows:P.filter(p=>p.att>0),cols:[['Yds',p=>p.py],['Cmp%',p=>p.comp/p.att,p=>Math.round(p.comp/p.att*100)],['TD',p=>p.ptd],['Int',p=>-p.int,p=>p.int],['Y/A',p=>p.py/p.att,p=>f1(p.py/p.att)]]},
+    rush:{rows:P.filter(p=>p.car>0),cols:[['Yds',p=>p.ry],['Car',p=>p.car],['Avg',p=>p.ry/p.car,p=>f1(p.ry/p.car)],['TD',p=>p.rushtd],['Fum',p=>-(p.fum||0),p=>p.fum||0]]},
+    recv:{rows:P.filter(p=>p.rec>0),cols:[['Yds',p=>p.recy],['Rec',p=>p.rec],['Tgt',p=>p.tgt],['Avg',p=>p.recy/p.rec,p=>f1(p.recy/p.rec)],['TD',p=>p.rtd]]},
+    def:{rows:D.filter(d=>d.g>0),cols:[['Sacks',d=>d.sk],['Int',d=>d.int],['Fum',d=>d.fum],['PA/g',d=>-(d.pg?d.pa/d.pg:0),d=>f1(d.pg?d.pa/d.pg:0)]]}}[tab];
+  const by=TOUR_SORT.k<0?0:TOUR_SORT.k, cols=V.cols, rows=V.rows.slice().sort((a,b)=>cols[by][1](b)-cols[by][1](a)), isP=tab!=='def';
+  if(!rows.length) return chips+'<div class="lds"><div class="lg-empty">No games played yet</div></div>';
+  const pn=r=>String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n, sub=r=>isP?r.pos+' · '+nm(r.tid).name:r.dst?r.dst.season+' '+r.dst.n:'';
+  const L0=rows[0], c=cols[by];
+  const lead=`<div class="lead${L0.tid===me?' me':''}" style="--p:#F0CE26">${isP?`<img class="ph" src="${SHOT(L0.id)}" alt="">`:`<span class="ph">${crest(nm(L0.tid))}</span>`}<div class="tx"><span class="tag">Tournament leader · ${c[0]}</span><b>${esc(isP?L0.n:nm(L0.tid).name)}</b><small>${esc(sub(L0))}</small><span class="big">${(c[2]||c[1])(L0)}<span>${c[0]}</span></span></div></div>`;
+  const tbl=`<div class="tbl" style="--n:${cols.length}"><div class="tr th"><span>#</span><span>${isP?'Player':'Team'}</span>${cols.map((x,j)=>`<button data-ts="${j}" class="${j===by?'on':''}">${x[0]}</button>`).join('')}</div>
+    ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.tid===me?' me':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?'':crest(nm(r.tid))}<span><b>${esc(isP?pn(r):nm(r.tid).name)}</b><small>${esc(sub(r))}</small></span></span>${cols.map((x,j)=>`<span class="${j===by?'on':''}">${(x[2]||x[1])(r)}</span>`).join('')}</div>`).join('')}</div>`;
+  return chips+lead+tbl; }

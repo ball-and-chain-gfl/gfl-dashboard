@@ -47,7 +47,7 @@ async function pvpBoxGet(tid){ const r=await fetch(pvpUrl(PVP_NS+'box_'+tid),{ca
   const d=await r.json(), games=[]; Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} });
   if(String(tid)===pvpTid()) games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem(pvpOwnKey(g.id))||'null'); if(!o) return; if((o.at||0)>(g.at||0)) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id)); }catch(e){} });
   return {games:games.sort((x,y)=>(y.at||0)-(x.at||0))}; }
-async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},patch||{}); };
+async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},patch||{}); };
   const mine=g.a.tid===pvpTid()?ent('a'):g.b.tid===pvpTid()?ent('b'):null;
   if(only==='me'){ if(mine) await pvpBoxSet(pvpTid(),mine); }
   else if(only==='opp'&&mine){ const other=mine.role==='a'?'b':'a'; await pvpBoxSet(g[other].tid,ent(other)); pvpOwnSet(mine); }
@@ -57,19 +57,20 @@ async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b
 async function pvpAppend(id,rec,known){ let g=known?JSON.parse(JSON.stringify(known)):await pvpLoad(id); if(!g) throw new Error('no game');
   const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.next!==rec.by||g.status==='done') throw new Error('superseded'); g.drives.push(rec); }
     g.next=rec.next; if(rec.done){ g.status='done'; } g.score={a:rec.after.score.a,b:rec.after.score.b}; await pvpSave(g,true); };
-  try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); } await pvpBoxes(g,null,g.status==='done'?null:'opp'); return g; }
+  try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); } await pvpBoxes(g,null,g.status==='done'?null:'opp');
+  if(g.status==='done'&&g.tour&&typeof tourReportGame==='function') tourReportGame(g).catch(()=>{}); return g; }
 
 /* head to head is its own mode: while a team is being built for it or a game of it is on, the season's labels, bench
    and share card stay out of it */
 function pvpActive(){ return !!PVP_BUILD||!!(typeof MATCH!=='undefined'&&MATCH&&MATCH.M&&MATCH.M.pvp); }
-function pvpCancelBuild(){ PVP_BUILD=null; PVP_FORCE=null; DR.gen=(DR.gen||0)+1; try{ clearInterval(DR.rain); }catch(e){} pvpHub(); }
+function pvpCancelBuild(){ const bk=PVP_BUILD&&PVP_BUILD.back; PVP_BUILD=null; PVP_FORCE=null; DR.gen=(DR.gen||0)+1; try{ clearInterval(DR.rain); }catch(e){} if(bk) return bk(); pvpHub(); }
 /* ═══ THE LIST ═══ */
 let PVP_BUILD=null, PVP_FORCE=null, PVP_BOX=null;
 const pvpTeams=()=>{ const by={}; TEAMS.forEach(t=>{ const k=String(t.teamId); if(!by[k]||(t.first||0)>(by[k].first||0)) by[k]=t; });
   if(PVP_LEAGUE) return PVP_LEAGUE.filter(([k])=>k!==pvpTid()).map(([k,n,l])=>({tid:k,name:n||(by[k]&&by[k].name)||'Team '+k,logo:l||(by[k]&&by[k].logo)||null}));
   return Object.keys(by).filter(k=>k!==pvpTid()).map(k=>({tid:k,name:by[k].name,logo:by[k].logo||null})); };
-async function pvpBadge(){ const el=document.querySelectorAll('[data-pvp]'); if(!el.length) return; try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){ return; }
-  const n=PVP_BOX.games.filter(x=>x.turn===pvpTid()&&x.st!=='done'&&x.st!=='declined').length; el.forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); }
+async function pvpBadge(){ const el=document.querySelectorAll('[data-pvp]'); if(!el.length&&!document.querySelector('[data-tour]')) return; try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){ return; }
+  const n=PVP_BOX.games.filter(x=>!x.tour&&x.turn===pvpTid()&&x.st!=='done'&&x.st!=='declined').length; el.forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); if(typeof tourBadge==='function') tourBadge(); }
 async function pvpHub(){ try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null;
   screen('match'); const back=()=>{ DR.i=0; DR.got=[]; setupScreen(); };
   $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Head to head</b><button class="btn w" id="pv-new">New game</button></div><div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div></div>`;
@@ -79,10 +80,10 @@ async function pvpHub(){ try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTime
   try{ if(window.parent!==window) parent.postMessage({gfl:'season-pvpbox',tid:me,games:box.games},location.origin); }catch(e){} if(!$('#pv-list')) return;   /* the list was left before it loaded */
   if(!box.games.some(x=>!(x.st==='done'&&pvpFinSeen(x)))){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
   const live=box.games.filter(x=>x.st!=='done'&&x.st!=='declined'), old=box.games.filter(x=>(x.st==='done'&&!pvpFinSeen(x))||x.st==='declined');
-  const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
+  const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
     o[a>b?'w':a<b?'l':'t']++; o.pf+=a; o.pa+=b; });
   const recs=Object.values(rec), row=x=>{ const yours=x.turn===me, sc=x.score?`${x.score[x.role]}–${x.score[x.role==='a'?'b':'a']}`:'';
-    const st=x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?'Final '+sc:yours?'Your move'+(sc?' · '+sc:''):'Their move'+(sc?' · '+sc:'');
+    const st=(x.tour?'Tournament · ':'')+(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?'Final '+sc:yours?'Your move'+(sc?' · '+sc:''):'Their move'+(sc?' · '+sc:''));
     const act=x.st==='invited'&&x.role==='b'?`<button class="btn w" data-acc="${x.id}">See terms</button><button class="btn" data-dec="${x.id}">Decline</button>`:x.st==='active'||x.st==='done'?`<button class="btn${yours?' w':''}" data-open="${x.id}">${x.st==='done'?'See it':yours?'Play':'Watch'}</button>`:'';
     return `<div class="pv-g${yours&&x.st!=='done'?' you':''}"><span class="pv-c">${crest(x.opp)}</span><span class="pv-t"><b>${esc(x.opp.name)}</b><small>${st}</small></span><span class="pv-a">${act}</span></div>`; };
   $('#pv-list').innerHTML=(live.length?`<span class="qs-l">Games</span>${live.map(row).join('')}`:'')+(old.length?`<span class="qs-l">Finished</span>${old.map(row).join('')}`:'');
@@ -100,12 +101,12 @@ if(new URLSearchParams(location.search).get('pvp')){ const t0=Date.now(), t=setI
 
 /* HEAD-TO-HEAD RECORDS, for the trophy case: one read of your list, the record against each manager */
 async function pvpRecordsHTML(){ const box=await pvpBoxGet(pvpTid()), rec={};
-  box.games.forEach(x=>{ if(x.st!=='done'||!x.score) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0; o[a>b?'w':a<b?'l':'t']++; o.pf+=a; o.pa+=b; });
+  box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0; o[a>b?'w':a<b?'l':'t']++; o.pf+=a; o.pa+=b; });
   const R=Object.values(rec); if(!R.length) return '';
   return `<div class="sh">Head to <b>head</b></div><div class="pv-list">${R.map(o=>`<div class="pv-g pv-r"><span class="pv-c">${crest(o.opp)}</span><span class="pv-t"><b>${esc(o.opp.name)}</b><small>${o.pf}–${o.pa} pts</small></span><b class="pv-wl">${o.w}–${o.l}${o.t?'–'+o.t:''}</b></div>`).join('')}</div>`; }
 /* ═══ THE INVITE ═══ the opponent, the time, the weather, and how both teams are built */
 /* ONE GAME AT A TIME with each manager: an open one (invited or under way) with them blocks another */
-const pvpOpenWith=(box,tid,except)=>((box&&box.games)||[]).find(x=>x&&x.opp&&String(x.opp.tid)===String(tid)&&(x.st==='invited'||x.st==='active')&&x.id!==except);
+const pvpOpenWith=(box,tid,except)=>((box&&box.games)||[]).find(x=>x&&!x.tour&&x.opp&&String(x.opp.tid)===String(tid)&&(x.st==='invited'||x.st==='active')&&x.id!==except);
 async function pvpNew(){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
   const opps=pvpTeams().map(o=>Object.assign(o,{busy:!!pvpOpenWith(PVP_BOX,o.tid)})), free=opps.filter(o=>!o.busy);
   if(!opps.length) return toastS('Nobody else can play yet'); if(!free.length) return toastS(opps.length>1?'You already have a game going with everyone':'You already have a game going with '+opps[0].name);
@@ -150,9 +151,9 @@ function gabeFive(){ const W=POOL.filter(isPurp).sort((a,b)=>a.season-b.season),
   const mk=(pos,season)=>({id:w1.id,n:'Gabe Davis',pos,season,r:99,a:[99,99,99,99],sk:w1.sk,tm:w1.tm});
   return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)]; }
 function gabeD(){ const L=DEFS.filter(d=>TIER(d.r,1)==='legend'), d=L[Math.floor(Math.random()*L.length)]||DEFS[0]; return Object.assign({},d,{r:99,a:[99,99,99,99]}); }
-function pvpBuild(rules,done){ QUICK=false; SETUP=null;
+function pvpBuild(rules,done,back){ QUICK=false; SETUP=null;
   if(rules.mode==='gabe'){ PVP_BUILD=null; PVP_FORCE=null; const five=gabeFive(), d=gabeD(); DR.i=6; DR.got=[...five,d];
-    return done({five:five.map(slim),dst:{id:d.id,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}}); } PVP_BUILD={rules,done}; DR.i=0; DR.got=[];
+    return done({five:five.map(slim),dst:{id:d.id,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}}); } PVP_BUILD={rules,done,back}; DR.i=0; DR.got=[];
   if(rules.mode==='pack'){ const tz=[]; Object.entries(rules.pack).forEach(([t,n])=>{ for(let i=0;i<n;i++) tz.push(t); }); PVP_FORCE=[null,null,null,null,null,rules.dst&&rules.dst!=='any'?rules.dst:null]; return seasonPack(tz.sort(()=>Math.random()-.5)); }
   const dz=rules.dst||rules.pos[5]||'any'; PVP_FORCE=(rules.mode==='pos'?rules.pos.slice(0,5):[0,0,0,0,0].map(()=>'any')).concat(dz).map(t=>t==='any'?null:t); screen('draft'); stageSpin(); }
 function pvpBuilt(){ const b=PVP_BUILD; PVP_BUILD=null; PVP_FORCE=null; const got=DR.got.slice(0,6);
@@ -189,4 +190,4 @@ async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return t
   const meT=Object.assign({},ME,{name:me.name,logo:me.logo||ME.logo});
   const [mine,theirs]=await Promise.all([logoColors(meT),logoColors(CPU)]), home=role==='a';
   const [hk,ak]=dressFor(home?mine:theirs,home?theirs:mine); setKits(home?hk:ak,home?ak:hk);
-  screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home,label:'Head to head',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role,doc:g}}); }
+  screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home,label:g.tour?'Tournament':'Head to head',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role,doc:g}}); }

@@ -1,0 +1,116 @@
+/* GFL SEASONS TOURNAMENTS (user 12-01): the bracket for every size, the group stage, the seeds it makes, tie-breaks,
+ * forfeits, the stats, and where the tournament sits on the menu.
+ *
+ *   SHAPES          4 and 8 have no byes; 6, 10 and 12 give the top 2, 6 and 4 seeds a bye
+ *   PLAYED OUT      every size runs from the first game to a champion in N-1 games, nobody plays after losing
+ *   GROUP STAGE     6 = two groups of 3, 10 = two of 5, 12 = four of 3, everyone plays everyone; the finish sets the
+ *                   seeds (winners first), the top places get the byes, groupmates don't meet in their first game
+ *   TIES            head to head, then point differential, points scored, coin flip; a forfeit is a win and a loss
+ *                   but no points
+ *   THE MENU        the tournament has the quick game's spot; only the BFT can start one
+ *
+ * Run: node scripts/test-tournament.mjs
+ */
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const NL = String.fromCharCode(10);
+let pass = 0, fail = 0;
+const ok = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; console.log('  PASS  ' + name); return; }
+  fail++; console.log('  FAIL  ' + name + NL + '          got  ' + g + NL + '          want ' + w);
+};
+const src = fs.readFileSync(new URL('../public/season/tour.js', import.meta.url), 'utf8');
+const ctx = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Date });
+vm.runInContext(src + NL + 'this.X={tTree,tRoundName,tBegin,tAdvance,tApply,tGroupRows,tGroupSeeds,tKnownPairs,tResOf,tLeaders,tSummary,tRecord,tGroupsFor,tByesFor};', ctx);
+const X = ctx.X;
+const ids = n => Array.from({ length: n }, (_, i) => 't' + (i + 1));
+const mkT = (n, seed) => ({ id: 'abc' + n + seed, size: n, seed, status: 'join', teams: Object.fromEntries(ids(n).map(t => [t, { tid: t, name: t, team: { five: [], dst: null } }])), order: ids(n), games: [] });
+const sn = (T, t) => T.seeds.indexOf(t) + 1;
+
+console.log('the bracket for every size');
+const shape = n => { const T = mkT(n, 'random'); T.seeds = ids(n); const R = X.tTree(T);
+  return { byes: R[0].filter(m => m.bye).map(m => sn(T, m.w)), games: R[0].filter(m => !m.bye).map(m => [sn(T, m.a), sn(T, m.b)]), names: R.map((_, r) => X.tRoundName(R, r)) }; };
+ok('4 teams: semifinals 1v4, 2v3, then the final', shape(4), { byes: [], games: [[1, 4], [2, 3]], names: ['Semifinals', 'Final'] });
+ok('6 teams: 1 and 2 have byes, 4v5 and 3v6 first', shape(6), { byes: [1, 2], games: [[4, 5], [3, 6]], names: ['First round', 'Semifinals', 'Final'] });
+ok('8 teams: quarterfinals 1v8, 4v5, 3v6, 2v7', shape(8), { byes: [], games: [[1, 8], [4, 5], [3, 6], [2, 7]], names: ['Quarterfinals', 'Semifinals', 'Final'] });
+ok('10 teams: 1 to 6 have byes, 8v9 and 7v10 first', shape(10), { byes: [1, 4, 5, 2, 3, 6], games: [[8, 9], [7, 10]], names: ['First round', 'Quarterfinals', 'Semifinals', 'Final'] });
+ok('12 teams: 1 to 4 have byes, 8v9, 5v12, 7v10, 6v11 first', shape(12), { byes: [1, 4, 2, 3], games: [[8, 9], [5, 12], [7, 10], [6, 11]], names: ['First round', 'Quarterfinals', 'Semifinals', 'Final'] });
+{ const T = mkT(6, 'random'); T.seeds = ids(6); const R = X.tTree(T); ok('6 teams: seed 1 meets the 4v5 winner, seed 2 the 3v6 winner', [[sn(T, R[1][0].a), R[1][0].b], [R[1][1].a, sn(T, R[1][1].b)]], [[1, null], [null, 2]]); }
+
+console.log(NL + 'every size plays out to a champion');
+/* results: the higher seed wins unless told otherwise; the home side (a) is always the higher seed in the bracket */
+const play = (T, pick) => { let guard = 0, now = 1e12; const out = [];
+  while (T.status !== 'done' && guard++ < 200) { const open = T.games.filter(g => !g.res); if (!open.length) break;
+    open.forEach(g => { const aw = pick ? pick(T, g) : true; X.tApply(T, g.k, { a: aw ? 21 : 10, b: aw ? 14 : 24, box: { a: null, b: null } }); out.push(g); });
+    X.tAdvance(T, now += 1000); }
+  return out; };
+for (const n of [4, 6, 8, 10, 12]) {
+  const T = mkT(n, 'random'); const first = X.tBegin(T, 1e12); const before = T.games.length; play(T);
+  const ko = T.games.filter(g => g.grp == null), out = new Set(); let late = 0;
+  ko.slice().sort((a, b) => a.r - b.r).forEach(g => { if (out.has(g.a) || out.has(g.b)) late++; out.add(g.res.w === g.a ? g.b : g.a); });
+  ok(n + ' teams, random seeds: ' + (n - 1) + ' games, a champion, nobody plays after losing', { games: ko.length, done: T.status, champ: T.champ === T.seeds[0], late, firstMade: first.length === before }, { games: n - 1, done: 'done', champ: true, late: 0, firstMade: true });
+  ok(n + ' teams: the higher seed is home in every game', ko.every(g => sn(T, g.a) < sn(T, g.b)), true);
+  ok(n + ' teams: every game is due two days after it is made', ko.every(g => g.due - g.at === 2 * 864e5), true);
+}
+{ const T = mkT(8, 'manual'); X.tBegin(T, 1e12); ok('manual seeding waits for the BFT with no games made', { st: T.status, games: T.games.length }, { st: 'seeding', games: 0 }); }
+
+console.log(NL + 'the group stage');
+for (const [n, ng, per, games] of [[6, 2, 3, 6], [10, 2, 5, 20], [12, 4, 3, 12]]) {
+  const T = mkT(n, 'group'); X.tBegin(T, 1e12);
+  ok(n + ' teams: ' + ng + ' groups of ' + per + ', ' + games + ' group games', { st: T.status, groups: T.groups.map(g => g.length), games: T.games.length, all: T.games.every(g => g.grp != null) }, { st: 'groups', groups: Array(ng).fill(per), games, all: true });
+  const pairs = new Set(T.games.map(g => [g.a, g.b].sort().join('|'))); ok(n + ' teams: everyone plays everyone in their group once', pairs.size === games && T.groups.every(G => G.every((a, i) => G.every((b, j) => i === j || pairs.has([a, b].sort().join('|'))))), true);
+  /* the group results: the lower team number wins every group game, so in each group the order is by number */
+  play(T, (T2, g) => +g.a.slice(1) < +g.b.slice(1));
+  const winners = T.groups.map(G => G.slice().sort((a, b) => +a.slice(1) - +b.slice(1))[0]).sort();
+  ok(n + ' teams: the group winners are the top seeds', T.seeds.slice(0, ng).slice().sort(), winners);
+  const grp = {}; T.groups.forEach((G, gi) => G.forEach(t => grp[t] = gi));
+  const clash = X.tKnownPairs(n).filter(([x, y]) => grp[T.seeds[x - 1]] === grp[T.seeds[y - 1]]).length;
+  ok(n + ' teams: groupmates kept apart in their first game', clash, 0);
+  const byes = X.tTree(T)[0].filter(m => m.bye).map(m => m.w); const k = X.tByesFor(n);
+  ok(n + ' teams: the top ' + k + ' of each group have the byes', byes.slice().sort(), T.groups.flatMap(G => G.slice().sort((a, b) => +a.slice(1) - +b.slice(1)).slice(0, k)).sort());
+  ok(n + ' teams: then the bracket plays out', { st: T.status, ko: T.games.filter(g => g.grp == null).length }, { st: 'done', ko: n - 1 });
+}
+ok('4 and 8 have no group stage', [X.tGroupsFor(4), X.tGroupsFor(8)], [0, 0]);
+
+console.log(NL + 'tie-breaks and forfeits');
+{ /* three teams all 1-1: point differential decides */
+  const T = { id: 'tie', groups: [['x', 'y', 'z']], games: [
+    { k: 'g0-0', grp: 0, a: 'x', b: 'y', res: { a: 30, b: 10, w: 'x' } }, { k: 'g0-1', grp: 0, a: 'y', b: 'z', res: { a: 21, b: 20, w: 'y' } }, { k: 'g0-2', grp: 0, a: 'z', b: 'x', res: { a: 14, b: 7, w: 'z' } }] };
+  ok('all 1-1: point differential (+13, -6 or so) orders them', X.tGroupRows(T, 0).map(r => r.tid), ['x', 'z', 'y']); }
+{ /* two teams 2-1 in a group of four: head to head first, even with the worse differential */
+  const g = (k, a, b, sa, sb) => ({ k, grp: 0, a, b, res: { a: sa, b: sb, w: sa > sb ? a : b } });
+  const T = { id: 'h2h', groups: [['p', 'q', 'r', 's']], games: [g('1', 'p', 'q', 10, 7), g('2', 'q', 'r', 50, 0), g('3', 'q', 's', 40, 0), g('4', 'p', 'r', 0, 3), g('5', 'p', 's', 7, 0), g('6', 'r', 's', 0, 7)] };
+  ok('2-1 and 2-1: the head-to-head winner is ahead', X.tGroupRows(T, 0).slice(0, 2).map(r => r.tid), ['p', 'q']); }
+{ const T = { id: 'ff', games: [{ k: 'g0-0', grp: 0, a: 'x', b: 'y' }], groups: [['x', 'y']] };
+  X.tApply(T, 'g0-0', { a: 28, b: 0, ff: 'a', box: {} });
+  const rows = X.tGroupRows(T, 0);
+  ok('a forfeit by the home side: the away side wins, and no points count', { w: T.games[0].res.w, rows: rows.map(r => [r.tid, r.w, r.l, r.pf, r.pa]) }, { w: 'y', rows: [['y', 1, 0, 0, 0], ['x', 0, 1, 0, 0]] });
+  ok('a result goes in once', X.tApply(T, 'g0-0', { a: 1, b: 0 }), false); }
+
+console.log(NL + 'results and stats');
+{ const ps = (py, ry, recy) => [{ att: 10, comp: 6, py, ptd: 1, int: 1, sk: 2, car: 3, ry: 4, rushtd: 0, tgt: 0, rec: 0, recy: 0, rtd: 0, long: 0, fum: 0 }, { car: 12, ry, rushtd: 1, rec: 2, recy: 9, tgt: 3, long: 6, fum: 1 }, { tgt: 5, rec: 4, recy, rtd: 1, long: 30 }, {}, {}];
+  const g = { drives: [{ by: 'a', ps: ps(100, 50, 60), after: { score: { a: 7, b: 0 } } }, { by: 'b', ps: ps(80, 20, 40), after: { score: { a: 7, b: 3 } } }, { by: 'a', ps: ps(150, 70, 90), after: { score: { a: 14, b: 3 }, ot: null } }] };
+  const r = X.tResOf(g, null);
+  ok('a result is the last score and each side\'s latest lines', { a: r.a, b: r.b, ff: r.ff, apy: r.box.a[0][2], bpy: r.box.b[0][2], len: r.box.a[0].length }, { a: 14, b: 3, ff: null, apy: 150, bpy: 80, len: 15 });
+  const five = ['QB', 'RB', 'WR', 'WR', 'TE'].map((pos, i) => ({ id: 100 + i, n: 'Player ' + i, pos, season: 2024, r: 80 }));
+  const T = { teams: { x: { tid: 'x', name: 'X', team: { five, dst: { n: 'Bills' } } }, y: { tid: 'y', name: 'Y', team: { five, dst: { n: 'Jets' } } } },
+    games: [{ k: 'k0-0', a: 'x', b: 'y', res: Object.assign(r, { w: 'x' }) }, { k: 'k1-0', a: 'y', b: 'x', res: Object.assign(X.tResOf(g, null), { w: 'y' }) }] };
+  const L = X.tLeaders(T), qx = L.P.find(p => p.key === 'x:0'), dx = L.D.find(d => d.tid === 'x');
+  ok('passing adds up over games', { py: qx.py, g: qx.g }, { py: 150 + 80, g: 2 });
+  ok('a defense\'s sacks and picks come from the other offense', { sk: dx.sk, int: dx.int, pa: dx.pa }, { sk: 4, int: 2, pa: 3 + 14 });
+  ok('record in the tournament', [X.tRecord(T, 'x'), X.tRecord(T, 'y')], ['1–1', '1–1']); }
+ok('a game nobody started is a forfeit by the home side', (() => { const r = X.tResOf(null, 'a'); return [r.ff, r.a, r.b]; })(), ['a', 0, 0]);
+
+console.log(NL + 'the menu and the BFT');
+const season = fs.readFileSync(new URL('../public/season/season.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8');
+ok('the tournament has the quick game\'s spot on the menu', [season.includes('<section class="bt bt-quick bt-tour">'), season.includes('id="qg">Play</button>')], [true, false]);
+ok('the page loads the tournament', page.includes('<script src="tour.js"></script>'), true);
+ok('only the BFT can start one', src.includes("const tourAdmin=()=>window.ACCT==='bft';") && /adm&&\(!live\|\|T\.status==='done'\)\?`<button class="btn\$\{live\?'':' w'\}" id="tour-new">Start new tournament<\/button>`/.test(src), true);
+ok('everyone else sees no tournament or View tournament', src.includes("'<span class=\"bt-none\">No tournament in progress</span>'") && src.includes('id="tour-view" data-tour>View tournament</button>'), true);
+ok('every game: 15-minute quarters and Legend defenses', src.includes("const rules={qlen:TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat('legend'),pack:{...R.pack},dst:'legend'}") && src.includes('const TOUR_QLEN=900'), true);
+ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PVP_NS+'tour_cur';"), true);
+
+console.log(NL + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
