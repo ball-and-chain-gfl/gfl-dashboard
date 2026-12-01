@@ -115,6 +115,6 @@ ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PV
 
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
 ok('stamina is off in tournament games, injuries stay', [mat.includes('GAME.staOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(!S.injury&&Math.random()<(HURT[kind]||.004)')], [true, true, true]);
-ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96) p.a[k]=96; });'), true);
+ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });'), true);
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

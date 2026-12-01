@@ -148,7 +148,7 @@ function toastS(s){ let t=document.getElementById('pv-toast'); if(!t){ t=documen
    purple (isPurp is his id). Each defense is a real Legend defense raised to 99 in all four, so all ten of its men are 99s,
    every one of them blue. Time and weather are picked as in any invite. */
 function gabeFive(){ const W=POOL.filter(isPurp).sort((a,b)=>a.season-b.season), w1=W[0], w2=W[1]||W[0];
-  const mk=(pos,season)=>({id:w1.id,n:'Gabe Davis',pos,season,r:99,a:[0,1,2,3].map(i=>i===SPI[pos]?96:99),sk:w1.sk,tm:w1.tm});   /* speed tops out at 96 */
+  const mk=(pos,season)=>({id:w1.id,n:'Gabe Davis',pos,season,r:99,a:[99,99,99,99],sk:w1.sk,tm:w1.tm});   /* 99 speed too: the 96 cap is for everyone else */
   return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)]; }
 function gabeD(){ const L=DEFS.filter(d=>TIER(d.r,1)==='legend'), d=L[Math.floor(Math.random()*L.length)]||DEFS[0]; return Object.assign({},d,{r:99,a:[99,99,99,99]}); }
 function pvpBuild(rules,done,back){ QUICK=false; SETUP=null;

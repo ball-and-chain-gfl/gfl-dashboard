@@ -1086,7 +1086,7 @@ let TEAMS,POOL,DEFS,ME,CPU,GAME,SIM,MATCH;
   POOL.forEach(p=>{ if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); } });   /* Gabe Davis: 99 in all four */
   /* OFFENSIVE SPEED TOPS OUT AT 96 (user 12-01): anyone above it comes down to 96; nobody else moves and nothing is rescaled.
      Speed sits outside the overall for backs, receivers and tight ends, so no overall changes. */
-  POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96) p.a[k]=96; });
+  POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });   /* Gabe Davis keeps his 99 (user 12-01) */
   const tid=new URLSearchParams(location.search).get('team');
   /* team ids are reused across seasons: the newest name to hold the id is the team now */
   ME=TEAMS.filter(t=>tid&&String(t.teamId)===tid).sort((a,b)=>(b.first||0)-(a.first||0))[0]||TEAMS.find(t=>/Bryan/.test(t.name))||TEAMS[0];
