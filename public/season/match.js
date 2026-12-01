@@ -303,7 +303,7 @@ function makeMatch(){
       else if(r.kind==='to'||r.kind==='downs'){ go({tag:'Turnover',title:r.kind==='downs'?'Turnover on downs':r.call||'Turnover',sub:'Their ball.',col:'var(--red)',btn:'Their ball'},()=>cpuDrive(clamp(100-r.spot,1,99))); }
       else endPeriod(); },{mine:true,def:M.oppD,fast:true}); }
   function benchHurt(){ (M.out||[]).forEach(k=>{ const i=(M.lineup||[]).findIndex(p=>p&&!isBackup(p)&&keyOf(p)===k); if(i>=0) MATCH.subSlot(i,subFor(M.lineup[i].pos,M.lineup,null)); }); }
-  function myDrive(yd){ if(M.pvp){ benchHurt(); M.pvp.mine=true; M.pvp.plays=[]; M.pvp.start=yd; M.pvp.lastG=gsec(); const P=M.pvp; P.fk=Date.now().toString(36)+Math.random().toString(36).slice(2,6); P.n0=((P.doc&&P.doc.drives)||[]).length; P.fz=[]; P.fzFin=[]; P.fzBase=0; GAME.filmReset(); GAME.filmOn(true); M.pk={t:'drive'}; } else if(M.simAll) return mySimDrive(yd); newDrive(true,yd); M.poss='me'; M.run=false; M.yd=yd; M.down=1; M.togo=Math.min(10,100-yd); bug(); view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); }
+  function myDrive(yd){ if(M.pvp){ benchHurt(); M.pvp.mine=true; M.pvp.plays=[]; M.pvp.start=yd; M.pvp.lastG=gsec(); const P=M.pvp; P.fk=Date.now().toString(36)+Math.random().toString(36).slice(2,6); P.n0=((P.doc&&P.doc.drives)||[]).length; P.fz=[]; P.fzFin=[]; P.fzBase=0; GAME.filmReset(); GAME.filmOn(true); M.pk={t:'drive'}; } else if(M.simAll) return mySimDrive(yd); if(!M.pvp&&GAME.filmReset) GAME.filmReset(); newDrive(true,yd); M.poss='me'; M.run=false; M.yd=yd; M.down=1; M.togo=Math.min(10,100-yd); bug(); view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); }
   const oppR=r=>r==='a'?'b':'a';
   /* ── FILM AND CHECKPOINT (user 11-25) ─────────────────────────────────────────────────────────────────────
      Each manager has ONE film document per game (live/<ns>film_<game>_<role>), written only by him: the films of his last
@@ -364,7 +364,7 @@ function makeMatch(){
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i];
       if(!skip){ bar.querySelector('.rp-l').textContent='Their drive · play '+(i+1)+' of '+N; $('#dd').innerHTML='<span><b class="dn">Their ball</b> '+esc(p.call||'')+'</span>';
         let film=null; if(p.f!=null&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
-        if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:true,sp,onEnd:res}); });
+        if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:true,sp,keep:true,onEnd:res}); });
         else if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
       MATCH.cpuTick(p.s||5,p); }
     if(GAME.filmPlaying()) GAME.filmAbort(); bar.remove(); $('#res').className='result'; view('sim'); driveBar(false);
@@ -372,6 +372,53 @@ function makeMatch(){
   function rOf(d,q0){ const L=d.plays[d.plays.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
     if(L.kind==='to') return {kind:'to',call:/Fumble|Strip/.test(L.call||'')?'Fumble':'Intercepted'};
     return {kind:(d.done||d.otStart||!d.after||d.after.q!==q0||d.after.clock===QLEN)?'end':'downs'}; }
+  /* ── CLIPS (user 11-30): the last 1, 3 or 5 plays as a short video for the group text ────────────────────
+     The Clip button on the result bar opens the three choices. The plays come off the engine's shelf (the last five
+     recorded, yours and, in head to head, theirs as you watched them) and are played back on the field while a 360-wide
+     canvas copies it, with the score on top, a down-and-distance card before each play and the result under it, into
+     MediaRecorder. The group chat is MMS (an Android in it), which squeezes anything over about 1 MB, so the bitrate is
+     set from the clip's length to land near 900 KB, and five plays run at 1.5x to keep it sharp. Nothing is stored:
+     the file goes from the phone into the share sheet (or downloads on a computer). */
+  const CLIP_W=360, CLIP_HD=46, CLIP_CARD=.65, CLIP_KB=900;
+  const clipDD=c=>{ const d=c.F.m&&c.F.m.dd; if(!d) return {t:'',s:''}; const ord=['1st','2nd','3rd','4th'][d.d-1]||'', side=c.swap?['Their','Your']:['Your','Their'], y=d.yd;
+    return {t:d.conv?'Two-point try':ord+' & '+(d.tg>=d.g?'Goal':d.tg), s:y===50?'Midfield':y<50?side[0]+' '+y:side[1]+' '+(100-y)}; };
+  const clipRes=c=>{ const t=document.createElement('div'); t.innerHTML=c.F.res||''; const b=t.querySelector('b'), s=t.querySelector('span'); return {h:b?b.textContent:'',b:s?s.textContent:'',col:b&&b.style.color||'#FDFEFC'}; };
+  function clipBtn(){ return '<span class="clipw"><button class="clipb" onclick="event.stopPropagation();CLIP.menu(this)">Clip</button></span>'; }
+  function clipMenu(b){ const w=b.parentNode, open=w.querySelector('.clipm'); if(open){ open.remove(); return; } const n=GAME.clips().length;
+    const m=document.createElement('div'); m.className='clipm'; m.innerHTML=[[1,'Last play'],[3,'Last 3 plays'],[5,'Last 5 plays']].map(([k,l])=>'<button '+(n>=k?'':'disabled ')+'data-n="'+k+'">'+l+'</button>').join('');
+    m.querySelectorAll('button').forEach(x=>x.onclick=e=>{ e.stopPropagation(); m.remove(); clipMake(+x.dataset.n); }); w.appendChild(m); }
+  async function clipMake(n){ if(GAME.filmPlaying()) return; const list=GAME.clips().slice(-n); if(!list.length) return;
+    const fc=$('#fld'), mime=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+    if(!mime||!fc||!fc.captureStream) return toast('Clips need a newer browser on this phone');
+    const sp=n>=5?1.5:1, H0=Math.round(CLIP_W*fc.height/fc.width/2)*2, CH=CLIP_HD+H0, total=list.reduce((s,c)=>s+CLIP_CARD+(c.F.fr[c.F.fr.length-1].r/1000+.8)/sp,0)+.3;
+    const bps=Math.round(Math.max(220e3,Math.min(1.5e6,CLIP_KB*1024*8*.88/total)));
+    const cv=document.createElement('canvas'); cv.width=CLIP_W; cv.height=CH; cv.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;'; document.body.appendChild(cv); window.__clipcv=cv;
+    const x=cv.getContext('2d'), ov=document.createElement('div'); ov.className='clipov'; ov.innerHTML='<b>Making your clip</b><span class="cl-n"></span><i><em></em></i>'; $('#fw').appendChild(ov);
+    $('#ctrl').classList.add('lock'); const snap=GAME.snap();
+    const sc=M.score||[0,0], ab=t=>ini((t&&t.name)||''), st={card:null,res:null,i:0};
+    const draw=()=>{ x.fillStyle='#0E1013'; x.fillRect(0,0,CLIP_W,CH);
+      x.fillStyle='#FDFEFC'; x.font='800 17px Inter,sans-serif'; x.textBaseline='middle'; x.textAlign='left'; x.fillText(ab(ME)+'  '+sc[0],14,CLIP_HD/2); x.textAlign='right'; x.fillText(sc[1]+'  '+ab(CPU),CLIP_W-14,CLIP_HD/2);
+      x.textAlign='center'; x.font='700 10px Inter,sans-serif'; x.fillStyle='rgba(255,255,255,.55)'; x.fillText('GFL SEASONS',CLIP_W/2,CLIP_HD/2);
+      if(st.card){ x.fillStyle='#15181D'; x.fillRect(0,CLIP_HD,CLIP_W,H0); x.fillStyle='#FDFEFC'; x.font='800 28px Inter,sans-serif'; x.fillText(st.card.t,CLIP_W/2,CLIP_HD+H0/2-14);
+        x.font='600 15px Inter,sans-serif'; x.fillStyle='rgba(255,255,255,.7)'; x.fillText(st.card.s,CLIP_W/2,CLIP_HD+H0/2+16); if(n>1){ x.font='600 11px Inter,sans-serif'; x.fillStyle='rgba(255,255,255,.45)'; x.fillText('PLAY '+st.i+' OF '+list.length,CLIP_W/2,CLIP_HD+H0/2+44); } }
+      else { x.drawImage(fc,0,0,fc.width,fc.height,0,CLIP_HD,CLIP_W,H0);
+        if(st.res&&GAME.filmDone()){ x.fillStyle='rgba(14,16,19,.9)'; x.fillRect(0,CLIP_HD+H0-54,CLIP_W,54); x.textAlign='left'; x.fillStyle=st.res.col; x.font='800 16px Inter,sans-serif'; x.fillText(st.res.h,14,CLIP_HD+H0-36);
+          x.fillStyle='rgba(255,255,255,.75)'; x.font='500 12px Inter,sans-serif'; x.fillText(st.res.b.slice(0,52),14,CLIP_HD+H0-15); } }
+      st.raf=requestAnimationFrame(draw); };
+    const chunks=[]; let recd; try{ recd=new MediaRecorder(cv.captureStream(24),{mimeType:mime,videoBitsPerSecond:bps}); }catch(e){ cv.remove(); ov.remove(); $('#ctrl').classList.remove('lock'); return toast('Clips need a newer browser on this phone'); }
+    recd.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); }; const stopped=new Promise(res=>recd.onstop=res);
+    draw(); recd.start(250); const nap=ms=>new Promise(res=>setTimeout(res,ms)), bar=ov.querySelector('em'), lab=ov.querySelector('.cl-n'), t0=performance.now();
+    const prog=setInterval(()=>{ bar.style.width=Math.min(100,(performance.now()-t0)/10/total)+'%'; },200);
+    for(let i=0;i<list.length;i++){ const c=list[i]; st.i=i+1; lab.textContent=list.length>1?'Play '+(i+1)+' of '+list.length:''; st.card=clipDD(c); st.res=null; await nap(CLIP_CARD*1000);
+      st.card=null; st.res=clipRes(c); await new Promise(res=>GAME.playFilm(c.F,{swap:c.swap,sp,hold:.8,onEnd:res})); }
+    await nap(300); recd.stop(); await stopped; clearInterval(prog); cancelAnimationFrame(st.raf); cv.remove(); GAME.restore(snap); $('#ctrl').classList.remove('lock');
+    const type=mime.split(';')[0], blob=new Blob(chunks,{type}), file=new File([blob],'gfl-clip.'+(type==='video/mp4'?'mp4':'webm'),{type}); window.__clip={size:blob.size,type,sec:total,bps,blob};
+    const kb=Math.round(blob.size/1024), can=navigator.canShare&&navigator.canShare({files:[file]});
+    ov.innerHTML='<b>Clip ready</b><span class="cl-n">'+(kb>=1024?(kb/1024).toFixed(1)+' MB':kb+' KB')+'</span><div class="cl-b"><button class="btn w" id="cl-go">'+(can?'Share':'Save video')+'</button><button class="btn" id="cl-x">Done</button></div>';
+    ov.querySelector('#cl-x').onclick=()=>ov.remove();
+    ov.querySelector('#cl-go').onclick=async()=>{ if(can){ try{ await navigator.share({files:[file],title:'GFL Seasons'}); ov.remove(); }catch(e){ if(e&&e.name!=='AbortError') toast('Couldn\u2019t share it'); } return; }
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000); ov.remove(); }; }
+  window.CLIP={btn:clipBtn,menu:clipMenu,make:clipMake};
   function pvpRec(p){ const g=gsec(); p.s=Math.max(4,Math.round(g-M.pvp.lastG)); M.pvp.lastG=g; M.pvp.plays.push(p); }
   function pvpState(a){ const P=M.pvp; if(!a){ M.score=[0,0]; M.q=1; M.clock=QLEN; } else { M.score=[a.score[P.role]||0,a.score[oppR(P.role)]||0]; M.q=a.q; M.clock=a.clock; M.otS=a.ot?{n:a.ot.n,playoff:true,had:Object.assign({a:0,b:0},a.ot.had),...(a.ot.c?{college:true,first:a.ot.f}:{})}:null; M.ot=!!a.ot;
       if(a.tos){ if(a.tos[P.role]!=null) M.tos=a.tos[P.role]; if(a.tos[oppR(P.role)]!=null) M.otos=a.tos[oppR(P.role)]; }
@@ -435,7 +482,7 @@ function makeMatch(){
       else endPeriod(); }); }
   return {
     /* o: the opponent this week (the team, its defense, its offense rating, whether you're at home, the round, and whether it has to have a winner) */
-    start(o){ M.pvp=null; if(GAME.filmOn){ GAME.filmOn(!!(o&&o.pvp)); GAME.filmReset(); } QLEN=(o&&o.qlen)||420; M.qlen=QLEN; M.out=[]; M.oout=[]; Object.assign(M,{simAll:false,q:1,clock:QLEN,score:[0,0],poss:null,yd:25,down:1,togo:10,stop:false,pend:null,toast:null,run:false,pc:PLAYCLOCK,tos:3,otos:3,dStop:false,warn:{},twoMin:false,shown:null,
+    start(o){ M.pvp=null; if(GAME.filmOn){ GAME.filmOn(true); GAME.filmReset(); }   /* every mode records, for clips (user 11-30) */ QLEN=(o&&o.qlen)||420; M.qlen=QLEN; M.out=[]; M.oout=[]; Object.assign(M,{simAll:false,q:1,clock:QLEN,score:[0,0],poss:null,yd:25,down:1,togo:10,stop:false,pend:null,toast:null,run:false,pc:PLAYCLOCK,tos:3,otos:3,dStop:false,warn:{},twoMin:false,shown:null,
         st:{att:0,comp:0,py:0,ptd:0,int:0,ra:0,ry:0,rtd:0,sk:0},opp:{plays:0,yds:0,py:0,ry:0,tdP:0,tdR:0,drives:0},
         ps:[0,1,2,3,4].map(()=>({att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,long:0,fum:0})),dst:{sk:0,int:0,fum:0}});
       M.mustWin=!!(o&&o.mustWin); M.ot=false; M.otS=null;

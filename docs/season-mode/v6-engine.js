@@ -865,7 +865,7 @@ function makeGame(){
     const col={td:'#4ade80',gain:'#4ade80',loss:'#D9325E',to:'#D9325E',safety:'#D9325E',inc:'#F0CE26'}[kind]||'#FDFEFC';
     if(kind==='td'||(yards>=15&&kind==='gain')) HYPE=performance.now()/1000+3.5;
     if(MATCH) MATCH.played(S.result); const R0=S.result;
-    setTimeout(()=>{ $('#res').innerHTML=`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>`; $('#res').className='result show'; buttons(); },650);
+    setTimeout(()=>{ $('#res').innerHTML=`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>${typeof CLIP!=='undefined'?CLIP.btn():''}`; $('#res').className='result show'; buttons(); },650);
     hint('');
   }
   function hint(s){ $('#hint').textContent=s; $('#hint').style.display=s?'':'none'; }
@@ -1104,7 +1104,7 @@ function makeGame(){
     if(Array.isArray(v)) return v.map(x=>{ const q=serV(x,d+1); return q===undefined?null:q; });
     const o={}; for(const k in v){ const q=serV(v[k],d+1); if(q!==undefined) o[k]=q; } return o; }
   function pPrims(p){ const o={}; for(const k in p){ if(PSKIP.has(k)) continue; const v=p[k], ty=typeof v; if(ty==='number') o[k]=Math.round(v*100)/100; else if(ty==='string'||ty==='boolean'||v===null) o[k]=v; } return o; }
-  function recStart(){ REC={r:0,nx:0,fr:[],ev:[],pp:S.P.map(()=>({})),ps:{},q:null,tail:null,m:{fc:FC,bf:BF,n:S.P.length}}; recFrame(); }
+  function recStart(){ REC={r:0,nx:0,fr:[],ev:[],pp:S.P.map(()=>({})),ps:{},q:null,tail:null,m:{fc:FC,bf:BF,n:S.P.length,dd:{d:S.down,tg:S.togo,yd:S.yd,g:S.goal,conv:!!(typeof MATCH!=='undefined'&&MATCH.M&&MATCH.M.conv)}}}; recFrame(); }
   function recFrame(){ const R=REC, F={r:Math.round(R.r*1000),t:Math.round(S.t*1000),v:Math.round(VIEW*100),c:[Math.round(S.cam.x*10),Math.round(S.cam.y*10)]};
     const q=[]; S.P.forEach(p=>q.push(Math.round(p.x*10),Math.round(p.y*10),Math.round((p.ph||0)*10)));
     F.q=R.q?q.map((v,i)=>v-R.q[i]):q; R.q=q;
@@ -1115,15 +1115,16 @@ function makeGame(){
   function recTick(rdt){ const R=REC; R.r+=rdt; if(S.phase==='regroup'||S.phase==='pre'){ recEnd(); return; }
     if(R.r>=R.nx){ recFrame(); R.nx=R.r+1/FHZ; }
     if(S.phase==='done'){ if(R.tail==null) R.tail=R.r; else if(R.r-R.tail>1.3){ recFrame(); recEnd(); } } }
-  const filmOf=R=>({m:R.m,fr:R.fr.slice(),ev:R.ev.slice(),res:(document.querySelector('#res')||{}).innerHTML||''});
-  function recEnd(){ if(!REC) return; FILMS.push(filmOf(REC)); REC=null; }
+  const filmOf=R=>({m:R.m,fr:R.fr.slice(),ev:R.ev.slice(),res:((document.querySelector('#res')||{}).innerHTML||'').replace(/<span class="clipw">[\s\S]*$/,'')});
+  let CLIPS=[]; const shelf=c=>{ CLIPS.push(c); if(CLIPS.length>5) CLIPS.shift(); };
+  function recEnd(){ if(!REC) return; const f=filmOf(REC); FILMS.push(f); shelf({F:f,swap:false}); REC=null; }
   /* playing one back: spots smoothed between frames, everything else as of the last frame passed */
   const fres=v=>{ if(v&&typeof v==='object'){ if(v.$!=null&&Object.keys(v).length===1) return FP.P[v.$]; if(Array.isArray(v)) return v.map(fres); const o={}; for(const k in v) o[k]=fres(v[k]); return o; } return v; };
   function filmApply(i){ const F=FP.F.fr[i];
     if(F.p) for(let j=0;j<F.p.length;j+=2){ const p=FP.P[F.p[j]], ch=F.p[j+1]; for(const k in ch){ if(ch[k]===null) delete p[k]; else p[k]=ch[k]; } p.ri=null; }
     if(F.s) for(const k in F.s) S[k]=fres(F.s[k]);
     if(S.phase==='done'&&!FP.shown){ FP.shown=true; const el=document.querySelector('#res'); if(el&&FP.F.res){ el.innerHTML=FP.F.res; el.className='result show'; } } }
-  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; }
+  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; } if(opt.keep) shelf({F,swap:!!opt.swap});
     const X=[]; let acc=null; F.fr.forEach(fr=>{ acc=acc?acc.map((v,i)=>v+fr.q[i]):fr.q.slice(); X.push(acc); });
     const k0={o:KIT.o,d:KIT.d}; if(opt.swap) setKits(k0.d,k0.o);
     FC=F.m.fc; BF=F.m.bf;
@@ -1178,8 +1179,9 @@ function makeGame(){
     $('#acts').className='acts';
     $('#acts').innerHTML=`<button id="scr" ${qbHas?'':'disabled'}>Scramble</button><button class="go" id="hike" ${live?'disabled':''}>${done?'Next':'Hike'}</button>${done&&C.run&&C.tos>0?`<button id="tmo">Timeout ${'●'.repeat(C.tos)}${'○'.repeat(Math.max(0,3-C.tos))}</button>`:`<button id="away" ${qbHas?'':'disabled'}>Throw away</button>`}`;
     $('#hike').onclick=hike; { const t=$('#tmo'); if(t) t.onclick=()=>MATCH.timeout(); }   /* user 11-25: call it on the result screen, before Next starts the clock */
-    $('#away').onclick=()=>{ if(S.phase==='live'&&S.ball.holder===S.QB) end('Thrown away','Out of bounds. Next down.','inc',0); };
-    $('#scr').onclick=()=>{ if(S.phase==='live'&&S.ball.holder===S.QB&&!S.runCall){ S.carrier=S.QB; S.scram=true; S.QB.vmax*=1.05; S.QB.acc=400; { const Q=S.QB, h=Math.hypot(Q.vx,Q.vy)||0; Q.vx=h>.3?Q.vx/h*Q.vmax:0; Q.vy=h>.3?Q.vy/h*Q.vmax:Q.vmax; } hint('Tap left or right of him to cut'); buttons(); } };
+    /* on the result screen the right-hand button can be Timeout instead (v973), so these two are wired only when they are there */
+    if($('#away')) $('#away').onclick=()=>{ if(S.phase==='live'&&S.ball.holder===S.QB) end('Thrown away','Out of bounds. Next down.','inc',0); };
+    if($('#scr')) $('#scr').onclick=()=>{ if(S.phase==='live'&&S.ball.holder===S.QB&&!S.runCall){ S.carrier=S.QB; S.scram=true; S.QB.vmax*=1.05; S.QB.acc=400; { const Q=S.QB, h=Math.hypot(Q.vx,Q.vy)||0; Q.vx=h>.3?Q.vx/h*Q.vmax:0; Q.vy=h>.3?Q.vy/h*Q.vmax:Q.vmax; } hint('Tap left or right of him to cut'); buttons(); } };
   }
   /* match each man from the last play to his place in the next one, by side and position */
   function carry(old,shift,dx){ const groups={}, used={}; old.forEach(o=>{ const k=o.side+o.pos; (groups[k]=groups[k]||[]).push(o); });
@@ -1214,7 +1216,7 @@ function makeGame(){
     if(rg){ carry(keep,0); S.phase='regroup'; }
     $('#res').className='result'; hint(rg?'Getting set':preHint()); buttons();
   }
-  function hike(){ if(document.querySelector('.subs.show')) return; if(S.phase==='done') return MATCH.next(); if(S.phase!=='pre') return; if(FILMON) recStart();
+  function hike(){ if(FP||document.querySelector('.subs.show')) return; if(S.phase==='done') return MATCH.next(); if(S.phase!=='pre') return; if(FILMON) recStart();
     if(S.jet||S.mot){ S.phase='motion'; S.mt=0; buttons(); hint('Motion'); return; }
     snap(); }
   function snap(){ S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); }
@@ -1234,7 +1236,7 @@ function makeGame(){
   /* THE THROW IS A PRESS. Put a finger where the ball should go: let go at once and it's lobbed, high and soft, over
      whoever is underneath; hold it and it gets flatter and faster, up to a bullet at a second and a half. */
   const fw=$('#fw'); fw.addEventListener('contextmenu',e=>e.preventDefault());
-  fw.addEventListener('pointerdown',e=>{ if(!S.on) return; const r=cv.getBoundingClientRect(), px=e.clientX-r.left, py=e.clientY-r.top;
+  fw.addEventListener('pointerdown',e=>{ if(!S.on||FP) return; const r=cv.getBoundingClientRect(), px=e.clientX-r.left, py=e.clientY-r.top;
     if(drawOK()){ const hit=S.rec.map(q=>{ const [a,b]=toS(q.x,q.y); return [q,Math.hypot(a-px,b-py)]; }).sort((a,b)=>a[1]-b[1])[0], on=!!hit&&hit[1]<30, p=on?hit[0]:S.selR;
       if(!p) return; S.drawR={p,pts:[[p.x,p.y]],moved:false,px,py};
       if(!on){ const w=toY(px,py); S.drawR.pts.push(inb(w.x,w.y)); S.drawR.moved=true; }
@@ -1267,7 +1269,11 @@ function makeGame(){
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
   return { men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, setHome(h){ S.home=h; if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); }, regroup, refresh(){ buttons(); },
-    filmOn(b){ FILMON=!!b; if(!b) REC=null; }, filmReset(){ FILMS=[]; REC=null; }, films(){ return REC?[...FILMS,Object.assign(filmOf(REC),{part:1})]:FILMS.slice(); }, filmCount(){ return FILMS.length+(REC?1:0); }, filmStop(){ recEnd(); },
+    filmOn(b){ FILMON=!!b; if(!b) REC=null; },
+    /* clips: the shelf, finishing the play still recording, and putting the field back as it was after a clip plays on it */
+    clips(){ if(REC&&S.phase==='done') recEnd(); return CLIPS.slice(); }, filmDone(){ return !!(FP&&FP.shown); },
+    snap(){ const el=document.querySelector('#res'); return {S:Object.assign({},S,{cam:Object.assign({},S.cam)}),VIEW,FC,BF,res:el?{h:el.innerHTML,c:el.className}:null}; },
+    restore(z){ Object.keys(S).forEach(k=>{ if(!(k in z.S)) delete S[k]; }); Object.assign(S,z.S); VIEW=z.VIEW; if(W){ K=W/VIEW; SC=36/VIEW; } FC=z.FC; BF=z.BF; const el=document.querySelector('#res'); if(el&&z.res){ el.innerHTML=z.res.h; el.className=z.res.c; } buttons(); }, filmReset(){ FILMS=[]; REC=null; }, films(){ return REC?[...FILMS,Object.assign(filmOf(REC),{part:1})]:FILMS.slice(); }, filmCount(){ return FILMS.length+(REC?1:0); }, filmStop(){ recEnd(); },
     playFilm, filmSpeed(x){ if(FP) FP.sp=x; }, filmAbort(){ filmEnd(false); }, filmPlaying(){ return !!FP; },
     show(on){ S.on=on; if(on) size(); }, S, throwTo, toS, leadOf, hike, reset, update, size };
 }

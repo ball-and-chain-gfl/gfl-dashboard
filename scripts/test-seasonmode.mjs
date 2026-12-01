@@ -85,6 +85,8 @@ ok('screen receivers wait at their spot', eng.includes('w.settle=true;') && eng.
 ok('head to head films: one doc per player per game, checkpoint after every play, the other side deleted at the end', [mat.includes("const filmId=(id,role)=>PVP_NS+'film_'+id+'_'+role"), mat.includes("ddMe(); bug(); if(GAME.refresh) GAME.refresh(); if(M.pvp&&M.pvp.mine) pvpCk(); },"), mat.includes('if(M.pvp){ const P=M.pvp; pvpFilmDel(P);')], [true, true, true]);
 ok('a reopened game picks its drive up from the checkpoint', mat.includes('if(ck) return pvpResume(ck,') && mat.includes('return pvpMyTurn(yd,tr); }'), true);
 ok('the engine records only when told to (head to head), from the hike', eng.includes('if(FILMON) recStart();') && eng.includes('if(REC) recTick(rdt); }'), true);
+ok('clips: a Clip button on the result bar, its choices only on tap, the last five plays kept', [mat.includes('window.CLIP={btn:clipBtn,menu:clipMenu,make:clipMake};'), eng.includes("typeof CLIP!=='undefined'?CLIP.btn():''"), eng.includes('if(CLIPS.length>5) CLIPS.shift();')], [true, true, true]);
+ok('the result-screen buttons never wire a button that is not there', eng.includes("if($('#away')) $('#away').onclick=") && eng.includes("if($('#scr')) $('#scr').onclick="), true);
 ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&C.tos>0?'), true);
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));

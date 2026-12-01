@@ -793,6 +793,17 @@
   #rpbar{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;display:flex;align-items:center;gap:6px;background:var(--p1,#15181D);padding:6px 6px 6px 12px;clip-path:var(--notch2);}
   #rpbar .rp-l{flex:1;font:600 12px/1.2 var(--sans);color:var(--text2);}
   #rpbar .btn{min-width:54px;padding:8px 10px;font-size:13px;}
+  /* clips (user 11-30): a Clip button on the result bar, its three choices on tap, and the making/ready card */
+  .clipw{position:absolute;top:8px;right:8px;}
+  .clipb{border:0;background:var(--p2,#1D2128);color:var(--text);font:700 12px/1 var(--sans);padding:8px 12px;cursor:pointer;clip-path:var(--notch2);}
+  .clipm{position:absolute;right:0;top:36px;z-index:7;display:flex;flex-direction:column;gap:2px;background:var(--night,#0E1013);padding:4px;min-width:150px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  .clipm button{border:0;background:var(--p1,#15181D);color:var(--text);font:600 13px/1 var(--sans);padding:12px;text-align:left;cursor:pointer;}
+  .clipm button:disabled{color:var(--text3);cursor:default;}
+  .clipov{position:absolute;left:10px;right:10px;top:10px;z-index:8;background:rgba(14,16,19,.94);padding:12px;display:flex;flex-direction:column;gap:6px;clip-path:var(--notch2);}
+  .clipov b{font:800 15px/1.2 var(--sans);} .clipov .cl-n{font:600 12px/1 var(--sans);color:var(--text2);}
+  .clipov i{display:block;height:5px;background:#2C323D;} .clipov i em{display:block;height:100%;width:0;background:var(--yellow,#F0CE26);transition:width .2s linear;}
+  .clipov .cl-b{display:flex;gap:6px;margin-top:4px;} .clipov .cl-b .btn{flex:1;}
+  .result b{padding-right:64px;}
   /* the matchup, full screen (user 11-25) */
   .subs.tms{position:fixed;inset:0;z-index:40;align-items:center;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));}
   .tms .sb-bx{gap:8px;max-width:480px;}
