@@ -31,11 +31,11 @@ const PFX=(()=>{ let cv=null, x=null, P=[], raf=0, last=0, W=0, H=0;
   return { burst(el,tier,n,o){ const [cx,cy,w,h]=at(el); add(cx,cy,n,tier,Object.assign({w:w*.6,h:h*.4},o||{})); },
     rain(el,tier,n){ const [cx,cy,w,h]=at(el); add(cx,cy,n,tier,{w:w*1.1,h:h*1.1,sp:40,up:40,g:-30,life:1.3,tw:.8}); } }; })();
 function slotsHTML(){ const db=$('#dbar'); if(db){ db.innerHTML=`<span>${typeof draftWhere==='function'?draftWhere():'Packs'}</span><button class="lv" id="dleave">Leave</button>`; $('#dleave').onclick=()=>{ if(typeof leaveDraft==='function') leaveDraft(); }; }
-  $('#slots').innerHTML=SLOTS.map((s,i)=>{ const g=DR.got[i]; return `<div class="${i===DR.i&&!g?'now':''}${g?' done t-'+TIER(g):''}">${s}<b>${g?g.r:'–'}</b></div>`; }).join(''); }
+  $('#slots').innerHTML=SLOTS.map((s,i)=>{ const g=DR.got[i]; return `<div class="${i===DR.i&&!g?'now':''}${g?' done t-'+TIER(g)+PURP(g):''}">${s}<b>${g?g.r:'–'}</b></div>`; }).join(''); }
 const SPD_I=p=>p&&SPI[p.pos]!=null?SPI[p.pos]:p&&p.pos==='QB'?2:null, SPD_L=p=>p&&p.pos==='QB'?'Legs':'Spd';
 const SKILLS=p=>ATTR[p.pos].map((l,i)=>[l,i]).filter(([,i])=>i!==SPD_I(p));
 function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', si=SPD_I(p);
-  return `<div class="cd t-${t}"><div class="top"><div class="fade"><div class="dots"></div></div>
+  return `<div class="cd t-${t}${PURP(p)}"><div class="top"><div class="fade"><div class="dots"></div></div>
     <span class="rt" data-r="${p.r}">??</span>${si!=null?`<span class="spd"><span>${SPD_L(p)}</span><em data-v="${p.a?p.a[si]:70}">–</em></span>`:''}<span class="tier">${t}</span>
     <div class="ph">${d?nflImg(p.n,'lg'):`<img src="${SHOT(p.id)}" alt="">`}</div></div>
     <div class="cb"><div class="pn">${esc(p.n)}</div><div class="meta">${p.pos} · <b>${p.season}</b></div></div>
@@ -76,7 +76,7 @@ function stageChoose(pos,tier){
   $('#next').addEventListener('click',()=>{ if(rsp) return respinDone(false); DR.i++; stageSpin(); });
 }
 function stageRoster(){
-  $('#stage').innerHTML=`<span class="q">Your roster</span><div class="roster">${DR.got.map((p,i)=>`<div class="p">${SLOTS[i]==='D/ST'&&typeof dLabel==='function'&&dLabel()!=='Defense'?'D/ST<br>'+dLabel().replace(' defense',''):SLOTS[i]}</div><div>${p.pos==='D/ST'?nflImg(p.n,'rl'):''}${esc(p.n)} <span class="tag">${p.season}</span><span class="ra">${p.a?ATTR[p.pos].map((l,k)=>l.split(' ')[0].slice(0,3)+' '+p.a[k]).join(' · '):''}</span></div><div class="r t-${TIER(p)}">${p.r}</div>`).join('')}</div>
+  $('#stage').innerHTML=`<span class="q">Your roster</span><div class="roster">${DR.got.map((p,i)=>`<div class="p">${SLOTS[i]==='D/ST'&&typeof dLabel==='function'&&dLabel()!=='Defense'?'D/ST<br>'+dLabel().replace(' defense',''):SLOTS[i]}</div><div>${p.pos==='D/ST'?nflImg(p.n,'rl'):''}${esc(p.n)} <span class="tag">${p.season}</span><span class="ra">${p.a?ATTR[p.pos].map((l,k)=>l.split(' ')[0].slice(0,3)+' '+p.a[k]).join(' · '):''}</span></div><div class="r t-${TIER(p)}${PURP(p)}">${p.r}</div>`).join('')}</div>
     <button class="btn w" id="kick" style="width:220px">${typeof draftLabel==='function'?draftLabel():'Kick off'}</button>`;
   GAME.roster(DR.got);
   $('#kick').addEventListener('click',()=>{ if(typeof afterDraft==='function') return afterDraft(); screen('game'); MATCH.start(); });
@@ -199,7 +199,7 @@ function makeMatch(){
   function teamsSheet(then){ let el=$('#tms'); if(!el){ el=document.createElement('div'); el.id='tms'; $('#fw').appendChild(el); }
     /* THE MATCHUP (user 11-25): both lineups side by side, spot against spot; each man's rating is a bar in his tier colour
        growing toward the middle, so where each side has the edge reads at a glance. Full screen, all of it without scrolling. */
-    const dOf=d=>typeof d==='number'?{r:d,pos:'D/ST',n:'Defense'}:d, tcol=p=>(typeof TIERC!=='undefined'&&TIERC[TIER(p)])||'#C9CED6', bw=r=>Math.round(clamp(((r||60)-60)/39,.04,1)*100);
+    const dOf=d=>typeof d==='number'?{r:d,pos:'D/ST',n:'Defense'}:d, tcol=p=>isPurp(p)?PURPC:(typeof TIERC!=='undefined'&&TIERC[TIER(p)])||'#C9CED6', bw=r=>Math.round(clamp(((r||60)-60)/39,.04,1)*100);
     const sp=p=>SPD_I(p)!=null&&p.a?SPD_L(p)+' '+p.a[SPD_I(p)]:'';
     const cell=(p,L)=>p?`<div class="mc${L?' l':''}"><div class="mn"><b>${esc(p.pos==='D/ST'?p.n:lastN(p.n))}</b>${p.season&&!isBackup(p)&&p.pos!=='D/ST'?`<small>${p.season}</small>`:''}</div><div class="mb"><i style="width:${bw(p.r)}%;background:${tcol(p)}"></i></div><div class="ms"><em style="color:${tcol(p)}">${p.r||''}</em><span>${sp(p)}</span></div></div>`:'<div class="mc"></div>';
     const A=[...(M.lineup||[]).slice(0,5),dOf(DR.got&&DR.got[5])], B=[...(CPU.roster||[]).slice(0,5),dOf(CPU.dst||M.oppD)], labs=[...OSLOTS.slice(0,5),'D/ST'];
@@ -556,7 +556,7 @@ function makeMatch(){
         if(nd<=4&&defStop(M.score[1]-M.score[0],p.to,nd)){ M.tos--; M.dStop=true; toast('Your defense calls timeout · '+M.tos+' left'); bug(); } } },
     stopped(){ return M.stop; },
     /* the clock runs during a play, in game time */
-    liveTick(dt){ if(M.poss==='me') tick(dt); },
+    liveTick(dt){ if(M.poss==='me'&&!M.conv) tick(dt); }   /* a two-point try takes no time off (user 12-01) */,
     /* and between plays while it's running: six game seconds for every real one, until the play clock is used up. Not while
        the result of the play is up: the play clock starts when you tap Next (user 11-25) */
     preTick(dt){ if(M.poss!=='me'||!M.run||M.stop||M.pend||$('#ban').classList.contains('show')) return;
@@ -594,7 +594,7 @@ function makeMatch(){
         else if(p.pos==='RB'){ a=`${s.car} carries · ${s.ry} yds · ${s.rushtd} TD`; b=`${s.rec} catches · ${s.recy} yds${s.fum?' · '+s.fum+' fumble':''}`; }
         else if(p.pos==='D/ST'){ a=`${d.sk} sacks · ${d.int} INT · ${d.fum} fumbles`; b=`${M.score[1]} points · ${M.opp.yds} yds allowed`; }
         else { a=`${s.rec} of ${s.tgt} · ${s.recy} yds · ${s.rtd} TD`; b=s.rec?`long ${s.long}${s.fum?' · '+s.fum+' fumble':''}`:'no catches'; }
-        return `<div class="t-${TIER(p)}">${p.pos==='D/ST'?nflImg(p.n):String(p.id).startsWith('bk-')?'<span class="ini">B</span>':`<img src="${SHOT(p.id)}" alt="">`}<span><b>${esc(p.n)}</b><em>${p.pos}${p.season?' · '+p.season:''} · ${p.r}</em><i>${a}</i><i>${b}</i></span></div>`; }).join('')}</div>
+        return `<div class="t-${TIER(p)}${PURP(p)}">${p.pos==='D/ST'?nflImg(p.n):String(p.id).startsWith('bk-')?'<span class="ini">B</span>':`<img src="${SHOT(p.id)}" alt="">`}<span><b>${esc(p.n)}</b><em>${p.pos}${p.season?' · '+p.season:''} · ${p.r}</em><i>${a}</i><i>${b}</i></span></div>`; }).join('')}</div>
       ${typeof shareButton==='function'?shareButton('game','Share this result'):''}<button class="btn w" id="again">${typeof QUICK!=='undefined'&&QUICK?(localStorage.getItem('gfl-season-v1')?'Back to the season':'Play again'):typeof LG!=='undefined'&&LG?'Back to the season':'Play again'}</button></div>`;
     if(typeof shareWarm==='function') setTimeout(()=>shareWarm('game','g'+Date.now(),()=>cardGame(gameShareData(M))),0);
     /* a quick game goes in no book; a season game does */

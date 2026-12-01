@@ -10,7 +10,7 @@
     --bg:#171717; --l1:#1D1D1D; --l2:#252525; --ln:#272727; --ln2:#2E2E2E;
     --text:#FDFEFC; --text2:rgba(253,254,252,.76); --text3:rgba(253,254,252,.54);
     --sky:#4C9EFF; --orange:#FF8E1C; --yellow:#F0CE26; --red:#D9325E; --green:#4ade80;
-    --bronze:#C08552; --silver:#C9CED6; --gold:#F0CE26; --legend:#2F86EB;
+    --bronze:#C08552; --silver:#C9CED6; --gold:#F0CE26; --legend:#2F86EB;--purp:#A855F7;
     --serif:Cardo,Georgia,serif; --sans:Inter,-apple-system,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace;
     --dots:url(/theme-dots.svg); --spark:url(/theme-sparks.svg); --grain:none;
   }
@@ -35,6 +35,7 @@
   .btn:disabled{opacity:.35;cursor:default;}
   .ini{display:flex!important;align-items:center;justify-content:center;font:600 12px var(--mono);color:var(--text2);background:var(--l2);}
   .t-bronze{--tc:var(--bronze);} .t-silver{--tc:var(--silver);} .t-gold{--tc:var(--gold);} .t-legend{--tc:var(--legend);}
+.purp,.t-legend.purp{--tc:var(--purp);--legend:var(--purp);}
   .note{margin-top:12px;color:var(--text3);font-size:12.5px;max-width:64ch;}
   .scr{display:none;flex:1;flex-direction:column;min-height:0;position:relative;} .scr.on{display:flex;}
 
@@ -1030,6 +1031,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* tiers: Legend 96-99, Gold 88-95, Silver 80-87, Bronze 68-79. The ratings files run 60-99; the same players stay in the
    same tiers, Silver and Bronze are just squeezed into the narrower ranges. */
+/* GABE DAVIS (user 12-01): his cards are 99 across the board and wear purple, card and ring; for packs, odds, tiers and
+   everything else he is a Legend like any other */
+const PURP_IDS=new Set([4243537]), isPurp=p=>!!(p&&PURP_IDS.has(+p.id)), PURP=p=>isPurp(p)?' purp':'', PURPC='#A855F7';
 const TIER=(r,isD)=>{ if(r&&typeof r==='object'){ isD=r.pos==='D/ST'; r=r.r; }
   return isD?(r>=93?'legend':r>=88?'gold':r>=81?'silver':'bronze'):(r>=96?'legend':r>=88?'gold':r>=80?'silver':'bronze'); };
 const RESC=r=>r>=88?r:r>=76?Math.round(80+(r-76)*7/11):Math.round(68+(Math.max(60,r)-60)*11/15);
@@ -1080,6 +1084,7 @@ let TEAMS,POOL,DEFS,ME,CPU,GAME,SIM,MATCH;
     const k=p.pos==='QB'?2:null; if(k!=null){ p.a[k]=Math.round(clamp(raw[k],50,99));
       const W=POSW[p.pos], o=[0,1,2,3].filter(i=>i!==k), wo=o.reduce((x,i)=>x+W[i],0), d=(p.r-W.reduce((x,w,i)=>x+w*p.a[i],0))/wo;
       o.forEach(i=>p.a[i]=Math.round(clamp(p.a[i]+d,50,99))); } });
+  POOL.forEach(p=>{ if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); } });   /* Gabe Davis: 99 in all four */
   ME=TEAMS.find(t=>/Bryan/.test(t.name))||TEAMS[0]; CPU=TEAMS.find(t=>/Kirkland/.test(t.name))||TEAMS[1];
   GAME=makeGame(); SIM=makeSim(); MATCH=makeMatch();
   /* a season on this device picks up where it was; otherwise, pick a league */

@@ -87,6 +87,8 @@ ok('a reopened game picks its drive up from the checkpoint', mat.includes('if(ck
 ok('the engine records only when told to (head to head), from the hike', eng.includes('if(FILMON) recStart();') && eng.includes('if(REC) recTick(rdt); }'), true);
 ok('clips: a Clip button on the result bar, its choices only on tap, the last five plays kept', [mat.includes('window.CLIP={btn:clipBtn,menu:clipMenu,make:clipMake};'), eng.includes("typeof CLIP!=='undefined'?CLIP.btn():''"), eng.includes('if(CLIPS.length>5) CLIPS.shift();')], [true, true, true]);
 ok('the result-screen buttons never wire a button that is not there', eng.includes("if($('#away')) $('#away').onclick=") && eng.includes("if($('#scr')) $('#scr').onclick="), true);
+ok('a two-point try takes no time off the clock', mat.includes("liveTick(dt){ if(M.poss==='me'&&!M.conv) tick(dt); }"), true);
+ok('Gabe Davis: 99 in all four, purple, still a Legend', [fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('PURP_IDS=new Set([4243537])'), fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); }'), eng.includes('ctx.strokeStyle=p.purp?PURPC:TIERC[TIER(p.r)];')], [true, true, true]);
 ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&C.tos>0?'), true);
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));

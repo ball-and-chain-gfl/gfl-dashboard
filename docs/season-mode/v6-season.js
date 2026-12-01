@@ -436,7 +436,7 @@ function hubSched(){ const R=LG.rounds, strip=R.map((x,k)=>{ const r=myRes(myGam
 const ABR={'Arm':'Arm','Accuracy':'Acc','Legs':'Leg','Escape':'Esc','Speed':'Spd','Elusiveness':'Elu','Power':'Pow','Hands':'Hnd','Route running':'Rte','Contested':'Con','Blocking':'Blk','Pass rush':'Rush','Coverage':'Cov','Run stop':'Stop','Ball hawk':'Hawk'};
 const lastN=n=>{ const w=String(n).split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x)); return w[w.length-1]||n; };
 function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70];
-  return `<div class="tc t-${TIER(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="tc-top">${d?nflImg(p.n,'lgo'):`<img src="${SHOT(p.id)}" alt="">`}<span class="pos">${o.pos||p.pos}</span><span class="ovr">${p.r}</span>${SPD_I(p)!=null?`<span class="spd"><span>${SPD_L(p)}</span><em>${a[SPD_I(p)]}</em></span>`:''}</div>
+  return `<div class="tc t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="tc-top">${d?nflImg(p.n,'lgo'):`<img src="${SHOT(p.id)}" alt="">`}<span class="pos">${o.pos||p.pos}</span><span class="ovr">${p.r}</span>${SPD_I(p)!=null?`<span class="spd"><span>${SPD_L(p)}</span><em>${a[SPD_I(p)]}</em></span>`:''}</div>
     <div class="tc-b"><b>${esc(d?p.season+' '+p.n:p.n)}</b><small${o.cls?' class="'+o.cls+'"':''}>${esc(o.stat||p.season)}</small>
     <div class="tc-a">${SKILLS(p).map(([l,k])=>`<div><span>${ABR[l]||l}</span><i><b style="width:${Math.max(4,(a[k]-50)/49*100)}%"></b></i><em>${a[k]}</em></div>`).join('')}</div>
     ${p.pos!=='D/ST'?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
@@ -511,7 +511,7 @@ function shBase(x,head,col){ x.fillStyle='#0E1013'; x.fillRect(0,0,SHW,SHH);
 function shCrest(x,img,name,X,Y,S){ shNotch(x,X,Y,S,S,8,'#242933'); if(img) shPic(x,img,X+12,Y+12,S-24,S-24); else shText(x,ini(name),X+S/2,Y+S/2+S*.13,'800 '+Math.round(S*.36)+'px Inter','#FDFEFC',{al:'center'}); }
 function shTiles(x,T,Y){ const n=T.length, g=12, W=(SHW-128-g*(n-1))/n;
   T.forEach(([v,l],i)=>{ const X=64+i*(W+g); shNotch(x,X,Y,W,150,8,'#1A1E25'); shFit(x,String(v),X+24,Y+84,'400',56,'Silkscreen','#FDFEFC',W-48); shText(x,l,X+24,Y+124,'700 21px Inter','rgba(253,254,252,.55)',{ls:2,up:true,max:W-40}); }); }
-function shStar(x,label,p,img,lines,Y){ const H=380, tc=TCOL[TIER(p)]||'#C9CED6';
+function shStar(x,label,p,img,lines,Y){ const H=380, tc=isPurp(p)?PURPC:TCOL[TIER(p)]||'#C9CED6';
   shNotch(x,64,Y,SHW-128,H,10,'#1A1E25'); x.fillStyle=tc; x.fillRect(64,Y+10,8,H-20);
   shText(x,label,104,Y+58,'700 24px Inter',tc,{ls:3,up:true}); shText(x,String(p.r),SHW-100,Y+76,'400 56px Silkscreen',tc,{al:'right'});
   shNotch(x,104,Y+84,350,262,8,'#242933'); shPic(x,img,104,Y+84,350,262,true);
@@ -537,7 +537,7 @@ async function cardGame(d){ await shFonts(); const [c,x]=shCanvas(); const [lm,l
 async function cardTeam(d){ await shFonts(); const [c,x]=shCanvas(); const imgs=await Promise.all([shImg(d.logo),...d.five.map(p=>shImg(SHOT(p.id))),shImg(d.dst?nflLogo(d.dst.n):null)]);
   shBase(x,d.label,d.col); shCrest(x,imgs[0],d.name,64,122,140); shFit(x,d.name,232,196,'800',60,'Inter','#FDFEFC',SHW-64-232);
   shText(x,d.sub,232,244,'600 27px Inter','rgba(253,254,252,.62)',{up:true,ls:2,max:SHW-64-232});
-  let Y=296; d.five.forEach((p,i)=>{ const H=158, tc=TCOL[TIER(p)]; shNotch(x,64,Y,SHW-128,H,8,'#1A1E25'); x.fillStyle=tc; x.fillRect(64,Y+8,8,H-16);
+  let Y=296; d.five.forEach((p,i)=>{ const H=158, tc=isPurp(p)?PURPC:TCOL[TIER(p)]; shNotch(x,64,Y,SHW-128,H,8,'#1A1E25'); x.fillStyle=tc; x.fillRect(64,Y+8,8,H-16);
     shNotch(x,90,Y+13,184,132,6,'#242933'); shPic(x,imgs[1+i],90,Y+13,184,132,true);
     shText(x,OSLOTS[i],302,Y+48,'800 23px Inter','rgba(253,254,252,.55)',{ls:3});
     shFit(x,p.n,302,Y+94,'800',42,'Inter','#FDFEFC',SHW-64-302-150);
@@ -728,7 +728,7 @@ function trophyCaseHTML(back){ const L=trophies();
   return `<div class="tro-top"><button class="lv" id="tro-back">${back||'Back'}</button><span class="tag">Trophy case · ${L.length} title${L.length===1?'':'s'}</span></div>
     ${L.length?L.map(T=>`<div class="tro" style="--p:${T.col||'#3f8fea'}"><div class="tro-h"><canvas class="trophy"></canvas><div><span class="tag">${esc(T.league)} season · ${T.teams} teams</span><b>${esc(T.name)}</b><em>${T.rec} · ${T.pf} for, ${T.pa} against${T.final?` · won the final ${T.final.m}–${T.final.t} over ${esc(T.final.opp)}`:''}</em><small>${new Date(T.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></div></div>
       ${T.mvp?`<div class="tro-mvp"><img src="${SHOT(T.mvp.id)}" alt=""><div><span class="tag">Season MVP</span><b>${esc(T.mvp.n)} <small>${T.mvp.pos} · ${T.mvp.r}</small></b><em>${esc(T.mvp.lines[0])}</em></div></div>`:''}
-      <div class="tro-five">${T.roster.map(p=>`<div class="t-${TIER(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>
+      <div class="tro-five">${T.roster.map(p=>`<div class="t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>
       ${T.leaders&&T.leaders.length?`<div class="tro-ld">${T.leaders.map(l=>`<div><b>${l.v}</b><span>${l.l} · ${esc(lastN(l.n))}</span></div>`).join('')}</div>`:''}</div>`).join(''):'<div class="lg-empty">No titles yet. Win a season and it goes here.</div>'}`; }
 function openTrophies(from){ const body=from==='setup'?$('#scr-match'):$('#scr-hub .hb-body'); if(!body) return;
   body.innerHTML=from==='setup'?`<div class="tro-wrap">${trophyCaseHTML('Back')}<div id="tro-h2h"></div></div>`:trophyCaseHTML('Back to the season')+'<div id="tro-h2h"></div>'; paintTrophies();
