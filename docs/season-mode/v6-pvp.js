@@ -57,7 +57,7 @@ async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b
 async function pvpAppend(id,rec,known){ let g=known?JSON.parse(JSON.stringify(known)):await pvpLoad(id); if(!g) throw new Error('no game');
   const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.next!==rec.by||g.status==='done') throw new Error('superseded'); g.drives.push(rec); }
     g.next=rec.next; if(rec.done){ g.status='done'; } g.score={a:rec.after.score.a,b:rec.after.score.b}; await pvpSave(g,true); };
-  try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); } await pvpBoxes(g,null,g.status==='done'?null:'opp');
+  try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); } await pvpBoxes(g);   /* both lists, every drive (12-02) */
   if(g.status==='done'&&g.tour&&typeof tourReportGame==='function') tourReportGame(g).catch(()=>{}); return g; }
 
 /* head to head is its own mode: while a team is being built for it or a game of it is on, the season's labels, bench
@@ -189,6 +189,7 @@ async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return
 async function pvpDecline(id){ try{ const g=await pvpLoad(id); if(g&&g.status==='invited'){ g.status='declined'; await pvpSave(g); await pvpBoxes(g,{turn:''}); } }catch(e){ toastS('Couldn’t decline'); } pvpHub(); }
 async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpLeave(g);
   const role=pvpRoleOf(g), me=g[role], op=g[role==='a'?'b':'a'];
+  if(g.status==='active'){ const e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===g.id); if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me').catch(()=>{}); }   /* a stale entry heals on opening */
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};

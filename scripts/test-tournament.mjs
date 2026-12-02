@@ -132,6 +132,7 @@ console.log(NL + 'the whole league hears when one starts and ends');
   const pvp = fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8');
   { const ses = fs.readFileSync(new URL('../public/season/season.js', import.meta.url), 'utf8'), mt = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
     ok('leaving a tournament game goes back to the tournament', [pvp.includes("function pvpLeave(doc){ if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();"), ses.includes('return pvpLeave(MATCH.M.pvp.doc); }'), mt.includes('pvpLeave(P.doc); };'), mt.includes("$('#again').onclick=(d=>()=>pvpLeave(d))(M.pvp.doc)")], [true, true, true, true]); }
+  ok('a drive updates both lists; a stale entry heals when its game opens', [pvp.includes('await pvpBoxes(g);   /* both lists, every drive'), pvp.includes("if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me')")], [true, true]);
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
