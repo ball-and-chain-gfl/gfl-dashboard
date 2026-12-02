@@ -78,12 +78,13 @@ async function pvpHub(){ try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTime
   let box=null; try{ box=await pvpBoxGet(pvpTid()); }catch(e){ if($('#pv-list')) $('#pv-list').innerHTML='<div class="lg-empty">Couldn’t load your games</div>'; return; }
   PVP_BOX=box; const me=pvpTid();
   try{ if(window.parent!==window) parent.postMessage({gfl:'season-pvpbox',tid:me,games:box.games,tour:box.tour},location.origin); }catch(e){} if(!$('#pv-list')) return;   /* the list was left before it loaded */
-  if(!box.games.some(x=>!(x.st==='done'&&pvpFinSeen(x)))){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
-  const live=box.games.filter(x=>x.st!=='done'&&x.st!=='declined'), old=box.games.filter(x=>(x.st==='done'&&!pvpFinSeen(x))||x.st==='declined');
+  const hh=box.games.filter(x=>!x.tour);   /* tournament games live only in the tournament (user 12-01) */
+  if(!hh.some(x=>!(x.st==='done'&&pvpFinSeen(x)))){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
+  const live=hh.filter(x=>x.st!=='done'&&x.st!=='declined'), old=hh.filter(x=>(x.st==='done'&&!pvpFinSeen(x))||x.st==='declined');
   const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
     o[a>b?'w':a<b?'l':'t']++; o.pf+=a; o.pa+=b; });
   const recs=Object.values(rec), row=x=>{ const yours=x.turn===me, sc=x.score?`${x.score[x.role]}–${x.score[x.role==='a'?'b':'a']}`:'';
-    const st=(x.tour?'Tournament · ':'')+(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?'Final '+sc:yours?'Your move'+(sc?' · '+sc:''):'Their move'+(sc?' · '+sc:''));
+    const st=(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?'Final '+sc:yours?'Your move'+(sc?' · '+sc:''):'Their move'+(sc?' · '+sc:''));
     const act=x.st==='invited'&&x.role==='b'?`<button class="btn w" data-acc="${x.id}">See terms</button><button class="btn" data-dec="${x.id}">Decline</button>`:x.st==='active'||x.st==='done'?`<button class="btn${yours?' w':''}" data-open="${x.id}">${x.st==='done'?'See it':yours?'Play':'Watch'}</button>`:'';
     return `<div class="pv-g${yours&&x.st!=='done'?' you':''}"><span class="pv-c">${crest(x.opp)}</span><span class="pv-t"><b>${esc(x.opp.name)}</b><small>${st}</small></span><span class="pv-a">${act}</span></div>`; };
   $('#pv-list').innerHTML=(live.length?`<span class="qs-l">Games</span>${live.map(row).join('')}`:'')+(old.length?`<span class="qs-l">Finished</span>${old.map(row).join('')}`:'');

@@ -119,13 +119,18 @@ ok('stamina is off in tournament games, injuries stay', [mat.includes('GAME.staO
 ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });'), true);
 console.log(NL + 'the whole league hears when one starts and ends');
 { const grab = lifter(new URL('../public/app.js', import.meta.url));
-  const cards = (tour, now) => { const c = vm.createContext({ _me: { teamId: '5' }, seasonAllowed: () => true, _ownerMap: { 1: 'Mara' }, _gsInv: { games: [], tour }, Date: { now: () => now || 2e12 }, Number, String,
+  const cards = (tour, now, games) => { const c = vm.createContext({ _me: { teamId: '5' }, seasonAllowed: () => true, _ownerMap: { 1: 'Mara' }, _gsInv: { games: games || [], tour }, Date: { now: () => now || 2e12 }, Number, String,
       ntDayOf: t => 'd' + t, ntStat: (o, n, v, l) => [o, n, v, l].join('|') });
     vm.runInContext(grab('function ntGflInvites(out){') + NL + 'this.f=ntGflInvites;', c); const out = []; c.f(out); return out.map(x => [x.kind, x.title, x.art, x.go]); };
   ok('a tournament opens: a card for everyone', cards({ id: 't1', st: 'open', size: 8, invite: 'open', at: 2e12 - 1000 }), [['gstour', 'Tournament started', '|GFL Seasons|8 teams|open to join', 'gftour']]);
   ok('it ends: the champion, crest and final score', cards({ id: 't1', st: 'done', size: 8, at: 2e12, champ: { tid: '1', name: 'Marathon Men' }, opp: { name: 'Florida Man' }, final: { m: 27, t: 20 } }), [['gschamp', 'Tournament champion', 'Mara|Marathon Men|27–20|won the final', 'gftour']]);
   ok('called off: no card', cards({ id: 't1', st: 'cancelled', size: 8, at: 2e12 }), []);
   ok('three days on: gone', cards({ id: 't1', st: 'open', size: 8, at: 2e12 - 3 * 864e5 - 1 }), []);
+  const opp = { tid: '1', name: 'Marathon Men' }, tg = [{ id: 'g1', tour: 1, role: 'a', st: 'active', turn: '5', opp, score: { a: 7, b: 3 }, at: 2e12 }, { id: 'g2', tour: 1, role: 'a', st: 'done', opp, score: { a: 7, b: 3 }, at: 2e12 }];
+  ok('a tournament game\'s cards open the tournament, not head to head', cards(null, 0, tg).map(x => [x[0], x[3]]), [['gsturn', 'gftour'], ['gswin', 'gftour']]);
+  ok('a head-to-head game\'s cards still open head to head', cards(null, 0, tg.map(x => ({ ...x, tour: undefined }))).map(x => x[3]), ['gflseasons', 'gflseasons']);
+  const pvp = fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8');
+  ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
   ok('start, end and cancel each send it', [src.includes('tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null;'), src.split("if(N&&N.status==='done') await tourNotify(N);").length - 1, src.includes('if(N) await tourNotify(N);')], [true, 2, true]); }

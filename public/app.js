@@ -23381,7 +23381,7 @@ function ntGflInvites(out){
     const sc=x.score||{}, mine=sc[x.role]||0, theirs=sc[x.role==='a'?'b':'a']||0;
     out.push({kind:'gsturn', day:ntDayOf(Number(x.at)||Date.now()), id:'gsturn:'+x.id+':'+(x.at||0), title:'Your move',
       art:ntStat((_ownerMap||{})[Number(x.opp&&x.opp.tid)]||'',esc(x.opp.name||'A manager'),mine+'–'+theirs,mine>theirs?'you lead':mine<theirs?'you trail':'tied',0),
-      body:x.tour?'Your ball in the GFL Seasons tournament.':'Your ball in GFL Seasons head to head.', go:'gflseasons'});
+      body:x.tour?'Your ball in the GFL Seasons tournament.':'Your ball in GFL Seasons head to head.', go:x.tour?'gftour':'gflseasons'});
   });
   /* TOURNAMENTS (user 12-01): the whole league hears when one starts and when one ends, for three days each. The note
      sits in this manager's own list, which the homepage already reads. A cancelled one raises nothing. */
@@ -23401,7 +23401,8 @@ function ntGflInvites(out){
     const sc=x.score, mine=sc[x.role]||0, theirs=sc[x.role==='a'?'b':'a']||0, won=mine>theirs, lost=mine<theirs;
     out.push({kind:won?'gswin':lost?'gsloss':'gstie', day:ntDayOf(Number(x.at)||Date.now()), id:'gsdone:'+x.id, title:won?'You won':lost?'You lost':'Tied',
       art:ntStat((_ownerMap||{})[Number(x.opp&&x.opp.tid)]||'',esc(x.opp.name||'A manager'),mine+'–'+theirs,'final',0),
-      body:won?'You beat them head to head in GFL Seasons.':lost?'They beat you head to head in GFL Seasons.':'Your head to head in GFL Seasons ended level.', go:'gflseasons'});
+      body:x.tour?(won?'You beat them in the GFL Seasons tournament.':lost?'They beat you in the GFL Seasons tournament.':'Your GFL Seasons tournament game ended level.')
+        :won?'You beat them head to head in GFL Seasons.':lost?'They beat you head to head in GFL Seasons.':'Your head to head in GFL Seasons ended level.', go:x.tour?'gftour':'gflseasons'});
   });
 }
 function ntAll(){
