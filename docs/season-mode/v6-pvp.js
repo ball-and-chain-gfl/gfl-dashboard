@@ -71,6 +71,10 @@ const pvpTeams=()=>{ const by={}; TEAMS.forEach(t=>{ const k=String(t.teamId); i
   return Object.keys(by).filter(k=>k!==pvpTid()).map(k=>({tid:k,name:by[k].name,logo:by[k].logo||null})); };
 async function pvpBadge(){ const el=document.querySelectorAll('[data-pvp]'); if(!el.length&&!document.querySelector('[data-tour]')) return; try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){ return; }
   const n=PVP_BOX.games.filter(x=>!x.tour&&x.turn===pvpTid()&&x.st!=='done'&&x.st!=='declined').length; el.forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); if(typeof tourBadge==='function') tourBadge(); }
+/* leaving a game goes back where it came from: a tournament game to the tournament (user 12-01: the two are completely
+   separate), anything else to the head-to-head list */
+function pvpLeave(doc){ if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();
+  try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; return tourOpen(); }
 async function pvpHub(){ try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null;
   screen('match'); const back=()=>{ DR.i=0; DR.got=[]; setupScreen(); };
   $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Head to head</b><button class="btn w" id="pv-new">New game</button></div><div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div></div>`;
@@ -183,7 +187,7 @@ async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return
   $('#pv-acc').onclick=()=>pvpBuild(g.rules,async team=>{ try{ const f=await pvpLoad(id); f.b=Object.assign(f.b,{team,name:ME.name,logo:ME.logo||f.b.logo}); f.status='active'; f.next='a'; await pvpSave(f); await pvpBoxes(f); toastS('Game on: their ball first');
       if(crossed){ try{ const c=await pvpLoad(crossed); if(c&&c.status==='invited'){ c.status='declined'; await pvpSave(c); await pvpBoxes(c,{turn:''}); } }catch(e){} } }catch(e){ toastS('Couldn’t accept'); } pvpHub(); }); }
 async function pvpDecline(id){ try{ const g=await pvpLoad(id); if(g&&g.status==='invited'){ g.status='declined'; await pvpSave(g); await pvpBoxes(g,{turn:''}); } }catch(e){ toastS('Couldn’t decline'); } pvpHub(); }
-async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpHub();
+async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpLeave(g);
   const role=pvpRoleOf(g), me=g[role], op=g[role==='a'?'b':'a'];
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;

@@ -431,7 +431,7 @@ function makeMatch(){
   function pvpTheirs(yd){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd).then(()=>pvpWait()); else pvpWait(); }
   function pvpWait(){ const P=M.pvp; if(!P) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
     $('#drive').innerHTML=`<span class="tb">${crest(CPU)}<span>Their move</span></span><button class="btn" id="pv-leave">Leave</button>`;
-    $('#pv-leave').onclick=()=>{ P.left=true; clearTimeout(P.pollT); pvpHub(); };
+    $('#pv-leave').onclick=()=>{ P.left=true; clearTimeout(P.pollT); pvpLeave(P.doc); };
     $('#dd').innerHTML='<span><b class="dn">Their ball</b></span>'; $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Waiting for ${esc(CPU.name)}</b></div>`;
     const poll=async()=>{ if(M.pvp!==P||P.left) return; let doc=null; try{ doc=await pvpLoad(P.id); }catch(e){}
       if(doc&&doc.drives.length>P.idx){ P.doc=doc; $('#call').innerHTML=''; return pvpPump(); }
@@ -599,7 +599,7 @@ function makeMatch(){
       ${typeof shareButton==='function'?shareButton('game','Share this result'):''}<button class="btn w" id="again">${typeof QUICK!=='undefined'&&QUICK?(localStorage.getItem('gfl-season-v1')?'Back to the season':'Play again'):typeof LG!=='undefined'&&LG?'Back to the season':'Play again'}</button></div>`;
     if(typeof shareWarm==='function') setTimeout(()=>shareWarm('game','g'+Date.now(),()=>cardGame(gameShareData(M))),0);
     /* a quick game goes in no book; a season game does */
-    if(M.pvp){ const tr=!!(M.pvp.doc&&M.pvp.doc.tour)&&typeof tourOpen==='function'; $('#again').textContent=tr?'Back to the tournament':'Back to your games'; $('#again').onclick=()=>tr?tourOpen():pvpHub(); return; }
+    if(M.pvp){ const tr=!!(M.pvp.doc&&M.pvp.doc.tour)&&typeof tourOpen==='function'; $('#again').textContent=tr?'Back to the tournament':'Back to your games'; $('#again').onclick=(d=>()=>pvpLeave(d))(M.pvp.doc); return; }
     if(typeof QUICK!=='undefined'&&QUICK) $('#again').onclick=()=>quickDone();
     else if(typeof LG!=='undefined'&&LG){ seasonFinal(M); $('#again').onclick=()=>seasonContinue(); }
     else $('#again').onclick=()=>{ DR.i=0; DR.got=[]; screen('match'); };

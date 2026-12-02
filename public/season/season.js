@@ -274,7 +274,7 @@ function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpC
   if(SETUP){ SETUP=null; DR.i=0; DR.got=[]; return leaguePicker(); }
   if(LG){ DR.i=6; return hub('next'); }
   DR.i=0; DR.got=[]; setupScreen(); }
-function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(!confirm('Leave this game? Nothing is sent until the ball changes hands, so this drive starts over when you come back.')) return; SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpHub(); }
+function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(!confirm('Leave this game? Nothing is sent until the ball changes hands, so this drive starts over when you come back.')) return; SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpLeave(MATCH.M.pvp.doc); }
   if(!confirm(QUICK?'Leave this quick game?':'Leave this game? It won\'t count, and you can play it from the hub.')) return;
   SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner';
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }

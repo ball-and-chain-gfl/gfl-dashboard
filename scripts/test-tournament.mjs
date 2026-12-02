@@ -130,6 +130,8 @@ console.log(NL + 'the whole league hears when one starts and ends');
   ok('a tournament game\'s cards open the tournament, not head to head', cards(null, 0, tg).map(x => [x[0], x[3]]), [['gsturn', 'gftour'], ['gswin', 'gftour']]);
   ok('a head-to-head game\'s cards still open head to head', cards(null, 0, tg.map(x => ({ ...x, tour: undefined }))).map(x => x[3]), ['gflseasons', 'gflseasons']);
   const pvp = fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8');
+  { const ses = fs.readFileSync(new URL('../public/season/season.js', import.meta.url), 'utf8'), mt = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
+    ok('leaving a tournament game goes back to the tournament', [pvp.includes("function pvpLeave(doc){ if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();"), ses.includes('return pvpLeave(MATCH.M.pvp.doc); }'), mt.includes('pvpLeave(P.doc); };'), mt.includes("$('#again').onclick=(d=>()=>pvpLeave(d))(M.pvp.doc)")], [true, true, true, true]); }
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
