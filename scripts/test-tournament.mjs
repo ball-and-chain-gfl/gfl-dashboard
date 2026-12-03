@@ -111,7 +111,8 @@ ok('the tournament has the quick game\'s spot on the menu', [season.includes('<s
 ok('the page loads the tournament', page.includes('<script src="tour.js"></script>'), true);
 ok('only the BFT can start one', src.includes("const tourAdmin=()=>window.ACCT==='bft';") && /adm&&\(!live\|\|T\.status==='done'\)\?`<button class="btn\$\{live\?'':' w'\}" id="tour-new">Start new tournament<\/button>`/.test(src), true);
 ok('everyone else sees no tournament or View tournament', src.includes("'<span class=\"bt-none\">No tournament in progress</span>'") && src.includes('id="tour-view" data-tour>View tournament</button>'), true);
-ok('every game: 15-minute quarters and Legend defenses', src.includes("const rules={qlen:TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat('legend'),pack:{...R.pack},dst:'legend'}") && src.includes('const TOUR_QLEN=900'), true);
+ok('the BFT sets the quarter length and defense level (15 minutes and Legend to start; Gabe games stay Legend)', src.includes("const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz};") && src.includes("qlen:String(TOUR_QLEN)") && src.includes("dst:'legend'};") && src.includes('const TOUR_QLEN=900') && src.includes("seg('qlen',") && src.includes("seg('dst',"), true);
+ok('the bracket shows during the group stage, projected from the tables', src.includes("tBracketHTML(Object.assign({},T,{seeds:tGroupSeeds(T)}))"), true);
 ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PVP_NS+'tour_cur';"), true);
 
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
