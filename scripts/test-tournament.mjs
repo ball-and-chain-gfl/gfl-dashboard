@@ -116,6 +116,15 @@ ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PV
 
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
 ok('stamina is off in tournament games, injuries stay', [mat.includes('GAME.staOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(!S.injury&&Math.random()<(HURT[kind]||.004)')], [true, true, true]);
+{ const a = mat.indexOf('function pvpOppSync(){'), b = mat.indexOf('function pvpPump(){', a), c = vm.createContext({ Math });
+  vm.runInContext('const oppR=r=>r===\'a\'?\'b\':\'a\'; let M; ' + mat.slice(a, b) + ' this.run=(m)=>{ M=m; pvpOppSync(); return M; };', c);
+  const st = (py, ry, att, ra, sk, int) => ({ py, ry, att, ra, sk, int, ptd: 0, rtd: 0 }), fum = n => [{ fum: n }, { fum: 0 }];
+  /* you are b; their (a) drives carry running totals: 40, then 95, then 160 yards. You reopened after drive 1 and watched only the last one. */
+  const doc = { drives: [{ by: 'a', st: st(30, 10, 4, 2, 0, 0), ps: fum(0) }, { by: 'b', st: st(5, 5, 1, 1, 0, 0) }, { by: 'a', st: st(60, 35, 9, 6, 1, 1), ps: fum(0) }, { by: 'b', st: st(9, 9, 2, 2, 0, 0) }, { by: 'a', st: st(110, 50, 15, 10, 3, 1), ps: fum(1) }] };
+  const m = c.run({ pvp: { role: 'b', idx: 5, doc }, opp: { plays: 3, yds: 65, drives: 1 }, dst: { sk: 2, int: 0, fum: 1 } });
+  ok('head to head: yards allowed, sacks and takeaways cover the whole game, not just the drives watched', [m.opp.yds, m.opp.plays, m.opp.drives, m.dst.sk, m.dst.int + m.dst.fum], [160, 28, 3, 3, 2]);
+  const m2 = c.run({ pvp: { role: 'b', idx: 3, doc }, opp: {}, dst: {} });
+  ok('...and only up to the drive on screen', [m2.opp.yds, m2.opp.drives], [95, 2]); }
 ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });'), true);
 console.log(NL + 'the whole league hears when one starts and ends');
 { const grab = lifter(new URL('../public/app.js', import.meta.url));
