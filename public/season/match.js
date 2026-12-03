@@ -320,6 +320,7 @@ function makeMatch(){
     for(let i=0;i<fl.length;i++){ const j=(P.fzBase||0)+i; if(!P.fzFin[j]){ try{ P.fz[j]=await zipJ(fl[i]); P.fzFin[j]=!fl[i].part; }catch(e){} } }
     const ring=(P.ring||[]).filter(x=>x.fk!==fk).slice(-2).concat([{fk,z:P.fz.slice()}]); if(!ck) P.ring=ring;
     const obj={ck:ck||null,drives:ring,at:Date.now()};
+    if(!ck&&P.doc&&P.doc.tour&&P.fz.length) pvpPut(filmId(P.id,P.role)+'_'+fk,{fk,z:P.fz.slice(),at:Date.now()},PVP_NS+'filmd').catch(()=>{});
     if(P.fput){ P.fagain=obj; return P.fput; }
     const put=async o=>{ try{ await pvpPut(filmId(P.id,P.role),o,PVP_NS+'film'); }catch(e){} if(P.fagain){ const n=P.fagain; P.fagain=null; return put(n); } };
     P.fput=put(obj).finally(()=>{ P.fput=null; }); return P.fput; }
@@ -355,9 +356,10 @@ function makeMatch(){
   /* SPECTATING (user 12-03): P.spec watches a tournament game it isn't in, as the home side (a), every drive of both teams from
      where this phone last left it, with the same 2x and Skip; it writes nothing at all. own = the home side's drive. */
   async function pvpReplay(d){ const P=M.pvp, own=!!(P.spec&&d.by===P.role), hasF=!!(d.fk&&(d.plays||[]).some(p=>p.f!=null)), nm=((P.doc&&P.doc[d.by])||{}).name||''; if(!hasF) return pvpReplaySim(d,own);
-    let fd=null; if(hasF){ try{ fd=await pvpGet(filmId(P.id,d.by)); }catch(e){} if(M.pvp!==P) return; }
-    const dr=fd&&(fd.drives||[]).find(x=>x.fk===d.fk); if(!dr) return pvpReplaySim(d,own);
+    let fd=null, dr=null; if(hasF&&P.spec&&P.doc&&P.doc.tour){ try{ const k=await pvpGet(filmId(P.id,d.by)+'_'+d.fk); if(k&&k.fk===d.fk) dr=k; }catch(e){} if(M.pvp!==P) return; }
+    if(hasF&&!dr){ try{ fd=await pvpGet(filmId(P.id,d.by)); }catch(e){} if(M.pvp!==P) return; dr=fd&&(fd.drives||[]).find(x=>x.fk===d.fk); } if(!dr) return pvpReplaySim(d,own);
     const b0=[...M.score], tos0=M.tos, q0=M.q; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('snap'); $('#ctrl').style.display='none';
+    $('#drive').innerHTML=`<span class="tb">${crest(own?ME:CPU)}<span>${P.spec?esc(nm)+' ball':own?'Your ball':'Their ball'}</span></span>`;
     let sp=1, skip=false, wake=null; const old=$('#rpbar'); if(old) old.remove();
     const bar=document.createElement('div'); bar.id='rpbar'; bar.innerHTML='<span class="rp-l"></span><button class="btn" id="rp-sp">2×</button><button class="btn" id="rp-sk">Skip</button>'; $('#fw').appendChild(bar);
     bar.querySelector('#rp-sp').onclick=()=>{ sp=sp===1?2:1; bar.querySelector('#rp-sp').textContent=sp===1?'2×':'1×'; GAME.filmSpeed(sp); };

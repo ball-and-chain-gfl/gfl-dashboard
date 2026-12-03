@@ -10210,7 +10210,7 @@ function renderSeason(){
   setTimeout(()=>{ _seasonOpenPvp=false; _seasonOpenTour=false; },0);
   /* the game is handed your team as it is now (its name and logo here), so a rename or a new picture shows up in new seasons */
   const tid=(_me&&_me.teamId)||'', cur=_teams.find(t=>String(t.id)===String(tid)), lg=cur&&_logoMap[cur.id];
-  const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'',t.abbrev||'']));
+  const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'',t.abbrev||'',(k=>k?JSON.stringify({p:k.p,q:k.q,home:k.home,away:k.away}):'')(kitOfTeam(t.id))]));
   el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
 }
 const isTestProfile=()=>!!_me&&_me.k1===TEST_PROFILE;
@@ -10785,7 +10785,8 @@ function lockerRoomHTML(t,opts){
     if(h.length===6) return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
     return [138,143,152];
   };
-  const base=parse(_logoColorCache[t.id]||teamColor(t.id));
+  const kk=(_kitEd&&_kitEd.tid===t.id)?_kitEd.draft:kitOfTeam(t.id);
+  const base=parse((kk&&kk.p)||_logoColorCache[t.id]||teamColor(t.id));
   const mix=(rgb,to,k)=>'rgb('+rgb.map((v,i)=>Math.round(v+(to[i]-v)*k)).join(',')+')';
   const c1='rgb('+base.join(',')+')';
   const cL=mix(base,[255,255,255],0.16);        // lit edge
@@ -11421,6 +11422,71 @@ function lrPlantSync(){
     if(_activeTab==='profile'&&_lrView) renderMyProfile();
   }).catch(()=>{ _lrPlants={}; _lrPlantsBusy=false; });
 }
+/* ── TEAM COLOURS AND UNIFORMS (user 12-03; the BFT only while it's tested) ───
+   Chosen in the locker room and kept on the profile as `kit`, a few hundred
+   bytes: {p,q} the team's two colours, and home and away uniforms of
+   {helmet,jersey,pants,trim}. The locker room takes on p, and GFL Seasons is
+   handed every team's kit with the league list, so the team wears it in every
+   game, whoever is playing or watching. A team without one dresses from its
+   logo, as before. */
+const KIT_EDITOR='bft';
+let _kitEd=null;                                   // {tid,tab,draft} while the panel is open
+const kitHex=c=>{ const s=String(c||''); if(/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  const m=s.match(/rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/); return m?'#'+[m[1],m[2],m[3]].map(v=>Math.max(0,Math.min(255,+v)).toString(16).padStart(2,'0')).join(''):null; };
+const kitRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const kitLum=h=>{ const v=kitRGB(h); return (.299*v[0]+.587*v[1]+.114*v[2])/255; };
+const kitMix=(a,b,t)=>{ const x=kitRGB(a), y=kitRGB(b); return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
+const kitUniOk=u=>!!u&&['helmet','jersey','pants','trim'].every(k=>/^#[0-9a-f]{6}$/i.test(String(u[k]||'')));
+/* a team's saved kit: the newest on any of its managers' profiles */
+function kitOfTeam(tid){ let best=null;
+  (_cpRows||[]).forEach(p=>{ if(!p||!p.kit||String(p.teamId||'')!==String(tid)) return;
+    try{ const k=JSON.parse(p.kit); if(k&&/^#[0-9a-f]{6}$/i.test(k.p||'')&&(!best||(k.at||0)>(best.at||0))) best=k; }catch(e){} });
+  return best; }
+/* where an unsaved team starts: its logo's colour, with white or near-black beside it */
+function kitDefault(t){ const p=kitHex(_logoColorCache[t.id]||teamColor(t.id))||'#3f8fea', q=kitLum(p)>.55?'#111318':'#ffffff';
+  return {p,q,home:{helmet:p,jersey:p,pants:'#e8ebef',trim:q},away:{helmet:p,jersey:'#e8ebef',pants:p,trim:p}}; }
+/* a front-on pixel player in a uniform, 16 x 22 */
+function kitSVG(u,num){ const R=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+  const H=u.helmet, J=u.jersey, P=u.pants, T=u.trim, skin='#c98f68', dk=c=>kitMix(c,'#000000',.32), lt=c=>kitMix(c,'#ffffff',.22);
+  return `<svg viewBox="0 0 16 22" shape-rendering="crispEdges" aria-hidden="true">`
+    +R(5,0,6,5,H)+R(5,0,6,1,lt(H))+R(10,1,1,4,dk(H))+R(7,0,2,3,T)          /* helmet, its light, its shade, the stripe */
+    +R(6,3,4,2,skin)+R(5,3,6,1,'#c9ced5')+R(6,4,4,1,'#c9ced5')              /* face behind the mask */
+    +R(7,5,2,1,skin)                                                         /* neck */
+    +R(2,6,12,3,J)+R(2,6,12,1,lt(J))+R(4,9,8,5,J)+R(11,9,1,5,dk(J))          /* pads and shirt */
+    +R(2,9,2,2,J)+R(12,9,2,2,J)+R(2,10,2,1,T)+R(12,10,2,1,T)                 /* sleeves, striped */
+    +R(2,11,2,3,skin)+R(12,11,2,3,skin)+R(2,14,2,1,T)+R(12,14,2,1,T)         /* arms, gloves */
+    +R(4,14,8,1,dk(P))                                                       /* belt */
+    +R(4,15,8,4,P)+R(4,15,1,4,T)+R(11,15,1,4,T)+R(7,17,2,2,'transparent')    /* pants, side stripes */
+    +R(4,19,3,2,J)+R(9,19,3,2,J)+R(4,21,3,1,'#111318')+R(9,21,3,1,'#111318') /* socks, shoes */
+    +`<text x="8" y="12.9" text-anchor="middle" font-family="Inter,sans-serif" font-weight="900" font-size="4.4" fill="${T}">${num}</text></svg>`; }
+function kitEditorHTML(t){
+  if(!_kitEd||_kitEd.tid!==t.id){ const s=kitOfTeam(t.id); _kitEd={tid:t.id,tab:'home',draft:JSON.parse(JSON.stringify(s&&kitUniOk(s.home)&&kitUniOk(s.away)?s:kitDefault(t)))}; }
+  const K=_kitEd.draft, U=K[_kitEd.tab], num=String(t.id==null?'':t.id).slice(-2)||'0';
+  const sw=[...new Set([K.p,K.q,'#ffffff','#e8ebef','#9aa1ab','#111318'])];
+  const pick=(path,label,val)=>`<div class="kt-row"><span class="kt-lab">${label}</span>
+    <label class="kt-cur" style="--c:${val}"><input type="color" value="${val}" onchange="kitSet('${path}',this.value)" aria-label="${label}"></label>
+    <div class="kt-sw">${sw.map(c=>`<button type="button" class="${c===val?'on':''}" style="--c:${c}" onclick="kitSet('${path}','${c}')" aria-label="${label} ${c}"></button>`).join('')}</div></div>`;
+  return `<div class="kt-ed" id="kit-ed">
+    <div class="kt-h">Team colors &amp; uniforms</div>
+    <div class="kt-sec">Team colors</div>${pick('p','Primary',K.p)}${pick('q','Secondary',K.q)}
+    <div class="kt-sec">Uniforms</div>
+    <div class="kt-prev">${['home','away'].map(w=>`<button type="button" class="kt-pv${_kitEd.tab===w?' on':''}" onclick="kitTab('${w}')">${kitSVG(K[w],num)}<span>${w==='home'?'Home':'Away'}</span></button>`).join('')}</div>
+    ${pick(_kitEd.tab+'.helmet','Helmet',U.helmet)}${pick(_kitEd.tab+'.jersey','Jersey',U.jersey)}${pick(_kitEd.tab+'.pants','Pants',U.pants)}${pick(_kitEd.tab+'.trim','Numbers',U.trim)}
+    <div class="kt-act"><button type="button" class="mv-btn" onclick="kitReset()">Reset to logo colors</button><button type="button" class="mv-btn kt-save" onclick="kitSave()">Save</button></div>
+    <div class="kt-msg" id="kit-msg"></div></div>`; }
+function kitSet(path,val){ if(!_kitEd) return; const v=kitHex(val); if(!v) return; const [a,b]=path.split('.');
+  if(b) _kitEd.draft[a][b]=v; else _kitEd.draft[a]=v; renderMyProfile(); }
+function kitTab(w){ if(!_kitEd) return; _kitEd.tab=w==='away'?'away':'home'; renderMyProfile(); }
+function kitReset(){ if(!_kitEd) return; const t=_teams.find(x=>x.id===_kitEd.tid); if(t) _kitEd.draft=kitDefault(t); renderMyProfile(); }
+async function kitSave(){ if(!_kitEd||!_me||_me.k1!==KIT_EDITOR) return; const k=Object.assign({},_kitEd.draft,{at:Date.now()}), msg=document.getElementById('kit-msg');
+  if(!/^#[0-9a-f]{6}$/i.test(k.p||'')||!/^#[0-9a-f]{6}$/i.test(k.q||'')||!kitUniOk(k.home)||!kitUniOk(k.away)){ if(msg) msg.textContent='Pick a color for everything first'; return; }
+  if(msg) msg.textContent='Saving…';
+  const res=await gflPatchProfile(_me.k1,{kit:JSON.stringify(k)});
+  if(!(res&&res.ok)){ const m=document.getElementById('kit-msg'); if(m) m.textContent='Couldn’t save just now'; return; }
+  const row=(_cpRows||[]).find(p=>p&&p.id===_me.k1); if(row) row.kit=JSON.stringify(k);
+  /* GFL Seasons reads the kits when it opens: a frame that isn't mid-game is closed, so the next visit opens in the new colours */
+  if(!_seasonGame){ const f=document.querySelector('.season-frame'); if(f) f.remove(); }
+  renderMyProfile(); const m=document.getElementById('kit-msg'); if(m) m.textContent='Saved'; }
 function renderMyProfile(){
   const el=document.getElementById('profile-page-body'); if(!el) return;
   if(!_me){ el.innerHTML=`<div class="mp-out">
@@ -11488,7 +11554,7 @@ function renderMyProfile(){
         <span class="mp-egg-e">🥚</span>
         <span class="mp-eggnow-t">${e.text}</span>
       </span>`;})()}
-    </div>`}`;
+    </div>`}${!visiting&&t&&_me&&_me.k1===KIT_EDITOR?kitEditorHTML(t):''}`;
   /* The logo colour is sampled from the image, so on a cold load — arriving
      straight here without opening a team profile first — the cache is empty and
      the room falls back to grey. Warm it once and repaint. */

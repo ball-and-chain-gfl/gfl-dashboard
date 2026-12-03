@@ -4810,6 +4810,23 @@
        which is what they are: two readings of the same hunt. Wrapping left it
        to chance, and at most widths it came out one, two, and one alone. */
     .mp-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:stretch;}
+    /* team colours and uniforms (12-03) */
+    .kt-ed{margin-top:14px;background:rgba(255,255,255,0.035);border:1px solid var(--border);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;}
+    .kt-h{font-weight:800;font-size:15px;line-height:1.2;}
+    .kt-sec{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-top:4px;}
+    .kt-row{display:grid;grid-template-columns:76px 40px minmax(0,1fr);gap:10px;align-items:center;}
+    .kt-lab{font-size:13px;font-weight:600;}
+    .kt-cur{position:relative;width:40px;height:40px;border-radius:10px;background:var(--c);box-shadow:inset 0 0 0 2px rgba(255,255,255,.28);overflow:hidden;cursor:pointer;}
+    .kt-cur input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;}
+    .kt-sw{display:flex;flex-wrap:wrap;gap:7px;}
+    .kt-sw button{width:26px;height:26px;border-radius:50%;background:var(--c);border:0;padding:0;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28);cursor:pointer;}
+    .kt-sw button.on{box-shadow:0 0 0 2px #fff,inset 0 0 0 1.5px rgba(0,0,0,.35);}
+    .kt-prev{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .kt-pv{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 9px;border-radius:12px;background:rgba(255,255,255,.04);border:1.5px solid transparent;color:inherit;cursor:pointer;font-weight:700;font-size:12.5px;}
+    .kt-pv.on{border-color:#fff;background:rgba(255,255,255,.08);} .kt-pv svg{width:72px;height:99px;display:block;}
+    .kt-act{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:4px;} .kt-act .mv-btn{width:auto;}
+    .kt-save{background:#fff!important;color:#111!important;border-color:#fff!important;}
+    .kt-msg{font-size:12.5px;font-weight:600;color:var(--text3);min-height:1em;}
     /* Both chips span the row. The egg sat in the first of two columns with
        nothing in the second, so it read as half a card under a full-width one
        — two things of equal standing drawn at different weights. */

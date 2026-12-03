@@ -30,6 +30,20 @@ function kitFor(p,q,away){ const pale=lumC(p)>.72, q2=distC(p,q)<70?(lumC(p)>.5?
 function dressFor(home,away){ let h=kitFor(home[0],home[1],false), a=kitFor(away[0],away[1],true);
   if(distC(h.jersey[1],a.jersey[1])<110){ const alt=kitFor(away[0],away[1],false); if(distC(h.jersey[1],alt.jersey[1])>=110) a=alt; else h=kitFor(home[0],home[1],true), a=kitFor(away[0],away[1],false); }
   return [h,a]; }
+/* ═══ A TEAM'S OWN COLOURS AND UNIFORMS (user 12-03; set in the dashboard's locker room, the BFT only while it's tested) ═══
+   The dashboard hands every team's saved kit in with the league list (its fifth field): {p,q} the team's two colours, and
+   home and away uniforms of {helmet,jersey,pants,trim}. A team with one wears it in every game, whoever is watching; a team
+   without dresses from its logo as before. */
+const KIT_CUSTOM=(()=>{ const o={}; try{ const L=JSON.parse(new URLSearchParams(location.search).get('league')||'null');
+  (Array.isArray(L)?L:[]).forEach(e=>{ if(e&&e[4]) try{ o[String(e[0])]=typeof e[4]==='string'?JSON.parse(e[4]):e[4]; }catch(x){} }); }catch(e){} return o; })();
+const isHexC=c=>/^#[0-9a-f]{6}$/i.test(String(c||''));
+const isUni=u=>!!u&&['helmet','jersey','pants','trim'].every(k=>isHexC(u[k]));
+function kitOf(tid){ const k=tid==null?null:KIT_CUSTOM[String(tid)]; return k&&typeof k==='object'?k:null; }
+function kitCols(tid){ const k=kitOf(tid); return k&&isHexC(k.p)&&isHexC(k.q)?[k.p,k.q]:null; }
+function uniKit(u,look){ const t=u.trim; return {look,jersey:tri(u.jersey),pants:tri(u.pants),helmet:tri(u.helmet),stripe:t,acc:t,pstripe:t,sock:tri(u.jersey),band:'#f4f6f8',glove:[mixC(t,'#000000',.3),t],mask:'#c9ced5',num:t}; }
+/* the two sides for a game, by team id: chosen colours over the logo's, chosen uniforms over the made ones */
+function dressTeams(home,away,hTid,aTid){ const hc=kitCols(hTid)||home, ac=kitCols(aTid)||away; let [h,a]=dressFor(hc,ac);
+  const kh=kitOf(hTid), ka=kitOf(aTid); if(kh&&isUni(kh.home)) h=uniKit(kh.home,'home'); if(ka&&isUni(ka.away)) a=uniKit(ka.away,'away'); return [h,a]; }
 /* put the kits on: o is your side, d is theirs; every drawn body is redrawn in the new colours */
 function setKits(o,d){ KIT.o=o; KIT.d=d; SPR.clear(); KFS.clear(); }
 /* seven skin tones, lightest to darkest (shadow, base, light). A real player wears the tone of his own headshot (rated.json

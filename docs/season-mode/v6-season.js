@@ -169,7 +169,7 @@ async function newLeague(preset){
   const P=PRESETS.find(p=>p.id===preset)||PRESETS[1], opp=leaguePool().sort(()=>Math.random()-.5).slice(0,P.teams-1);
   const used=new Set((DR.got||[]).slice(0,5).filter(Boolean).map(p=>p.id+'-'+p.season)), teams=[ME,...opp].map((t,i)=>({name:t.name,logo:t.logo||null,teamId:t.teamId,first:t.first,
     roster:i===0?DR.got.slice(0,5).map(slim):(tz=>OSLOTS.map((pos,k)=>pickTier(pos,used,tz[k])))(dealSpread()),dst:i===0?DR.got[5]:pickDST(),col:null,st:blank(),faab:100,bench:['QB','RB','WR','TE'].map(pos=>pickTier(pos,used,'bronze'))}));
-  const cols=await Promise.all(teams.map(t=>logoColors(t))); teams.forEach((t,i)=>t.col=cols[i]);
+  const cols=await Promise.all(teams.map((t,i)=>{ const k=typeof kitCols==='function'&&kitCols(i===0?pvpTid():t.teamId); return k?Promise.resolve(k):logoColors(t); })); teams.forEach((t,i)=>t.col=cols[i]);   /* a team's chosen colours first (12-03) */
   const order=teams.map((_,i)=>i).sort(()=>Math.random()-.5);
   LG={v:1,preset:P.id,name:P.name,po:P.po,teams,rounds:roundRobin(order).map((g,i)=>({kind:'reg',label:'Week '+(i+1),games:g.map(x=>({...x,s:null}))})),cur:0,dstRound:0,byes:['long','gfl'].includes(P.id)?makeByes(teams.length-1):null,
     ps:[0,1,2,3,4].map(()=>({g:0,att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,fum:0})),dst:[],alive:null,champ:null,phase:'reg',wire:[]};
@@ -284,7 +284,7 @@ function simRound(){ const R=LG.rounds[LG.cur]; R.games.forEach(g=>{ if(!g.s) si
 /* YOUR GAME. Kits: the home side in its home look, the visitors in theirs, unless they'd look alike. */
 function kickoff(){
   const R=LG.rounds[LG.cur], g=myGame(R), home=g.h===0, them=LG.teams[home?g.a:g.h], me=LG.teams[0];
-  me.dst=DR.got[5]; const [hk,ak]=dressFor(home?me.col:them.col,home?them.col:me.col); setKits(home?hk:ak,home?ak:hk);
+  me.dst=DR.got[5]; const myT=pvpTid(), [hk,ak]=dressTeams(home?me.col:them.col,home?them.col:me.col,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
   CPU=them; screen('game'); MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
 /* the final whistle: your line goes in the book, then the rest of the round */
 function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) return; const home=g.h===0, st=M.st, fum=M.ps.reduce((s,p)=>s+p.fum,0);
@@ -808,9 +808,9 @@ function quickSetup(){ let tm='day', wq='clear';
   $('#kick').onclick=()=>quickKick(tm,wq); }
 async function quickKick(tm,wq){ $('#kick').disabled=true; $('#kick').textContent='Finding an opponent';
   const pool=leaguePool(), t0=pool[Math.floor(Math.random()*pool.length)], used=new Set(DR.got.slice(0,5).map(p=>p.id+'-'+p.season));
-  const them={name:t0.name,logo:t0.logo||null,roster:OSLOTS.map(pos=>pickPlayer(pos,used)),dst:pickDST()};
+  const them={name:t0.name,logo:t0.logo||null,teamId:t0.teamId,roster:OSLOTS.map(pos=>pickPlayer(pos,used)),dst:pickDST()};
   const [mine,theirs]=await Promise.all([logoColors(ME),logoColors(them)]), home=Math.random()<.5;
-  const [hk,ak]=dressFor(home?mine:theirs,home?theirs:mine); setKits(home?hk:ak,home?ak:hk);
+  const myT=pvpTid(), [hk,ak]=dressTeams(home?mine:theirs,home?theirs:mine,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
   CPU=them; screen('game'); MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:'Quick game',mustWin:false,time:tm||'day',rain:wq==='rain',snow:wq==='snow'}); }
 /* after it: back to the season if there is one, otherwise the start */
 function quickDone(){ QUICK=false; resume(); setupScreen(); }

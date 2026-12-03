@@ -87,7 +87,7 @@ async function pvpWatch(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return 
   pvpSpecEnd(); PVP_SPEC_ME=ME; ME=Object.assign({},PVP_SPEC_ME,{name:home.name,logo:home.logo||null});
   DR.got=[...home.team.five,home.team.dst]; QUICK=false;
   CPU={name:away.name,logo:away.logo,roster:away.team.five,dst:away.team.dst};
-  const [hc,ac]=await Promise.all([logoColors(ME),logoColors(CPU)]); const [hk,ak]=dressFor(hc,ac); setKits(hk,ak);
+  const [hc,ac]=await Promise.all([logoColors(ME),logoColors(CPU)]); const [hk,ak]=dressTeams(hc,ac,home.tid,away.tid); setKits(hk,ak);
   screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home:true,label:'Tournament',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role:'a',doc:g,spec:true}}); }
 /* leaving a game goes back where it came from: a tournament game to the tournament (user 12-01: the two are completely
    separate), anything else to the head-to-head list */
@@ -213,5 +213,5 @@ async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return t
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};
   const meT=Object.assign({},ME,{name:me.name,logo:me.logo||ME.logo});
   const [mine,theirs]=await Promise.all([logoColors(meT),logoColors(CPU)]), home=role==='a';
-  const [hk,ak]=dressFor(home?mine:theirs,home?theirs:mine); setKits(home?hk:ak,home?ak:hk);
+  const [hk,ak]=dressTeams(home?mine:theirs,home?theirs:mine,home?me.tid:op.tid,home?op.tid:me.tid); setKits(home?hk:ak,home?ak:hk);
   screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home,label:g.tour?'Tournament':'Head to head',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role,doc:g}}); }

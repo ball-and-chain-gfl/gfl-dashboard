@@ -174,6 +174,15 @@ async function tourNotify(T){ if(!T) return; const note=tourNote(T), ids=new Set
     body:JSON.stringify({fields:{tour:{stringValue:JSON.stringify(note)}}})}).catch(()=>{})));
   try{ if(window.parent!==window) parent.postMessage({gfl:'season-tournote',tid:pvpTid(),tour:note},location.origin); }catch(e){} }
 
+/* the film a finished tournament kept: every live/<ns>film_tr<id>... document, found by name and deleted (12-03) */
+async function tFilmSweep(id){ const pre=PVP_NS+'film_tr'+id, base='projects/'+PVP_DB.project+'/databases/(default)/documents/live/';
+  const r=await fetch('https://firestore.googleapis.com/v1/projects/'+PVP_DB.project+'/databases/(default)/documents:runQuery?key='+PVP_DB.key,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({structuredQuery:{from:[{collectionId:'live'}],select:{fields:[{fieldPath:'kind'}]},where:{compositeFilter:{op:'AND',filters:[
+      {fieldFilter:{field:{fieldPath:'__name__'},op:'GREATER_THAN_OR_EQUAL',value:{referenceValue:base+pre}}},
+      {fieldFilter:{field:{fieldPath:'__name__'},op:'LESS_THAN',value:{referenceValue:base+pre+'~'}}}]}},limit:2000}})});
+  if(!r.ok) return 0; const rows=await r.json(), ids=(rows||[]).map(x=>x.document&&x.document.name.split('/').pop()).filter(x=>x&&x.startsWith(pre));
+  for(const d of ids){ try{ await fetch(pvpUrl(d),{method:'DELETE'}); }catch(e){} } return ids.length; }
+
 /* ═══ LIVE SCORES (user 12-03) ═══ after every drive of a tournament game, its score, quarter and clock go on the game's entry
    in the tournament (G.live). Everybody already reads that record, so the groups and the bracket show every game as it goes
    at no read of their own; the hub looks again once a minute while a game is live and it is open. */
@@ -254,6 +263,7 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
       try{ await tourWrite(F=>{ if(tourOn(F)) throw new Error('running'); old=F; const hist=((F&&F.hist)||[]).slice(), s=tSummary(F); if(s&&!hist.some(h=>h.id===s.id)) hist.push(s);
           return {id,v:1,created:now,by:pvpTid(),size:n,invite:R.invite,invited:R.invite==='direct'?R.invited.slice():[],seed:R.seed,rules,prize:tPrize(R.prize),status:'join',teams:{},order:[],games:[],hist:hist.slice(-30)}; });
         if(old&&old.status==='done') pvpPut(PVP_NS+'tour_'+old.id,old,PVP_NS+'tour').catch(()=>{});
+        if(old&&old.id) tFilmSweep(old.id).catch(()=>{});
         tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null; return tourView(); }
       catch(e){ toastS(e.message==='running'?'A tournament is already going':'Couldn’t start it'); draw(); } }; };
   draw(); }
@@ -300,7 +310,7 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
         <div class="hb-tl"><button class="home-btn" id="tr-menu" aria-label="Main menu">${HOME_ICON}</button></div></div></div>
     <div class="hb-body" id="tr-root">${body}</div>
     <div class="hb-tabs gnav" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k,l,ic])=>`<button data-tt="${k}" class="${k===TOUR_TAB?'on':''}">${tIcon(ic)}<span>${l}</span></button>`).join('')}</div>`;
-  paintTrophies(); if(typeof paintArt==='function') paintArt(); const B1=$('#tr-root'); if(B1&&y0&&!tab) B1.scrollTop=y0;
+  paintTrophies(); if(typeof paintArt==='function') paintArt(); tColorize(T); const B1=$('#tr-root'); if(B1&&y0&&!tab) B1.scrollTop=y0;
   $('#tr-menu').onclick=()=>setupScreen();
   document.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{ TOUR_TAB=b.dataset.tt; tourView(TOUR_TAB); });
   document.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:b.dataset.tk,k:-1}; tourView(); });
@@ -392,6 +402,10 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev
    bye line, then its games as the bracket's cards. Leaders: one category at a time, a podium for the top three, then the
    whole sortable list with faces. */
 let TOUR_GRP=null, TOUR_GRP_ID=null;
+const TCOLS={};
+const tColOf=t=>(typeof kitCols==='function'&&kitCols(t)&&kitCols(t)[0])||TCOLS[t]||'';
+function tColorize(T){ document.querySelectorAll('[data-tcol]').forEach(el=>{ const t=el.dataset.tcol, c=tColOf(t); if(c){ el.style.setProperty('--p',c); return; }
+  const tm=T.teams[t]; if(!tm) return; logoColors(tm).then(cs=>{ TCOLS[t]=cs[0]; document.querySelectorAll('[data-tcol="'+t+'"]').forEach(x=>x.style.setProperty('--p',cs[0])); }).catch(()=>{}); }); }
 const T_GL='ABCD';
 const tAbOf=(T,t)=>((T.teams[t]||{}).abbrev)||(typeof pvpAbbr==='function'&&pvpAbbr(t))||((T.teams[t]||{}).name)||'';
 function tGroupsHero(T){ const G=(T.games||[]).filter(g=>g.grp!=null), done=G.filter(g=>g.res).length, live=G.filter(g=>!g.res&&g.live).length;
@@ -435,5 +449,5 @@ function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid
     <div class="pd-ph${isP?'':' tm'}">${isP?`<img src="${SHOT(r.id)}" alt=""><span class="pd-tm">${crest(nm(r.tid))}</span>`:crest(nm(r.tid))}</div>
     <b>${esc(isP?pn(r):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):(r.dst?r.dst.season+' '+r.dst.n:''))}</small><em>${val(r)}</em><span class="pd-l">${c[0]}</span></div>`;
   const tbl=`<div class="tbl tl-tbl" style="--n:${cols.length}"><div class="tr th"><span>#</span><span>${isP?'Player':'Team'}</span>${cols.map((x,j)=>`<button data-ts="${j}" class="${j===by?'on':''}">${x[0]}</button>`).join('')}</div>
-    ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.tid===me?' me':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?`<img class="tl-ph" src="${SHOT(r.id)}" alt="">`:crest(nm(r.tid))}<span><b>${esc(isP?lastN(r.n):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):sub(r))}</small></span></span>${cols.map((x,j)=>`<span class="${j===by?'on':''}">${(x[2]||x[1])(r)}</span>`).join('')}</div>`).join('')}</div>`;
+    ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.tid===me?' me':''}" style="--p:${tColOf(r.tid)||'#5b6270'}" data-tcol="${r.tid}"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?`<img class="tl-ph" src="${SHOT(r.id)}" alt="">`:crest(nm(r.tid))}<span><b>${esc(isP?lastN(r.n):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):sub(r))}</small></span></span>${cols.map((x,j)=>`<span class="${j===by?'on':''}">${(x[2]||x[1])(r)}</span>`).join('')}</div>`).join('')}</div>`;
   return tLeadersHero(T)+pills+`<div class="ld-pod">${pod(rows[1],2)}${pod(rows[0],1)}${pod(rows[2],3)}</div><div class="sh">All <b>${TT.find(t=>t[0]===tab)[1].toLowerCase()}</b></div>`+tbl; }
