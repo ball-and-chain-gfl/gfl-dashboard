@@ -393,7 +393,8 @@ function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size), sgn=d=>d>0?'+'+d
         +(i===k-1&&i<rows.length-1?'<div class="pline">Bye line</div>':'')).join('')}</div>
       ${G.length?`<div class="tr-gms">${G.map(x=>{ const r=x.res, L=!r&&x.live, mine=x.a===me||x.b===me;
         const mid=r?`<b>${r.ff?(r.w===x.a?'W – FF':'FF – W'):r.a+' – '+r.b}</b><small>${r.ff?'Forfeit':'Final'+(r.ot?' · OT':'')}</small>`:L?`<b class="tlv">${L.a} – ${L.b}</b><small class="tlv"><i class="br-dot"></i>${tLiveTxt(L)}</small><small class="tleft">${tGameLeft(L,T.rules&&T.rules.qlen)}</small>`:`<b class="vs">vs</b><small>${tLeftTxt(x)}</small>`;
-        return `<div class="tr-gm${L?' live':r?'':' up'}${mine?' mine':''}"><span class="tg-t${r&&r.w===x.a?' w':''}${x.a===me?' me':''}">${crest(nm(x.a))}<span>${esc(nm(x.a).name)}</span></span><span class="tr-mid">${mid}</span><span class="tg-t r${r&&r.w===x.b?' w':''}${x.b===me?' me':''}"><span>${esc(nm(x.b).name)}</span>${crest(nm(x.b))}</span></div>`; }).join('')}</div>`:''}`; }).join(''); }
+        const wt=!mine&&(L||(r&&!r.ff))?`<button type="button" class="tg-w${L?' on':''}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
+        return `<div class="tr-gm${L?' live':r?'':' up'}${mine?' mine':''}"><span class="tg-t${r&&r.w===x.a?' w':''}${x.a===me?' me':''}">${crest(nm(x.a))}<span>${esc(nm(x.a).name)}</span></span><span class="tr-mid">${mid}${wt}</span><span class="tg-t r${r&&r.w===x.b?' w':''}${x.b===me?' me':''}"><span>${esc(nm(x.b).name)}</span>${crest(nm(x.b))}</span></div>`; }).join('')}</div>`:''}`; }).join(''); }
 function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid(), tab=TOUR_SORT.tab, nm=t=>T.teams[t]||{name:'?'};
   const TT=[['pass','Passing'],['rush','Rushing'],['recv','Receiving'],['def','Defense']];
   const chips=`<div class="lgc">${TT.map(([k,l])=>`<button data-tk="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}</div>`;
