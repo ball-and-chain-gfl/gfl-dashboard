@@ -113,7 +113,7 @@ ok('the tournament has the quick game\'s spot on the menu', [season.includes('<s
 ok('the page loads the tournament', page.includes('<script src="tour.js"></script>'), true);
 ok('only the BFT can start one', src.includes("const tourAdmin=()=>window.ACCT==='bft';") && /adm&&\(!live\|\|T\.status==='done'\)\?`<button class="btn\$\{live\?'':' w'\}" id="tour-new">Start new tournament<\/button>`/.test(src), true);
 ok('everyone else sees no tournament or View tournament', src.includes("'<span class=\"bt-none\">No tournament in progress</span>'") && src.includes('id="tour-view" data-tour>View tournament</button>'), true);
-ok('the BFT sets the quarter length and defense level (15 minutes and Legend to start; Gabe games stay Legend)', src.includes("const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz};") && src.includes("qlen:String(TOUR_QLEN)") && src.includes("dst:'legend'};") && src.includes('const TOUR_QLEN=900') && src.includes("seg('qlen',") && src.includes("seg('dst',"), true);
+ok('the BFT sets the quarter length and defense level (15 minutes and Legend to start; Gabe games stay Legend)', src.includes("const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz};") && src.includes("qlen:String(TOUR_QLEN)") && src.includes("dst:'legend',prize:'100'};") && src.includes('const TOUR_QLEN=900') && src.includes("seg('qlen',") && src.includes("seg('dst',"), true);
 ok('the bracket shows during the group stage, projected from the tables', src.includes("tBracketHTML(Object.assign({},T,{seeds:tGroupSeeds(T)}))"), true);
 ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PVP_NS+'tour_cur';"), true);
 
@@ -148,6 +148,13 @@ console.log(NL + 'the whole league hears when one starts and ends');
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
+  { const c = vm.createContext({ Math, Number, String, JSON });
+    vm.runInContext('const bucks2=v=>Math.round(((Number(v)||0)+Number.EPSILON)*100)/100; let _tourWins=null; ' + grab('function tourWinsFrom(T){') + NL + 'this.f=tourWinsFrom;', c);
+    const T = { id: 'now', status: 'done', champ: '5', done: 300, prize: 100, hist: [{ id: 'old', champ: { tid: '10' }, done: 100, prize: 50 }, { id: 'free', champ: { tid: '1' }, done: 200, prize: 0 }] };
+    ok('tournament winnings: every paid title on record, with who and when (a free one pays nothing)', c.f(T).map(x => [x.id, x.tid, x.t, x.v]), [['old', '10', 100, 50], ['now', '5', 300, 100]]);
+    ok('...and a tournament still going pays nobody yet', c.f({ ...T, status: 'ko', hist: [] }), []); }
+  ok('the winnings are in the balance, the board and the replay, from the moment they were won', [app.includes("bamAchPaid(bamAchMine()).concat(_me&&typeof tourWinsFor==='function'?tourWinsFor(_me.teamId):[])"), app.includes("ach=ach.concat(typeof tourWinsFor==='function'?tourWinsFor(tid):[])"), app.includes('try{ tourWinsPoll(); }catch(e){}')], [true, true, true]);
+  ok('the BFT sets the winnings; the bracket shows them', [src.includes('id="tr-prize"'), src.includes('prize:tPrize(R.prize)'), src.includes("Winner gets"), src.includes('class="bk-prize"'), src.includes(',prize:tPrize(T.prize)}; }')], [true, true, true, true, true]);
   ok('start, end and cancel each send it', [src.includes('tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null;'), src.split("if(N&&N.status==='done') await tourNotify(N);").length - 1, src.includes('if(N) await tourNotify(N);')], [true, 2, true]); }
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -954,7 +954,7 @@ function switchTab(name){
      else is reading a season that has already happened. */
   if(name==='home') liveStart(); else liveStop();
   if(name==='home'){ wireVidRail(); try{ renderForecastCard(); }catch(e){}
-    try{ renderNotifications(); }catch(e){} try{ leaguePoll(); }catch(e){} try{ gsInvPoll(); }catch(e){}
+    try{ renderNotifications(); }catch(e){} try{ leaguePoll(); }catch(e){} try{ gsInvPoll(); }catch(e){} try{ tourWinsPoll(); }catch(e){}
     /* idempotent — _betsInit makes this free once they are in */
     try{ betsEnsure(); }catch(e){}
     try{ betsNearFresh(); }catch(e){}
@@ -17168,7 +17168,33 @@ async function bamPaySave(t,prev){
 }
 /* Build a Manager achievements pay too, each its own reward the moment it is
    earned (BAM_ACH, THE TROPHY CASE). In the bank as {t, v}: when, and how much. */
-const bkAch=()=>_bkScope?(_bkScope.ach||[]):bamAchPaid(bamAchMine());
+/* ── A GFL SEASONS TOURNAMENT PAYS ITS CHAMPION (user 12-03) ────────────────
+   The BFT sets the winnings when the tournament is set up. Who won what is on
+   the tournament's own record (live/pvptour_cur: the one running, and the last
+   thirty in hist), read once on arriving and then no more than every ten
+   minutes, kept on the device so the balance is right before the network
+   answers. A win rides in the same dated list the achievements pay through
+   ({t,v}), so the balance, the Leaderboard and the replay of the balance over
+   time all count it from the moment it was won, and never before. */
+const TOUR_WIN_KEY='gfl-tourwins', TOUR_WIN_GAP=10*60*1000;
+let _tourWins=(()=>{ try{ const a=JSON.parse(localStorage.getItem(TOUR_WIN_KEY)||'null'); return Array.isArray(a)?a:null; }catch(e){ return null; } })(), _tourWinsAt=0, _tourWinsBusy=false;
+function tourWinsFrom(T){ const out=[], add=(id,tid,t,v)=>{ v=bucks2(Math.max(0,Math.min(10000,Number(v)||0)));
+    if(id&&tid!=null&&Number(t)>0&&v>0&&!out.some(x=>x.id===id)) out.push({id:String(id),tid:String(tid),t:Number(t),v}); };
+  ((T&&T.hist)||[]).forEach(s=>{ if(s&&s.champ) add(s.id,s.champ.tid,s.done,s.prize); });
+  if(T&&T.status==='done') add(T.id,T.champ,T.done,T.prize);
+  return out.sort((a,b)=>a.t-b.t); }
+const tourWinsFor=tid=>tid==null||tid===''?[]:(_tourWins||[]).filter(x=>x.tid===String(tid)).map(x=>({t:x.t,v:x.v}));
+function tourWinsSet(w){ const same=JSON.stringify(w)===JSON.stringify(_tourWins); _tourWins=w;
+  try{ localStorage.setItem(TOUR_WIN_KEY,JSON.stringify(w)); }catch(e){} if(same) return;
+  try{ renderBucksChip(); }catch(e){} try{ if(_activeTab==='leaders') renderLeaders(); }catch(e){} }
+async function tourWinsPoll(force){
+  if(_fsQuota||_tourWinsBusy) return; if(!force&&_tourWinsAt&&Date.now()-_tourWinsAt<TOUR_WIN_GAP) return;
+  _tourWinsBusy=true; _tourWinsAt=Date.now();
+  try{ const r=fsNoteResponse(await fetch(liveDocUrl('pvptour_cur'),{cache:'no-store'}));
+    if(r.status===404) tourWinsSet([]);
+    else if(r.ok){ const d=await r.json(), j=d&&d.fields&&d.fields.j&&d.fields.j.stringValue; tourWinsSet(tourWinsFrom(j?JSON.parse(j):null)); } }
+  catch(e){} finally{ _tourWinsBusy=false; } }
+const bkAch=()=>_bkScope?(_bkScope.ach||[]):bamAchPaid(bamAchMine()).concat(_me&&typeof tourWinsFor==='function'?tourWinsFor(_me.teamId):[]).sort((x,y)=>x.t-y.t);
 function bamAchBucks(){ return bucks2(bkAch().reduce((a,x)=>a+(Number(x&&x.v)||0),0)); }
 /* ── A BALANCE IS NOT A BALANCE UNTIL THE LEDGER IS IN ───────────────────────
    bucksBalance takes off what is tied up in open bets, and _bets is null until
@@ -23359,6 +23385,7 @@ function gsBadgeSync(){
 function gsInvTake(tid,games,tour){
   if(String((_me&&_me.teamId)||'')!==String(tid)) return;
   _gsInv.tid=String(tid); _gsInv.games=games||[]; if(tour!==undefined) _gsInv.tour=tour||null; try{ gsBadgeSync(); }catch(e){}
+  if(tour&&tour.st==='done'&&tour.id&&!(_tourWins||[]).some(x=>x.id===String(tour.id))){ try{ tourWinsPoll(true); }catch(e){} }
   if(_activeTab==='home'){ try{ renderNotifications(); orderHomeTodo(); }catch(e){} }
 }
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-pvpbox') return; gsInvTake(e.data.tid,e.data.games,e.data.tour); });
@@ -23392,7 +23419,7 @@ function ntGflInvites(out){
     if(T.st==='done'&&T.champ){ const f=T.final;
       out.push({kind:'gschamp', day:ntDayOf(Number(T.at)||Date.now()), id:'gschamp:'+T.id, title:'Tournament champion',
         art:ntStat((_ownerMap||{})[Number(T.champ.tid)]||'',esc(T.champ.name||'A manager'),f?(f.ff?'W':f.m+'–'+f.t):'',f?'won the final':'champion',0),
-        body:esc(T.champ.name||'A manager')+' won the GFL Seasons tournament'+(T.opp&&T.opp.name?' over '+esc(T.opp.name):'')+'.', go:'gftour'}); }
+        body:esc(T.champ.name||'A manager')+' won the GFL Seasons tournament'+(T.opp&&T.opp.name?' over '+esc(T.opp.name):'')+(Number(T.prize)>0?' and $'+Math.round(Number(T.prize)).toLocaleString()+' GFL Bucks':'')+'.', go:'gftour'}); }
   }
   /* THE RESULT: a finished game raises a card for both sides, won, lost or tied, for three days (both lists are
      written when the last drive ends, so this costs no read of its own) */
@@ -24894,6 +24921,8 @@ function ldBucks(ids,prof){
       if(pt>plant.t) plant={t:pt,id:_me.k1}; }catch(e){}
   }
   let ach=[]; try{ ach=bamAchPaid(achSt); }catch(e){}
+  /* and a tournament won by this team */
+  { const tid=(prof.find(p=>p&&p.teamId!=null&&p.teamId!=='')||{}).teamId; ach=ach.concat(typeof tourWinsFor==='function'?tourWinsFor(tid):[]).sort((x,y)=>x.t-y.t); }
   return bucksFor({bets,eggs,eggTimes,bamTimes,ach,lots,plant},()=>bucksBalance());
 }
 /* One manager's matchup-picks record for the season. Every pick on a game that
@@ -25002,6 +25031,7 @@ function renderLeaders(){
   /* both boards read the profile list; the homepage poll owns it, so ask for it
      here in case this tab is the first thing opened */
   if(!_bkProfiles&&!(_cpRows||[]).length){ try{ leaguePoll(); }catch(e){} }
+  if(_tourWins==null){ try{ tourWinsPoll(); }catch(e){} }
   const ldFailed=!_betsAll&&!!_betsAllFail&&!_ldBusy;
   /* redrawn when the ledger lands, or when it has just failed -- never again for a failure already on screen */
   if(!_betsAll) betLeague().then(r=>{ if(_activeTab==='leaders'&&(r||!ldFailed)) renderLeaders(); });
