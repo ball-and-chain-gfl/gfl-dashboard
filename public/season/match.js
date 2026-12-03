@@ -352,21 +352,23 @@ function makeMatch(){
       ()=>{ const good=Math.random()<.96; if(good) M.score[0]+=1; bug(); M.pk={t:'end',yd:25}; if(M.pvp&&M.pvp.mine) pvpCk(); banner({tag:'Extra point',title:good?'It\'s good':'No good',sub:good?'Seven points on the drive.':'Wide. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off'},()=>after(()=>cpuDrive(25))); },
       ()=>goTwo(98,2)); }
   /* watching their drive on the field, play by play, from their film */
-  async function pvpReplay(d){ const P=M.pvp; if(!d.fk||!(d.plays||[]).some(p=>p.f!=null)) return pvpReplaySim(d);
-    let fd=null; try{ fd=await pvpGet(filmId(P.id,d.by)); }catch(e){} if(M.pvp!==P) return;
-    const dr=fd&&(fd.drives||[]).find(x=>x.fk===d.fk); if(!dr) return pvpReplaySim(d);
-    const b0=[...M.score], tos0=M.tos, q0=M.q; M.poss='cpu'; M.cyd=d.start; newDrive(false,d.start); bug(); view('snap'); $('#ctrl').style.display='none';
+  /* SPECTATING (user 12-03): P.spec watches a tournament game it isn't in, as the home side (a), every drive of both teams from
+     where this phone last left it, with the same 2x and Skip; it writes nothing at all. own = the home side's drive. */
+  async function pvpReplay(d){ const P=M.pvp, own=!!(P.spec&&d.by===P.role), hasF=!!(d.fk&&(d.plays||[]).some(p=>p.f!=null)), nm=((P.doc&&P.doc[d.by])||{}).name||''; if(!hasF&&!own) return pvpReplaySim(d);
+    let fd=null; if(hasF){ try{ fd=await pvpGet(filmId(P.id,d.by)); }catch(e){} if(M.pvp!==P) return; }
+    const dr=fd&&(fd.drives||[]).find(x=>x.fk===d.fk); if(!dr&&!own) return pvpReplaySim(d);
+    const b0=[...M.score], tos0=M.tos, q0=M.q; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('snap'); $('#ctrl').style.display='none';
     let sp=1, skip=false, wake=null; const old=$('#rpbar'); if(old) old.remove();
     const bar=document.createElement('div'); bar.id='rpbar'; bar.innerHTML='<span class="rp-l"></span><button class="btn" id="rp-sp">2×</button><button class="btn" id="rp-sk">Skip</button>'; $('#fw').appendChild(bar);
     bar.querySelector('#rp-sp').onclick=()=>{ sp=sp===1?2:1; bar.querySelector('#rp-sp').textContent=sp===1?'2×':'1×'; GAME.filmSpeed(sp); };
     bar.querySelector('#rp-sk').onclick=()=>{ skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
     const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length;
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i];
-      if(!skip){ bar.querySelector('.rp-l').textContent='Their drive · play '+(i+1)+' of '+N; $('#dd').innerHTML='<span><b class="dn">Their ball</b> '+esc(p.call||'')+'</span>';
-        let film=null; if(p.f!=null&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
-        if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:true,sp,keep:true,onEnd:res}); });
+      if(!skip){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+' · play '+(i+1)+' of '+N; $('#dd').innerHTML='<span><b class="dn">'+(P.spec?esc(ini(nm))+' ball':'Their ball')+'</b> '+esc(p.call||'')+'</span>';
+        let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
+        if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); });
         else if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
-      MATCH.cpuTick(p.s||5,p); }
+      if(!own) MATCH.cpuTick(p.s||5,p); }
     if(GAME.filmPlaying()) GAME.filmAbort(); bar.remove(); $('#res').className='result'; view('sim'); driveBar(false);
     replayEnd(d,rOf(d,q0),P,b0,tos0,q0); }
   function rOf(d,q0){ const L=d.plays[d.plays.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
@@ -430,11 +432,12 @@ function makeMatch(){
     return P.sending=go(); }
   function pvpTheirs(yd){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd).then(()=>pvpWait()); else pvpWait(); }
   function pvpWait(){ const P=M.pvp; if(!P) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
-    $('#drive').innerHTML=`<span class="tb">${crest(CPU)}<span>Their move</span></span><button class="btn" id="pv-leave">Leave</button>`;
+    const onB=P.spec&&P.doc&&P.doc[P.doc.next]; if(onB){ M.poss=P.doc.next===P.role?'me':'cpu'; bug(); }
+    $('#drive').innerHTML=`<span class="tb">${crest(onB||CPU)}<span>${P.spec?'Live':'Their move'}</span></span><button class="btn" id="pv-leave">Leave</button>`;
     $('#pv-leave').onclick=()=>{ P.left=true; clearTimeout(P.pollT); pvpLeave(P.doc); };
-    $('#dd').innerHTML='<span><b class="dn">Their ball</b></span>'; $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Waiting for ${esc(CPU.name)}</b></div>`;
+    $('#dd').innerHTML='<span><b class="dn">'+(onB?esc(onB.name)+' ball':'Their ball')+'</b></span>'; $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Waiting for ${esc((onB||CPU).name)}</b></div>`;
     const poll=async()=>{ if(M.pvp!==P||P.left) return; let doc=null; try{ doc=await pvpLoad(P.id); }catch(e){}
-      if(doc&&doc.drives.length>P.idx){ P.doc=doc; $('#call').innerHTML=''; return pvpPump(); }
+      if(doc&&(doc.drives.length>P.idx||(P.spec&&doc.status==='done'))){ P.doc=doc; $('#call').innerHTML=''; return pvpPump(); }
       const age=(Date.now()-P.waitT0)/1000; if(age>900){ $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Still their move</b></div>`; $('#drive').insertAdjacentHTML('beforeend','<button class="btn w" id="pv-again">Check again</button>'); $('#pv-again').onclick=()=>pvpWait(); return; }
       P.pollT=setTimeout(poll,age<90?20000:age<300?30000:60000); };
     P.pollT=setTimeout(poll,20000); }
@@ -447,6 +450,7 @@ function makeMatch(){
     M.opp={plays:(s.att||0)+(s.ra||0)+(s.sk||0),yds:(s.py||0)+(s.ry||0),py:s.py||0,ry:s.ry||0,tdP:s.ptd||0,tdR:s.rtd||0,drives:n};
     M.dst={sk:s.sk||0,int:s.int||0,fum:ps.reduce((a,p)=>a+((p&&p.fum)||0),0)}; }
   function pvpPump(){ const P=M.pvp; if(!P||!P.doc) return; const D=P.doc.drives;
+    if(P.spec){ if(P.idx<D.length) return pvpReplay(D[P.idx]); const L=D[D.length-1]; if(P.doc.status==='done'||(L&&L.done)){ M.q=5; bug(); return final(); } return pvpWait(); }
     while(P.idx<D.length&&D[P.idx].by===P.role){ const d=D[P.idx]; pvpState(d.after); if(d.st) M.st=d.st; if(d.ps) M.ps=d.ps; P.idx++; pvpSeen(P.id,P.idx); }
     if(P.idx<D.length) return pvpReplay(D[P.idx]);
     const last=D[D.length-1];
@@ -455,7 +459,15 @@ function makeMatch(){
     pvpWait(); }
   function pvpReplaySim(d){ const P=M.pvp, b0=[...M.score], tos0=M.tos, q0=M.q; M.poss='cpu'; M.cyd=d.start; newDrive(false,d.start); bug(); view('sim'); driveBar(false);
     SIM.start(d.start,M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.map(p=>Object.assign({},p))}); }
-  function replayEnd(d,r,P,b0,tos0,q0){ if(M.pvp!==P) return; M.opp.drives++; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); pvpOppSync(); const them=M.score[1]-b0[1], us=M.score[0]-b0[0];
+  function replayEnd(d,r,P,b0,tos0,q0){ if(M.pvp!==P) return;
+    if(P.spec){ const own=d.by===P.role, nm=((P.doc&&P.doc[d.by])||{}).name||''; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); if(own){ if(d.st) M.st=d.st; if(d.ps) M.ps=d.ps; } pvpOppSync();
+      const pts=own?M.score[0]-b0[0]:M.score[1]-b0[1], saf=own?M.score[1]-b0[1]:M.score[0]-b0[0], TD=own?'td':'td_them';
+      const t=d.tr?{art:pts===2?TD:'kick',title:'Two-point try',sub:pts===2?'Good.':'No good.'}:pts>=6?{art:TD,title:'Touchdown',sub:pts===8?'Two-point try good.':pts===7?'Extra point good.':'No extra point.'}
+        :pts===3?{art:'fg',title:'Field goal',sub:'Good.'}:saf===2?{art:'safety',title:'Safety',sub:''}:r.kind==='punt'?{art:'punt',title:'Punt',sub:''}:r.kind==='to'?{art:own?'downs':'downs_us',title:r.call==='Fumble'?'Fumble':'Intercepted',sub:''}
+        :r.kind==='downs'?{art:own?'downs':'downs_us',title:'Turnover on downs',sub:''}:r.kind==='miss'?{art:'nofg',title:'Missed field goal',sub:''}:{art:'kick',title:d.done?'That\u2019s the game':'End of the half',sub:''};
+      if(d.otStart){ t.title='Overtime'; t.sub='Tied after four.'; }
+      return banner(Object.assign({drive:1,tag:nm,btn:'Continue'},t),()=>pvpPump()); }
+    M.opp.drives++; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); pvpOppSync(); const them=M.score[1]-b0[1], us=M.score[0]-b0[0];
       const t=them>=6?{art:'td_them',title:'Touchdown',sub:them===8?'Two-point try good.':them===7?'Extra point good.':'No extra point.',col:'var(--red)'}:them===3?{art:'fg',title:'Field goal',sub:'Good.',col:'var(--yellow)'}
         :us===2?{art:'safety',title:'Safety',sub:'Two points to you.',col:'var(--green)'}:r.kind==='punt'?{art:'punt',title:'They punt',sub:''}:r.kind==='to'?{art:r.call==='Fumble'?'fumble_us':'int_us',title:r.call==='Fumble'?'Fumble':'Intercepted',sub:'',col:'var(--green)'}
         :r.kind==='downs'?{art:'downs_us',title:'Turnover on downs',sub:'',col:'var(--green)'}:r.kind==='miss'?{art:'nofg',title:'Missed field goal',sub:'',col:'var(--green)'}:{art:'kick',title:d.done?'That\u2019s the game':'End of the half',sub:''};
@@ -583,11 +595,11 @@ function makeMatch(){
     subSlot(i,p){ const out=M.lineup[i], s=M.ps[i]; if(out&&Object.values(s).some(v=>v)) (M.subLog=M.subLog||[]).push({p:out,s:{...s}});
       M.ps[i]={att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,long:0,fum:0}; M.lineup[i]=p; GAME.sub(i,p); } };
   function final(){
-    if(M.pvp){ const P=M.pvp; pvpFilmDel(P); Promise.resolve(P.sending).then(()=>{ if(P.doc&&(P.doc.status==='done'||P.doc.drives.some(d=>d.done))){ pvpMarkSeen(Object.assign({},P.doc,{status:'done'}));
+    if(M.pvp&&!M.pvp.spec){ const P=M.pvp; pvpFilmDel(P); Promise.resolve(P.sending).then(()=>{ if(P.doc&&(P.doc.status==='done'||P.doc.drives.some(d=>d.done))){ pvpMarkSeen(Object.assign({},P.doc,{status:'done'}));
       if(P.doc.tour&&typeof tourReportGame==='function') tourReportGame(P.doc).catch(()=>{}); } }).catch(()=>{}); }
     /* a playoff game can't end level: overtime, and a field goal wins it */
     if(M.mustWin&&M.score[0]===M.score[1]&&!M.otS){ const w=Math.random()<.5+((DR.got.slice(0,5).reduce((s,p)=>s+p.r,0)/5)-M.oppO)/60?0:1; M.score[w]+=3; M.ot=true; bug(); }
-    const [a,b]=M.score, res=(a>b?'You win':a<b?'You lose':'A tie')+(M.ot?' in overtime':''), col=a>b?'var(--gold)':a<b?'var(--red)':'var(--text2)', s=M.st;
+    const SP=!!(M.pvp&&M.pvp.spec), [a,b]=M.score, res=(SP?(a>b?ME.name+' win':a<b?CPU.name+' win':'A tie'):(a>b?'You win':a<b?'You lose':'A tie'))+(M.ot?' in overtime':''), col=a>b?'var(--gold)':a<b?'var(--red)':'var(--text2)', s=M.st;
     screen('final');
     $('#scr-final').innerHTML=`<div class="champ" style="--fc:${col}"><div class="fade"><div class="dots"></div></div>
       <span class="tag" style="position:relative;color:${col}">Final</span><h3>${res}</h3>
@@ -595,7 +607,7 @@ function makeMatch(){
       <div class="box">
         <div><span class="tag">Passing</span><b>${s.comp}/${s.att}, ${s.py} yds</b><span>${s.ptd} TD · ${s.int} INT · ${s.sk} sacked</span></div>
         <div><span class="tag">Rushing</span><b>${s.ra} for ${s.ry} yds</b><span>${s.rtd} TD</span></div>
-        <div><span class="tag">Their offense</span><b>${M.opp.plays} plays, ${M.opp.yds} yds</b><span>${M.opp.drives} drive${M.opp.drives===1?'':'s'} against your ${DR.got[5]?esc(DR.got[5].n):''} D</span></div>
+        <div><span class="tag">Their offense</span><b>${M.opp.plays} plays, ${M.opp.yds} yds</b><span>${M.opp.drives} drive${M.opp.drives===1?'':'s'} against ${SP?esc(ME.name)+'’s':'your'} ${DR.got[5]?esc(DR.got[5].n):''} D</span></div>
       </div>
       <div class="tag" style="position:relative;align-self:flex-start;margin-top:4px">Box score</div>
       <div class="pbox">${[...(M.lineup&&M.lineup.length===5?M.lineup:DR.got.slice(0,5)),DR.got[5]].filter(Boolean).map((p,i)=>{ const s=i<5?M.ps[i]:null, d=M.dst; let a='',b='';
@@ -604,8 +616,8 @@ function makeMatch(){
         else if(p.pos==='D/ST'){ a=`${d.sk} sacks · ${d.int} INT · ${d.fum} fumbles`; b=`${M.score[1]} points · ${M.opp.yds} yds allowed`; }
         else { a=`${s.rec} of ${s.tgt} · ${s.recy} yds · ${s.rtd} TD`; b=s.rec?`long ${s.long}${s.fum?' · '+s.fum+' fumble':''}`:'no catches'; }
         return `<div class="t-${TIER(p)}${PURP(p)}">${p.pos==='D/ST'?nflImg(p.n):String(p.id).startsWith('bk-')?'<span class="ini">B</span>':`<img src="${SHOT(p.id)}" alt="">`}<span><b>${esc(p.n)}</b><em>${p.pos}${p.season?' · '+p.season:''} · ${p.r}</em><i>${a}</i><i>${b}</i></span></div>`; }).join('')}</div>
-      ${typeof shareButton==='function'?shareButton('game','Share this result'):''}<button class="btn w" id="again">${typeof QUICK!=='undefined'&&QUICK?(localStorage.getItem('gfl-season-v1')?'Back to the season':'Play again'):typeof LG!=='undefined'&&LG?'Back to the season':'Play again'}</button></div>`;
-    if(typeof shareWarm==='function') setTimeout(()=>shareWarm('game','g'+Date.now(),()=>cardGame(gameShareData(M))),0);
+      ${typeof shareButton==='function'&&!SP?shareButton('game','Share this result'):''}<button class="btn w" id="again">${typeof QUICK!=='undefined'&&QUICK?(localStorage.getItem('gfl-season-v1')?'Back to the season':'Play again'):typeof LG!=='undefined'&&LG?'Back to the season':'Play again'}</button></div>`;
+    if(typeof shareWarm==='function'&&!SP) setTimeout(()=>shareWarm('game','g'+Date.now(),()=>cardGame(gameShareData(M))),0);
     /* a quick game goes in no book; a season game does */
     if(M.pvp){ const tr=!!(M.pvp.doc&&M.pvp.doc.tour)&&typeof tourOpen==='function'; $('#again').textContent=tr?'Back to the tournament':'Back to your games'; $('#again').onclick=(d=>()=>pvpLeave(d))(M.pvp.doc); return; }
     if(typeof QUICK!=='undefined'&&QUICK) $('#again').onclick=()=>quickDone();

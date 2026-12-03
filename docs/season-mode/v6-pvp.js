@@ -71,11 +71,25 @@ const pvpTeams=()=>{ const by={}; TEAMS.forEach(t=>{ const k=String(t.teamId); i
   return Object.keys(by).filter(k=>k!==pvpTid()).map(k=>({tid:k,name:by[k].name,logo:by[k].logo||null})); };
 async function pvpBadge(){ const el=document.querySelectorAll('[data-pvp]'); if(!el.length&&!document.querySelector('[data-tour]')) return; try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){ return; }
   const n=PVP_BOX.games.filter(x=>!x.tour&&x.turn===pvpTid()&&x.st!=='done'&&x.st!=='declined').length; el.forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); if(typeof tourBadge==='function') tourBadge(); }
+/* WATCHING SOMEBODY ELSE'S TOURNAMENT GAME (user 12-03): live, from the drive this phone last saw, the home side on the left.
+   The viewer's own team is set aside while they watch and put back the moment they leave. Nothing is written. */
+let PVP_SPEC_ME=null;
+function pvpSpecEnd(){ if(PVP_SPEC_ME){ ME=PVP_SPEC_ME; PVP_SPEC_ME=null; } }
+async function pvpWatch(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); }
+  if(!g||!g.tour||!g.a||!g.b||!g.a.team||!g.b.team) return toastS('That game hasn’t started');
+  if(String(g.a.tid)===pvpTid()||String(g.b.tid)===pvpTid()) return pvpOpen(id);   /* your own game plays as yours */
+  const home=g.a, away=g.b;
+  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [home,away].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
+  pvpSpecEnd(); PVP_SPEC_ME=ME; ME=Object.assign({},PVP_SPEC_ME,{name:home.name,logo:home.logo||null});
+  DR.got=[...home.team.five,home.team.dst]; QUICK=false;
+  CPU={name:away.name,logo:away.logo,roster:away.team.five,dst:away.team.dst};
+  const [hc,ac]=await Promise.all([logoColors(ME),logoColors(CPU)]); const [hk,ak]=dressFor(hc,ac); setKits(hk,ak);
+  screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home:true,label:'Tournament',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role:'a',doc:g,spec:true}}); }
 /* leaving a game goes back where it came from: a tournament game to the tournament (user 12-01: the two are completely
    separate), anything else to the head-to-head list */
-function pvpLeave(doc){ if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();
+function pvpLeave(doc){ pvpSpecEnd(); if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();
   try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; return tourOpen(); }
-async function pvpHub(){ try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null;
+async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null;
   screen('match'); const back=()=>{ DR.i=0; DR.got=[]; setupScreen(); };
   $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Head to head</b><button class="btn w" id="pv-new">New game</button></div><div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div></div>`;
   $('#pv-back').onclick=back; $('#pv-new').onclick=()=>pvpNew();

@@ -274,7 +274,7 @@ function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpC
   if(SETUP){ SETUP=null; DR.i=0; DR.got=[]; return leaguePicker(); }
   if(LG){ DR.i=6; return hub('next'); }
   DR.i=0; DR.got=[]; setupScreen(); }
-function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(!confirm('Leave this game? Nothing is sent until the ball changes hands, so this drive starts over when you come back.')) return; SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpLeave(MATCH.M.pvp.doc); }
+function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(!MATCH.M.pvp.spec&&!confirm('Leave this game? Nothing is sent until the ball changes hands, so this drive starts over when you come back.')) return; SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpLeave(MATCH.M.pvp.doc); }
   if(!confirm(QUICK?'Leave this quick game?':'Leave this game? It won\'t count, and you can play it from the hub.')) return;
   SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner';
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }
@@ -753,7 +753,7 @@ const confettiHTML=()=>`<div class="cft">${Array.from({length:42},(_,i)=>`<i sty
 /* QUICK GAMES ONLY: an account let in just for quick games (Marathon Men) sees the quick game and its test team, and
    nothing of a season: no league to pick, no season to resume */
 let QUICK_ONLY=false;
-function setupScreen(){ screen('match'); const tc=trophies().length, tint=(ME.col&&ME.col[0])||'';
+function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen('match'); const tc=trophies().length, tint=(ME.col&&ME.col[0])||'';
   if(typeof resume==='function') resume();
   if(!SC_PULLED&&!QUICK_ONLY){ SC_PULLED=true; seasonCloudPull().then(ch=>{ if(ch&&$('.bento')) setupScreen(); }).catch(()=>{}); }
   const L=!QUICK_ONLY&&LG?LG:null, me=L?L.teams[0]:null, R=L?L.rounds[L.cur]:null;
