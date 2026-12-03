@@ -293,7 +293,7 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
   const tabs=(T.groups?[['gr','Groups','groups']]:[]).concat([['br','Bracket','bracket'],['ld','Leaders','leaders']]);
   if(tab) TOUR_TAB=tab; if(!TOUR_TAB||!tabs.some(t=>t[0]===TOUR_TAB)) TOUR_TAB=T.status==='groups'?'gr':'br';
   const me=pvpTid(), inIt=!!T.teams[me]&&['groups','ko','done'].includes(T.status), B0=$('#tr-root'), y0=B0?B0.scrollTop:0;
-  const body=TOUR_TAB==='gr'?tYoursHTML(T,true)+tGroupsHTML(T):TOUR_TAB==='ld'?tLeadersHTML(T):tYoursHTML(T,false)+tBracketTab(T);
+  const body=TOUR_TAB==='gr'?tGroupsHero(T)+tYoursHTML(T,true)+tGroupsHTML(T):TOUR_TAB==='ld'?tLeadersHTML(T):(h=>{ const i=h.indexOf('<!--/hero-->'), y=tYoursHTML(T,false); return i<0?y+h:h.slice(0,i)+y+h.slice(i); })(tBracketTab(T));
   $('#scr-hub').innerHTML=`<div class="hb-top g tr-top" style="--tcol:#F0CE26"><div class="fade"><div class="dots"></div></div>
       <div class="hb-me"><div class="hv-c"><canvas class="trophy"></canvas></div><div><span class="tag">Tournament · ${T.size} teams</span><b>${esc(tStatus(T))}</b>
         ${inIt?`<div class="hb-chips"><span class="c-rec">${tRecord(T,me)}</span></div>`:''}</div>
@@ -307,6 +307,7 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
   document.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:TOUR_SORT.tab,k:+b.dataset.ts}; tourView(); });
   document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>tourPlay(b.dataset.play));
   document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>pvpWatch(b.dataset.watch));
+  document.querySelectorAll('[data-grp]').forEach(b=>b.onclick=()=>{ TOUR_GRP=+b.dataset.grp; tourView(); });
   { const W=$('.kt-wrap'); if(W){ if(TOUR_BTX!=null) W.scrollLeft=TOUR_BTX; else if(W.scrollWidth>W.clientWidth){ const c=W.querySelectorAll('.kt-col')[TOUR_RND||0]; if(c) W.scrollLeft=Math.max(0,c.offsetLeft-W.offsetLeft-(W.clientWidth-c.offsetWidth)/2); } W.onscroll=()=>{ TOUR_BTX=W.scrollLeft; }; } }
   document.querySelectorAll('[data-rnd]').forEach(b=>b.onclick=()=>{ TOUR_RND=+b.dataset.rnd; const mi=b.dataset.mi, fromTree=!!b.closest('.kt'); tourView();
     const el=mi!=null?$('#brm-'+TOUR_RND+'-'+mi):$('.br-rd'); if(el&&fromTree) el.scrollIntoView({block:'center',behavior:'smooth'}); if(el&&mi!=null){ el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),900); } });
@@ -332,10 +333,10 @@ function tBracketTab(T){ const adm=tourAdmin();
   if(T.status==='seeding'){ if(!adm) return `<div class="sh">Teams <b>· ${T.size}</b></div>${tTeamsList(Object.assign({},T,{invite:'open'}),false)}`;
     if(!TOUR_ORDER||TOUR_ORDER.length!==T.size) TOUR_ORDER=(T.seeds||T.order).slice(0,T.size);
     return `<div class="sh">Seeds</div>${tTeamsList(T,true)}<button class="btn w tr-act" id="tr-lock">Lock the bracket</button><button class="btn tr-act" id="tr-cancel">Cancel tournament</button>`; }
-  if(T.status==='groups'){ const P=Object.assign({},T,{seeds:tGroupSeeds(T)}), v=tBracketView(P,true); return tBracketHero(P,true)+v.pills+v.list+'<div class="sh">Full <b>bracket</b></div>'+v.tree; }
+  if(T.status==='groups'){ const P=Object.assign({},T,{seeds:tGroupSeeds(T)}), v=tBracketView(P,true); return tBracketHero(P,true)+'<!--/hero-->'+v.pills+v.list+'<div class="sh">Full <b>bracket</b></div>'+v.tree; }
   const champ=T.status==='done'?T.teams[T.champ]:null, s=champ?tSummary(T):null;
   return (champ?`<div class="tr-champ">${sceneImg('champ')}<canvas class="trophy big"></canvas><span class="tag">Champions</span><div class="tr-cw">${crest(champ)}<b>${esc(champ.name)}</b></div>${s&&s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc(s.opp.name)}</em>`:''}${tPrize(T.prize)?`<span class="tr-won">+${tPrizeTxt(T)} GFL Bucks</span>`:''}</div>`:'')
-    +(champ?'':tBracketHero(T,false))+(v=>`${champ?'<div class="sh">Playoff <b>bracket</b></div>':''}${v.pills}${v.list}<div class="sh">Full <b>bracket</b></div>${v.tree}`)(tBracketView(T,false))+(adm&&T.status==='done'?'<button class="btn w tr-act" id="tr-new">Start new tournament</button>':''); }
+    +(champ?'':tBracketHero(T,false))+'<!--/hero-->'+(v=>`${champ?'<div class="sh">Playoff <b>bracket</b></div>':''}${v.pills}${v.list}<div class="sh">Full <b>bracket</b></div>${v.tree}`)(tBracketView(T,false))+(adm&&T.status==='done'?'<button class="btn w tr-act" id="tr-new">Start new tournament</button>':''); }
 /* ═══ THE BRACKET (user 12-03: "make it look good and usable") ═══
    On a phone a bracket is two things: the games of one round, big enough to read and act on, and the shape of the whole
    thing. So: round tabs, opening on the round being played; that round's games as full-width cards (whole names, the score,
@@ -373,7 +374,7 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev
   const card=(m,r,i)=>{ const s=st(m), G=m.game, mine=m.a===me||m.b===me, done=m.w!=null&&!proj;
     const btn=!proj&&G&&mine&&!G.res?`<button type="button" class="br-b br-pl" data-play="${G.k}">Play</button>`:!proj&&G&&!mine&&!(G.res&&G.res.ff)?`<button type="button" class="br-b br-wt${s.c==='live'?' on':''}" data-watch="${G.id}">${G.res?'Watch it':'Watch'}</button>`:'';
     return `<div class="br-m${mine?' mine':''}${s.c==='live'?' live':''}" id="brm-${r}-${i}"><div class="br-h"><span>${label(r,i)}</span><span class="br-st ${s.c}">${s.c==='live'?'<span class="br-live">Live</span>'+esc(tLiveTxt(G.live))+'<span class="br-left">'+esc(tGameLeft(G.live,T.rules&&T.rules.qlen))+'</span>':s.t}</span></div>${row(m,r,i,'a')}${row(m,r,i,'b')}<div class="br-f"><span>${done&&r<nR-1?esc(nm(m.w).name)+' go through':next(r,i)}</span>${btn}</div></div>`; };
-  const pills=`<div class="br-rd">${R.map((_,r)=>`<button type="button" data-rnd="${r}" class="${r===TOUR_RND?'on':''}${doneR(r)&&!proj?' done':''}">${liveR(r)?'<i class="br-dot"></i>':''}${tShortRd(names[r])}</button>`).join('')}</div>`;
+  const pills=`<div class="br-rd${R.length<=4?' eq':''}">${R.map((_,r)=>`<button type="button" data-rnd="${r}" class="${r===TOUR_RND?'on':''}${doneR(r)&&!proj?' done':''}">${liveR(r)?'<i class="br-dot"></i>':''}${tShortRd(names[r])}</button>`).join('')}</div>`;
   const rd=R[TOUR_RND], byes=rd.filter(m=>m.bye);
   const list=`<div class="br-list">${byes.length?`<div class="br-byes"><span class="tag">Byes</span><div>${byes.map(m=>`<span class="br-bye${m.w===me?' me':''}"><i>${sn(m.w)}</i>${crest(nm(m.w))}<b>${esc(nm(m.w).name)}</b></span>`).join('')}</div></div>`:''}${rd.map((m,i)=>m.bye?'':card(m,TOUR_RND,i)).join('')}</div>`;
   /* the whole bracket, small: equal-height slots, so every game sits level with the two that feed it, and the lines join them */
@@ -386,27 +387,53 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev
   const ch=T.champ!=null&&!proj?nm(T.champ):null;
   cols.push(`<div class="kt-col in ch"><span class="kt-l">Champion</span><div class="kt-s"><div class="kt-pair one"><div class="kt-slot"><div class="kt-c${ch&&T.champ===me?' me':''}"><canvas class="trophy"></canvas>${ch?crest(ch):''}<b>${ch?esc(ab(T.champ)):'?'}</b>${tPrize(T.prize)?`<em>${tPrizeTxt(T)}</em>`:''}</div></div></div></div></div>`);
   return {pills,list,tree:`<div class="kt-wrap"><div class="kt">${cols.join('')}</div></div>`}; }
-function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size), sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0', nm=t=>T.teams[t]||{name:'?'};
-  return T.groups.map((g,gi)=>{ const rows=tGroupRows(T,gi), ord=x=>x.res?2:x.live?0:1, G=T.games.filter(x=>x.grp===gi).sort((a,b)=>ord(a)-ord(b));
-    return `<div class="sh">Group <b>${'ABCD'[gi]}</b></div><div class="tbl" style="--n:4"><div class="tr th"><span>#</span><span>Team</span><span>W–L</span><span>PF</span><span>PA</span><span>+/–</span></div>
-      ${rows.map((r,i)=>`<div class="tr${r.tid===me?' me':''}${i<k?' in':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${crest(nm(r.tid))}<span><b>${esc(nm(r.tid).name)}</b></span></span><span>${r.w}–${r.l}</span><span>${r.pf}</span><span>${r.pa}</span><span>${sgn(r.pf-r.pa)}</span></div>`
-        +(i===k-1&&i<rows.length-1?'<div class="pline">Bye line</div>':'')).join('')}</div>
-      ${G.length?`<div class="tr-gms">${G.map(x=>{ const r=x.res, L=!r&&x.live, mine=x.a===me||x.b===me;
-        const mid=r?`<b>${r.ff?(r.w===x.a?'W – FF':'FF – W'):r.a+' – '+r.b}</b><small>${r.ff?'Forfeit':'Final'+(r.ot?' · OT':'')}</small>`:L?`<b class="tlv">${L.a} – ${L.b}</b><small class="tlv"><i class="br-dot"></i>${tLiveTxt(L)}</small><small class="tleft">${tGameLeft(L,T.rules&&T.rules.qlen)}</small>`:`<b class="vs">vs</b><small>${tLeftTxt(x)}</small>`;
-        const wt=!mine&&(L||(r&&!r.ff))?`<button type="button" class="tg-w${L?' on':''}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
-        return `<div class="tr-gm${L?' live':r?'':' up'}${mine?' mine':''}"><span class="tg-t${r&&r.w===x.a?' w':''}${x.a===me?' me':''}">${crest(nm(x.a))}<span>${esc(nm(x.a).name)}</span></span><span class="tr-mid">${mid}${wt}</span><span class="tg-t r${r&&r.w===x.b?' w':''}${x.b===me?' me':''}"><span>${esc(nm(x.b).name)}</span>${crest(nm(x.b))}</span></div>`; }).join('')}</div>`:''}`; }).join(''); }
+/* ═══ GROUPS AND LEADERS, REDRAWN (user 12-03: "structure the info better, and more fun like the bracket") ═══
+   Same pieces as the bracket: a pixel hero, tabs, and cards. Groups: one group at a time (yours first), its table with the
+   bye line, then its games as the bracket's cards. Leaders: one category at a time, a podium for the top three, then the
+   whole sortable list with faces. */
+let TOUR_GRP=null, TOUR_GRP_ID=null;
+const T_GL='ABCD';
+const tAbOf=(T,t)=>((T.teams[t]||{}).abbrev)||(typeof pvpAbbr==='function'&&pvpAbbr(t))||((T.teams[t]||{}).name)||'';
+function tGroupsHero(T){ const G=(T.games||[]).filter(g=>g.grp!=null), done=G.filter(g=>g.res).length, live=G.filter(g=>!g.res&&g.live).length;
+  return `<div class="br-hero">${sceneImg('day')}<div class="br-hi"><b class="br-ht">Groups</b><span class="br-hs">${done} of ${G.length} games played${live?`<span class="br-live">${live} live</span>`:''}</span></div>${tPrize(T.prize)?`<div class="br-hp"><canvas class="trophy"></canvas><b>${tPrizeTxt(T)}</b><small>to the winner</small></div>`:''}</div>`; }
+function tGameCard(T,x,lab){ const me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, r=x.res, L=!r&&x.live, mine=x.a===me||x.b===me;
+  const sc=t=>r?(r.ff?(r.w===t?'W':'FF'):(x.a===t?r.a:r.b)):L?(x.a===t?L.a:L.b):'';
+  const row=t=>{ const w=r&&r.w===t, l=r&&r.w!==t; return `<div class="br-t${w?' w':''}${l?' l':''}${t===me?' me':''}"><i></i>${crest(nm(t))}<b>${esc(nm(t).name)}</b><em>${sc(t)}</em></div>`; };
+  const st=r?`<span class="br-st fin">${r.ff?'Forfeit':'Final'+(r.ot?' · OT':'')}</span>`
+    :L?`<span class="br-st live"><span class="br-live">Live</span>${esc(tLiveTxt(L))}<span class="br-left">${esc(tGameLeft(L,T.rules&&T.rules.qlen))}</span></span>`
+    :`<span class="br-st up">Not started · ${tLeftTxt(x)}</span>`;
+  const say=()=>{ if(r&&r.ff) return `<b>${esc(nm(r.w).name)}</b> win by forfeit`; const a=r?r.a:L?L.a:0, b=r?r.b:L?L.b:0, d=Math.abs(a-b), w=a>b?x.a:x.b;
+    if(r) return `<b>${esc(nm(r.w).name)}</b> win by ${d}`; if(L) return d?`<b>${esc(nm(w).name)}</b> lead by ${d}`:'All square'; return 'Yet to kick off'; };
+  const btn=mine&&!r?`<button type="button" class="br-b br-pl" data-play="${x.k}">Play</button>`
+    :!mine&&(L||(r&&!r.ff))?`<button type="button" class="br-b br-wt${L?' on':''}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
+  return `<div class="br-m tg-g${mine?' mine':''}${L?' live':''}"><div class="br-h"><span>${lab}</span>${st}</div>${row(x.a)}${row(x.b)}<div class="br-f"><span>${say()}</span>${btn}</div></div>`; }
+function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size)||0, nm=t=>T.teams[t]||{name:'?'}, sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0';
+  if(TOUR_GRP_ID!==T.id){ TOUR_GRP_ID=T.id; TOUR_GRP=null; }
+  if(TOUR_GRP==null||TOUR_GRP>=T.groups.length){ const m=T.groups.findIndex(g=>g.includes(me)); TOUR_GRP=m>=0?m:0; }
+  const liveIn=i=>T.games.some(x=>x.grp===i&&!x.res&&x.live), gi=TOUR_GRP, rows=tGroupRows(T,gi), L=T_GL[gi];
+  const pills=T.groups.length>1?`<div class="br-rd eq">${T.groups.map((g,i)=>`<button type="button" data-grp="${i}" class="${i===gi?'on':''}">${liveIn(i)?'<i class="br-dot"></i>':''}Group ${T_GL[i]}</button>`).join('')}</div>`:'';
+  const table=`<div class="tg-card"><div class="tg-hd"><span class="tg-ltr">${L}</span><div><b>Group ${L}</b><small>${k?(k===1?'The winner gets a bye':'The top '+k+' get byes'):'Everyone goes through to the bracket'}</small></div></div>
+    <div class="tg-th"><span></span><span>Team</span><span>W–L</span><span>PF</span><span>PA</span><span>+/–</span></div>
+    ${rows.map((r,i)=>{ const d=r.pf-r.pa; return `<div class="tg-row${r.tid===me?' me':''}${i<k?' bye':''}"><span class="tg-pos">${i+1}</span><span class="tg-nm">${crest(nm(r.tid))}<b>${esc(nm(r.tid).name)}</b></span><span class="tg-wl">${r.w}–${r.l}</span><span>${r.pf}</span><span>${r.pa}</span><span class="tg-pm${d>0?' pos':d<0?' neg':''}">${sgn(d)}</span></div>`
+      +(k&&i===k-1&&i<rows.length-1?'<div class="tg-line"><span>Bye line</span></div>':''); }).join('')}</div>`;
+  const all=T.games.filter(x=>x.grp===gi), num=new Map(all.map((x,i)=>[x.k,i+1])), ord=x=>x.res?2:x.live?0:1, games=all.slice().sort((a,b)=>ord(a)-ord(b)||num.get(a.k)-num.get(b.k));
+  return pills+table+(games.length?`<div class="sh">Group ${L} <b>games</b></div><div class="br-list">${games.map(x=>tGameCard(T,x,'Game '+num.get(x.k))).join('')}</div>`:''); }
+function tLeadersHero(T){ const n=(T.games||[]).filter(g=>g.res&&!g.res.ff).length;
+  return `<div class="br-hero">${sceneImg('night')}<div class="br-hi"><b class="br-ht">Leaders</b><span class="br-hs">After ${n} game${n===1?'':'s'}</span></div></div>`; }
 function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid(), tab=TOUR_SORT.tab, nm=t=>T.teams[t]||{name:'?'};
   const TT=[['pass','Passing'],['rush','Rushing'],['recv','Receiving'],['def','Defense']];
-  const chips=`<div class="lgc">${TT.map(([k,l])=>`<button data-tk="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}</div>`;
+  const pills=`<div class="br-rd eq">${TT.map(([k,l])=>`<button type="button" data-tk="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}</div>`;
   const V={pass:{rows:P.filter(p=>p.att>0),cols:[['Yds',p=>p.py],['Cmp%',p=>p.comp/p.att,p=>Math.round(p.comp/p.att*100)],['TD',p=>p.ptd],['Int',p=>-p.int,p=>p.int],['Y/A',p=>p.py/p.att,p=>f1(p.py/p.att)]]},
     rush:{rows:P.filter(p=>p.car>0),cols:[['Yds',p=>p.ry],['Car',p=>p.car],['Avg',p=>p.ry/p.car,p=>f1(p.ry/p.car)],['TD',p=>p.rushtd],['Fum',p=>-(p.fum||0),p=>p.fum||0]]},
     recv:{rows:P.filter(p=>p.rec>0),cols:[['Yds',p=>p.recy],['Rec',p=>p.rec],['Tgt',p=>p.tgt],['Avg',p=>p.recy/p.rec,p=>f1(p.recy/p.rec)],['TD',p=>p.rtd]]},
     def:{rows:D.filter(d=>d.g>0),cols:[['Sacks',d=>d.sk],['Int',d=>d.int],['Fum',d=>d.fum],['PA/g',d=>-(d.pg?d.pa/d.pg:0),d=>f1(d.pg?d.pa/d.pg:0)]]}}[tab];
   const by=TOUR_SORT.k<0?0:TOUR_SORT.k, cols=V.cols, rows=V.rows.slice().sort((a,b)=>cols[by][1](b)-cols[by][1](a)), isP=tab!=='def';
-  if(!rows.length) return chips+'<div class="lds"><div class="lg-empty">No games played yet</div></div>';
+  if(!rows.length) return tLeadersHero(T)+pills+'<div class="lg-empty">No games played yet</div>';
   const pn=r=>String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n, sub=r=>isP?r.pos+' · '+nm(r.tid).name:r.dst?r.dst.season+' '+r.dst.n:'';
-  const L0=rows[0], c=cols[by];
-  const lead=`<div class="lead${L0.tid===me?' me':''}" style="--p:#F0CE26">${isP?`<img class="ph" src="${SHOT(L0.id)}" alt="">`:`<span class="ph">${crest(nm(L0.tid))}</span>`}<div class="tx"><span class="tag">Tournament leader · ${c[0]}</span><b>${esc(isP?L0.n:nm(L0.tid).name)}</b><small>${esc(sub(L0))}</small><span class="big">${(c[2]||c[1])(L0)}<span>${c[0]}</span></span></div></div>`;
-  const tbl=`<div class="tbl" style="--n:${cols.length}"><div class="tr th"><span>#</span><span>${isP?'Player':'Team'}</span>${cols.map((x,j)=>`<button data-ts="${j}" class="${j===by?'on':''}">${x[0]}</button>`).join('')}</div>
-    ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.tid===me?' me':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?'':crest(nm(r.tid))}<span><b>${esc(isP?pn(r):nm(r.tid).name)}</b><small>${esc(sub(r))}</small></span></span>${cols.map((x,j)=>`<span class="${j===by?'on':''}">${(x[2]||x[1])(r)}</span>`).join('')}</div>`).join('')}</div>`;
-  return chips+lead+tbl; }
+  const c=cols[by], val=r=>(c[2]||c[1])(r);
+  const pod=(r,rk)=>!r?'<div class="pd empty"></div>':`<div class="pd pd${rk}${r.tid===me?' me':''}"><span class="pd-rk">${rk}</span>
+    <div class="pd-ph${isP?'':' tm'}">${isP?`<img src="${SHOT(r.id)}" alt=""><span class="pd-tm">${crest(nm(r.tid))}</span>`:crest(nm(r.tid))}</div>
+    <b>${esc(isP?pn(r):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):(r.dst?r.dst.season+' '+r.dst.n:''))}</small><em>${val(r)}</em><span class="pd-l">${c[0]}</span></div>`;
+  const tbl=`<div class="tbl tl-tbl" style="--n:${cols.length}"><div class="tr th"><span>#</span><span>${isP?'Player':'Team'}</span>${cols.map((x,j)=>`<button data-ts="${j}" class="${j===by?'on':''}">${x[0]}</button>`).join('')}</div>
+    ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.tid===me?' me':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?`<img class="tl-ph" src="${SHOT(r.id)}" alt="">`:crest(nm(r.tid))}<span><b>${esc(isP?lastN(r.n):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):sub(r))}</small></span></span>${cols.map((x,j)=>`<span class="${j===by?'on':''}">${(x[2]||x[1])(r)}</span>`).join('')}</div>`).join('')}</div>`;
+  return tLeadersHero(T)+pills+`<div class="ld-pod">${pod(rows[1],2)}${pod(rows[0],1)}${pod(rows[2],3)}</div><div class="sh">All <b>${TT.find(t=>t[0]===tab)[1].toLowerCase()}</b></div>`+tbl; }
