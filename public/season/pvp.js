@@ -77,6 +77,7 @@ let PVP_SPEC_ME=null;
 function pvpSpecEnd(){ if(PVP_SPEC_ME){ ME=PVP_SPEC_ME; PVP_SPEC_ME=null; } }
 async function pvpWatch(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); }
   if(!g||!g.tour||!g.a||!g.b||!g.a.team||!g.b.team) return toastS('That game hasn’t started');
+  if(/^g/.test(String(g.tour.k||''))) return toastS('Group games can’t be watched');   /* bracket games only (user 12-03) */
   if(String(g.a.tid)===pvpTid()||String(g.b.tid)===pvpTid()) return pvpOpen(id);   /* your own game plays as yours */
   const home=g.a, away=g.b;
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [home,away].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
