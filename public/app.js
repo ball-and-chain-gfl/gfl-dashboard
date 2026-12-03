@@ -11422,7 +11422,7 @@ function lrPlantSync(){
     if(_activeTab==='profile'&&_lrView) renderMyProfile();
   }).catch(()=>{ _lrPlants={}; _lrPlantsBusy=false; });
 }
-/* ── TEAM COLOURS AND UNIFORMS (user 12-03; the BFT only while it's tested) ───
+/* ── TEAM COLOURS AND UNIFORMS (user 12-03; open to every manager) ───
    Chosen in the locker room and kept on the profile as `kit`, a few hundred
    bytes: {p,q} the team's two colours, and home and away uniforms of
    {helmet,jersey,pants,trim}. The locker room takes on p, and GFL Seasons is
@@ -11434,7 +11434,7 @@ function lrPlantSync(){
    a sealed scope so none of its names meet ours): front on and running, no
    numbers, exactly as on the field. Colours come off a wheel: round for the
    hue, out from the middle for how rich, a slider for how bright. */
-const KIT_EDITOR='bft';
+/* open to every manager since 12-03 (it was the BFT's alone while it was tested): your own locker room, your own team */
 let _kitEd=null;                                   // {tid,tab,draft,open,hsv} while the panel is in use
 const kitHex=c=>{ const s=String(c||'').trim(); if(/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase(); if(/^[0-9a-f]{6}$/i.test(s)) return '#'+s.toLowerCase();
   const m=s.match(/rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/); return m?'#'+[m[1],m[2],m[3]].map(v=>Math.max(0,Math.min(255,+v)).toString(16).padStart(2,'0')).join(''):null; };
@@ -11523,7 +11523,7 @@ function kitHexIn(val){ if(_kitEd&&_kitEd.open) kitSet(_kitEd.open,val); }
 function kitV(v){ if(!_kitEd||!_kitEd.hsv) return; _kitEd.hsv.v=Math.max(0,Math.min(100,+v||0))/100; kitLive(); }
 function kitTab(w){ if(!_kitEd) return; _kitEd.tab=w==='away'?'away':'home'; if(_kitEd.open&&_kitEd.open.includes('.')) _kitEd.open=null; renderMyProfile(); }
 function kitReset(){ if(!_kitEd) return; const t=_teams.find(x=>x.id===_kitEd.tid); if(t){ _kitEd.draft=kitDefault(t); _kitEd.open=null; } renderMyProfile(); }
-async function kitSave(){ if(!_kitEd||!_me||_me.k1!==KIT_EDITOR) return; const k=Object.assign({},_kitEd.draft,{at:Date.now()}), msg=document.getElementById('kit-msg');
+async function kitSave(){ if(!_kitEd||!_me||String(_me.teamId||'')!==String(_kitEd.tid)) return; const k=Object.assign({},_kitEd.draft,{at:Date.now()}), msg=document.getElementById('kit-msg');
   if(!/^#[0-9a-f]{6}$/i.test(k.p||'')||!/^#[0-9a-f]{6}$/i.test(k.q||'')||!kitUniOk(k.home)||!kitUniOk(k.away)){ if(msg) msg.textContent='Pick a color for everything first'; return; }
   if(msg) msg.textContent='Saving…';
   const res=await gflPatchProfile(_me.k1,{kit:JSON.stringify(k)});
@@ -11599,7 +11599,7 @@ function renderMyProfile(){
         <span class="mp-egg-e">🥚</span>
         <span class="mp-eggnow-t">${e.text}</span>
       </span>`;})()}
-    </div>`}${!visiting&&t&&_me&&_me.k1===KIT_EDITOR?kitEditorHTML(t):''}`;
+    </div>`}${!visiting&&t&&_me?kitEditorHTML(t):''}`;
   /* The logo colour is sampled from the image, so on a cold load — arriving
      straight here without opening a team profile first — the cache is empty and
      the room falls back to grey. Warm it once and repaint. */
