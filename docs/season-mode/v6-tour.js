@@ -182,6 +182,8 @@ async function tourLiveScore(g){ if(!g||!g.tour||g.status==='done') return; cons
   await tourWrite(T=>{ if(!T||T.id!==g.tour.id) return null; const G=(T.games||[]).find(x=>x.k===g.tour.k); if(!G||G.res||(G.live&&G.live.n>=live.n)) return null; G.live=live; return T; }); }
 const tClock=s=>{ s=Math.max(0,Math.round(Number(s)||0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 const tLiveTxt=L=>L?(L.q>4?'OT':'Q'+L.q)+' '+tClock(L.clock):'';
+/* how much of the game is left (user 12-03): the rest of this quarter and every quarter after it; overtime has no end time */
+const tGameLeft=(L,qlen)=>!L?'':L.q>4?'Overtime':tClock((4-(L.q||1))*(Number(qlen)||TOUR_QLEN)+(Number(L.clock)||0))+' left';
 const tLeftTxt=G=>{ const h=Math.max(0,Math.ceil(((G&&G.due)||0)-Date.now())/36e5|0); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };
 let TOUR_POLL=null, TOUR_POLLN=0;
 function tourLivePoll(T){ clearTimeout(TOUR_POLL); if(!(T&&(T.games||[]).some(g=>!g.res&&g.live))||++TOUR_POLLN>20) return;
@@ -370,7 +372,7 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>AB[t]||ini(((T.teams[t]|
     const sib=R[r][i^1]; if(sib&&sib.w!=null) return `Winner faces <b>${esc(nm(sib.w).name)}</b>`; return sib&&!sib.bye?`Winner faces the winner of ${label(r,i^1)}`:'Winner goes through'; };
   const card=(m,r,i)=>{ const s=st(m), G=m.game, mine=m.a===me||m.b===me, done=m.w!=null&&!proj;
     const btn=!proj&&G&&mine&&!G.res?`<button type="button" class="br-b br-pl" data-play="${G.k}">Play</button>`:!proj&&G&&!mine&&!(G.res&&G.res.ff)?`<button type="button" class="br-b br-wt${s.c==='live'?' on':''}" data-watch="${G.id}">${G.res?'Watch it':'Watch'}</button>`:'';
-    return `<div class="br-m${mine?' mine':''}${s.c==='live'?' live':''}" id="brm-${r}-${i}"><div class="br-h"><span>${label(r,i)}</span><span class="br-st ${s.c}">${s.c==='live'?'<span class="br-live">Live</span>'+esc(tLiveTxt(G.live)):s.t}</span></div>${row(m,r,i,'a')}${row(m,r,i,'b')}<div class="br-f"><span>${done&&r<nR-1?esc(nm(m.w).name)+' go through':next(r,i)}</span>${btn}</div></div>`; };
+    return `<div class="br-m${mine?' mine':''}${s.c==='live'?' live':''}" id="brm-${r}-${i}"><div class="br-h"><span>${label(r,i)}</span><span class="br-st ${s.c}">${s.c==='live'?'<span class="br-live">Live</span>'+esc(tLiveTxt(G.live))+'<span class="br-left">'+esc(tGameLeft(G.live,T.rules&&T.rules.qlen))+'</span>':s.t}</span></div>${row(m,r,i,'a')}${row(m,r,i,'b')}<div class="br-f"><span>${done&&r<nR-1?esc(nm(m.w).name)+' go through':next(r,i)}</span>${btn}</div></div>`; };
   const pills=`<div class="br-rd">${R.map((_,r)=>`<button type="button" data-rnd="${r}" class="${r===TOUR_RND?'on':''}${doneR(r)&&!proj?' done':''}">${liveR(r)?'<i class="br-dot"></i>':''}${tShortRd(names[r])}</button>`).join('')}</div>`;
   const rd=R[TOUR_RND], byes=rd.filter(m=>m.bye);
   const list=`<div class="br-list">${byes.length?`<div class="br-byes"><span class="tag">Byes</span><div>${byes.map(m=>`<span class="br-bye${m.w===me?' me':''}"><i>${sn(m.w)}</i>${crest(nm(m.w))}<b>${esc(nm(m.w).name)}</b></span>`).join('')}</div></div>`:''}${rd.map((m,i)=>m.bye?'':card(m,TOUR_RND,i)).join('')}</div>`;
@@ -390,7 +392,7 @@ function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size), sgn=d=>d>0?'+'+d
       ${rows.map((r,i)=>`<div class="tr${r.tid===me?' me':''}${i<k?' in':''}" style="--p:#F0CE26"><span class="rk">${i+1}</span><span class="nm"><i></i>${crest(nm(r.tid))}<span><b>${esc(nm(r.tid).name)}</b></span></span><span>${r.w}–${r.l}</span><span>${r.pf}</span><span>${r.pa}</span><span>${sgn(r.pf-r.pa)}</span></div>`
         +(i===k-1&&i<rows.length-1?'<div class="pline">Bye line</div>':'')).join('')}</div>
       ${G.length?`<div class="tr-gms">${G.map(x=>{ const r=x.res, L=!r&&x.live, mine=x.a===me||x.b===me;
-        const mid=r?`<b>${r.ff?(r.w===x.a?'W – FF':'FF – W'):r.a+' – '+r.b}</b><small>${r.ff?'Forfeit':'Final'+(r.ot?' · OT':'')}</small>`:L?`<b class="tlv">${L.a} – ${L.b}</b><small class="tlv"><i class="br-dot"></i>${tLiveTxt(L)}</small>`:`<b class="vs">vs</b><small>${tLeftTxt(x)}</small>`;
+        const mid=r?`<b>${r.ff?(r.w===x.a?'W – FF':'FF – W'):r.a+' – '+r.b}</b><small>${r.ff?'Forfeit':'Final'+(r.ot?' · OT':'')}</small>`:L?`<b class="tlv">${L.a} – ${L.b}</b><small class="tlv"><i class="br-dot"></i>${tLiveTxt(L)}</small><small class="tleft">${tGameLeft(L,T.rules&&T.rules.qlen)}</small>`:`<b class="vs">vs</b><small>${tLeftTxt(x)}</small>`;
         return `<div class="tr-gm${L?' live':r?'':' up'}${mine?' mine':''}"><span class="tg-t${r&&r.w===x.a?' w':''}${x.a===me?' me':''}">${crest(nm(x.a))}<span>${esc(nm(x.a).name)}</span></span><span class="tr-mid">${mid}</span><span class="tg-t r${r&&r.w===x.b?' w':''}${x.b===me?' me':''}"><span>${esc(nm(x.b).name)}</span>${crest(nm(x.b))}</span></div>`; }).join('')}</div>`:''}`; }).join(''); }
 function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid(), tab=TOUR_SORT.tab, nm=t=>T.teams[t]||{name:'?'};
   const TT=[['pass','Passing'],['rush','Rushing'],['recv','Receiving'],['def','Defense']];
