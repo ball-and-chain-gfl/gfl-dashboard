@@ -285,7 +285,7 @@ function makeMatch(){
     if(M.q===2){ M.q=3; M.clock=QLEN; M.stop=false; M.tos=3; M.otos=3; bug();
       return banner({art:'kick',tag:'Halftime',title:`${M.score[0]} – ${M.score[1]}`,sub:`They get the ball to start the second half.`,btn:'Second half'},()=>cpuDrive(25)); }
     M.q=5; bug(); final(); }
-  function driveBar(mine){ $('#drive').innerHTML=`<span class="tb">${crest(mine?ME:CPU)}<span>${mine?'Your ball':'Their ball'}${M.simAll?' · simming':''}</span></span>${M.pvp?'<button class="btn" id="skip">Skip ahead</button>':M.simAll?'<button class="btn simall" id="simstop">Stop sim</button>':'<button class="btn" id="skip">Skip ahead</button><button class="btn simall" id="simall">Sim the rest</button>'}`;
+  function driveBar(mine){ $('#drive').innerHTML=`<span class="tb">${crest(mine?ME:CPU)}<span>${M.pvp&&M.pvp.spec?esc((mine?ME:CPU).name)+' ball':mine?'Your ball':'Their ball'}${M.simAll?' · simming':''}</span></span>${M.pvp?'<button class="btn" id="skip">Skip ahead</button>':M.simAll?'<button class="btn simall" id="simstop">Stop sim</button>':'<button class="btn" id="skip">Skip ahead</button><button class="btn simall" id="simall">Sim the rest</button>'}`;
     const sk=$('#skip'); if(sk) sk.onclick=()=>{ SIM.skip(); sk.disabled=true; };
     const sa=$('#simall'); if(sa) sa.onclick=()=>banner({tag:'Sim the rest',title:'Sim the rest of the game?',sub:'Every drive plays out on its own, yours too. You can stop it any time.',col:'var(--red)',btn:'Sim it',btn2:'Keep playing'},()=>{ M.simAll=true; SIM.skip(); driveBar(M.poss==='me'); },()=>{});
     const st=$('#simstop'); if(st) st.onclick=stopSim; }
@@ -354,9 +354,9 @@ function makeMatch(){
   /* watching their drive on the field, play by play, from their film */
   /* SPECTATING (user 12-03): P.spec watches a tournament game it isn't in, as the home side (a), every drive of both teams from
      where this phone last left it, with the same 2x and Skip; it writes nothing at all. own = the home side's drive. */
-  async function pvpReplay(d){ const P=M.pvp, own=!!(P.spec&&d.by===P.role), hasF=!!(d.fk&&(d.plays||[]).some(p=>p.f!=null)), nm=((P.doc&&P.doc[d.by])||{}).name||''; if(!hasF&&!own) return pvpReplaySim(d);
+  async function pvpReplay(d){ const P=M.pvp, own=!!(P.spec&&d.by===P.role), hasF=!!(d.fk&&(d.plays||[]).some(p=>p.f!=null)), nm=((P.doc&&P.doc[d.by])||{}).name||''; if(!hasF) return pvpReplaySim(d,own);
     let fd=null; if(hasF){ try{ fd=await pvpGet(filmId(P.id,d.by)); }catch(e){} if(M.pvp!==P) return; }
-    const dr=fd&&(fd.drives||[]).find(x=>x.fk===d.fk); if(!dr&&!own) return pvpReplaySim(d);
+    const dr=fd&&(fd.drives||[]).find(x=>x.fk===d.fk); if(!dr) return pvpReplaySim(d,own);
     const b0=[...M.score], tos0=M.tos, q0=M.q; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('snap'); $('#ctrl').style.display='none';
     let sp=1, skip=false, wake=null; const old=$('#rpbar'); if(old) old.remove();
     const bar=document.createElement('div'); bar.id='rpbar'; bar.innerHTML='<span class="rp-l"></span><button class="btn" id="rp-sp">2×</button><button class="btn" id="rp-sk">Skip</button>'; $('#fw').appendChild(bar);
@@ -457,8 +457,8 @@ function makeMatch(){
     if(P.doc.status==='done'||(last&&last.done)){ M.q=5; bug(); return final(); }
     if(P.doc.next===P.role){ const yd=last?last.nextYd:25, tr=M.otS&&M.otS.college&&M.otS.n>=3; return pvpMyTurn(yd,tr); }
     pvpWait(); }
-  function pvpReplaySim(d){ const P=M.pvp, b0=[...M.score], tos0=M.tos, q0=M.q; M.poss='cpu'; M.cyd=d.start; newDrive(false,d.start); bug(); view('sim'); driveBar(false);
-    SIM.start(d.start,M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.map(p=>Object.assign({},p))}); }
+  function pvpReplaySim(d,own){ const P=M.pvp, b0=[...M.score], tos0=M.tos, q0=M.q; own=!!own; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('sim'); driveBar(own);
+    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
   function replayEnd(d,r,P,b0,tos0,q0){ if(M.pvp!==P) return;
     if(P.spec){ const own=d.by===P.role, nm=((P.doc&&P.doc[d.by])||{}).name||''; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); if(own){ if(d.st) M.st=d.st; if(d.ps) M.ps=d.ps; } pvpOppSync();
       const pts=own?M.score[0]-b0[0]:M.score[1]-b0[1], saf=own?M.score[1]-b0[1]:M.score[0]-b0[0], TD=own?'td':'td_them';
