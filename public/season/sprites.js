@@ -37,10 +37,16 @@ function dressFor(home,away){ let h=kitFor(home[0],home[1],false), a=kitFor(away
 const KIT_CUSTOM=(()=>{ const o={}; try{ const L=JSON.parse(new URLSearchParams(location.search).get('league')||'null');
   (Array.isArray(L)?L:[]).forEach(e=>{ if(e&&e[4]) try{ o[String(e[0])]=typeof e[4]==='string'?JSON.parse(e[4]):e[4]; }catch(x){} }); }catch(e){} return o; })();
 const isHexC=c=>/^#[0-9a-f]{6}$/i.test(String(c||''));
-const isUni=u=>!!u&&['helmet','jersey','pants','trim'].every(k=>isHexC(u[k]));
+const isUni=u=>!!u&&['helmet','jersey','pants'].every(k=>isHexC(u[k]))&&(isHexC(u.arms)||isHexC(u.trim));
+/* HOME DARK, AWAY LIGHT (user 12-03): a home jersey no lighter than JERSEY_HOME_MAX, an away one no darker than JERSEY_AWAY_MIN,
+   so the two sides always read apart; a colour outside is taken darker or lighter in its own hue */
+const JERSEY_HOME_MAX=.5, JERSEY_AWAY_MIN=.75;
+function jerseyFit(c,look){ const away=look==='away', ok=v=>away?lumC(v)>=JERSEY_AWAY_MIN:lumC(v)<=JERSEY_HOME_MAX; if(ok(c)) return c;
+  let lo=0, hi=1; for(let i=0;i<18;i++){ const m=(lo+hi)/2; if(ok(mixC(c,away?'#ffffff':'#000000',m))) hi=m; else lo=m; } return mixC(c,away?'#ffffff':'#000000',hi); }
 function kitOf(tid){ const k=tid==null?null:KIT_CUSTOM[String(tid)]; return k&&typeof k==='object'?k:null; }
 function kitCols(tid){ const k=kitOf(tid); return k&&isHexC(k.p)&&isHexC(k.q)?[k.p,k.q]:null; }
-function uniKit(u,look){ const t=u.trim; return {look,jersey:tri(u.jersey),pants:tri(u.pants),helmet:tri(u.helmet),stripe:t,acc:t,pstripe:t,sock:tri(u.jersey),band:'#f4f6f8',glove:[mixC(t,'#000000',.3),t],mask:'#c9ced5',num:t}; }
+function uniKit(u,look){ const ar=isHexC(u.arms)?u.arms:u.trim, so=isHexC(u.socks)?u.socks:u.jersey, sh=isHexC(u.shoes)?u.shoes:'#0f0f12', j=jerseyFit(u.jersey,look);
+  return {look,jersey:tri(j),pants:tri(u.pants),helmet:tri(u.helmet),stripe:u.helmet,plain:1,acc:ar,pstripe:ar,sock:tri(so),band:'#f4f6f8',glove:[mixC(ar,'#000000',.3),ar],mask:'#c9ced5',num:ar,shoe:[sh,mixC(sh,'#ffffff',.28)]}; }
 /* the two sides for a game, by team id: chosen colours over the logo's, chosen uniforms over the made ones */
 function dressTeams(home,away,hTid,aTid){ const hc=kitCols(hTid)||home, ac=kitCols(aTid)||away; let [h,a]=dressFor(hc,ac);
   const kh=kitOf(hTid), ka=kitOf(aTid); if(kh&&isUni(kh.home)) h=uniKit(kh.home,'home'); if(ka&&isUni(ka.away)) a=uniKit(ka.away,'away'); return [h,a]; }
@@ -164,7 +170,7 @@ function paint(x,P,c,sk){
     if(line){ limb(l[0],l[1],18,19,13,OUTC); limb(l[1],l[2],13,14,10,OUTC); }
     limb3(l[0],l[1],14,15,10,pn); limb(l[0],along(l[0],l[1],.92),2.8,2.8,2.8,far?c.pants[0]:c.pstripe);
     limb3(l[1],l[2],9.5,11,6.5,so); limb(along(l[1],l[2],.78),l[2],6.6,6.8,6.6,far?'#9a9da3':c.band);
-    limb(l[2],l[3],8,8.5,7,SHOE[0]); limb(l[2],l[3],3,3,3,SHOE[1],0,-1.6); };
+    const so2=c.shoe||SHOE; limb(l[2],l[3],8,8.5,7,so2[0]); limb(l[2],l[3],3,3,3,so2[1],0,-1.6); };
   /* an arm: the sleeve over the top of it with a band, the bicep, the forearm, a glove */
   const arm=(a,far,line)=>{ const j=far?[c.jersey[0],c.jersey[0],c.jersey[1]]:c.jersey, s=far?[sk[0],sk[0],sk[1]]:sk;
     if(line){ limb(a[0],a[1],15,15,12,OUTC); limb(a[1],a[2],12,12.5,10,OUTC); disc(a[2],6.6,OUTC); }
@@ -174,10 +180,10 @@ function paint(x,P,c,sk){
   const h=P.head, side=P.view==='side', R=8.2;
   const helmet=()=>{ disc(h,R,c.helmet[0]); disc([h[0]+LX*1.3,h[1]+LY*1.3],R*.76,c.helmet[1]); disc([h[0]+LX*4,h[1]+LY*3.8],1.7,c.helmet[2]);
     x.save(); x.beginPath(); x.arc(h[0],h[1],R,0,P2); x.clip();
-    if(side){ x.strokeStyle=c.stripe; x.lineWidth=3.4; x.beginPath(); x.arc(h[0],h[1],R-2,Math.PI*1.08,Math.PI*1.86); x.stroke();
+    if(side){ if(!c.plain){ x.strokeStyle=c.stripe; x.lineWidth=3.4; x.beginPath(); x.arc(h[0],h[1],R-2,Math.PI*1.08,Math.PI*1.86); x.stroke(); }
       disc([h[0]+7.4,h[1]+2.6],3.8,sk[1]); disc([h[0]-1.4,h[1]+1.6],2,'#111'); }
-    else if(P.view==='back'){ fill(c.stripe); x.fillRect(h[0]-1.8,h[1]-R,3.6,R*2); }
-    else { fill(c.stripe); x.fillRect(h[0]-1.8,h[1]-R,3.6,5); fill(sk[1]); x.beginPath(); x.ellipse(h[0],h[1]+2.8,4.6,4.4,0,0,P2); x.fill(); }
+    else if(P.view==='back'){ if(!c.plain){ fill(c.stripe); x.fillRect(h[0]-1.8,h[1]-R,3.6,R*2); } }
+    else { if(!c.plain){ fill(c.stripe); x.fillRect(h[0]-1.8,h[1]-R,3.6,5); } fill(sk[1]); x.beginPath(); x.ellipse(h[0],h[1]+2.8,4.6,4.4,0,0,P2); x.fill(); }
     x.restore();
     /* the cage */
     x.strokeStyle=c.mask; x.lineWidth=3; x.lineCap='round'; x.beginPath();

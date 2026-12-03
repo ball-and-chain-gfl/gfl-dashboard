@@ -11440,7 +11440,16 @@ const kitHex=c=>{ const s=String(c||'').trim(); if(/^#[0-9a-f]{6}$/i.test(s)) re
   const m=s.match(/rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/); return m?'#'+[m[1],m[2],m[3]].map(v=>Math.max(0,Math.min(255,+v)).toString(16).padStart(2,'0')).join(''):null; };
 const kitRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const kitLum=h=>{ const v=kitRGB(h); return (.299*v[0]+.587*v[1]+.114*v[2])/255; };
-const kitUniOk=u=>!!u&&['helmet','jersey','pants','trim'].every(k=>/^#[0-9a-f]{6}$/i.test(String(u[k]||'')));
+const KIT_PARTS=[['helmet','Helmet'],['jersey','Jersey'],['pants','Pants'],['arms','Arms'],['socks','Socks'],['shoes','Shoes']];
+const kitUniOk=u=>!!u&&KIT_PARTS.every(([k])=>/^#[0-9a-f]{6}$/i.test(String(u[k]||'')));
+/* an older saved uniform (one trim colour) in the six-colour shape */
+const kitUniUp=u=>!u?u:kitUniOk(u)?u:{helmet:u.helmet,jersey:u.jersey,pants:u.pants,arms:u.arms||u.trim||u.helmet,socks:u.socks||u.jersey,shoes:u.shoes||'#111318'};
+/* HOME DARK, AWAY LIGHT (user 12-03), the game's own rule: a home jersey no lighter than .5, an away one no darker than .75 */
+const KIT_HOME_MAX=.5, KIT_AWAY_MIN=.75;
+const kitMixH=(a,b,t)=>{ const x=kitRGB(a), y=kitRGB(b); return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
+function kitJersey(c,look){ const away=look==='away', ok=v=>away?kitLum(v)>=KIT_AWAY_MIN:kitLum(v)<=KIT_HOME_MAX; if(ok(c)) return c;
+  let lo=0, hi=1; for(let i=0;i<18;i++){ const m=(lo+hi)/2; if(ok(kitMixH(c,away?'#ffffff':'#000000',m))) hi=m; else lo=m; } return kitMixH(c,away?'#ffffff':'#000000',hi); }
+const kitFit=(path,v)=>/\.jersey$/.test(path)?kitJersey(v,path.split('.')[0]):v;
 const kitHSV=hex=>{ const [r,g,b]=kitRGB(hex).map(v=>v/255), mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn; let h=0;
   if(d){ h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; h*=60; if(h<0) h+=360; } return {h,s:mx?d/mx:0,v:mx}; };
 const kitFromHSV=(h,s,v)=>{ const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c, [r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
@@ -11452,7 +11461,7 @@ function kitOfTeam(tid){ let best=null;
   return best; }
 /* where an unsaved team starts: its logo's colour, with white or near-black beside it */
 function kitDefault(t){ const p=kitHex(_logoColorCache[t.id]||teamColor(t.id))||'#3f8fea', q=kitLum(p)>.55?'#111318':'#ffffff';
-  return {p,q,home:{helmet:p,jersey:p,pants:'#e8ebef',trim:q},away:{helmet:p,jersey:'#e8ebef',pants:p,trim:p}}; }
+  return {p,q,home:{helmet:p,jersey:kitJersey(p,'home'),pants:'#e8ebef',arms:q,socks:kitJersey(p,'home'),shoes:'#111318'},away:{helmet:p,jersey:'#eef0f3',pants:p,arms:p,socks:p,shoes:'#111318'}}; }
 /* the game's sprite file, loaded once */
 let KIT_SPR=null;
 function kitSprites(){ if(!KIT_SPR) KIT_SPR=fetch('/season/sprites.js').then(r=>{ if(!r.ok) throw 0; return r.text(); })
@@ -11467,34 +11476,36 @@ function kitPaint(){ if(!_kitEd) return; kitSprites().then(S=>{ if(!S||!_kitEd) 
     const bw=x1-x0+1, bh=y1-y0+1, k=Math.max(1,Math.floor(Math.min((cv.width-4)/bw,(cv.height-4)/bh)));
     x.drawImage(im,x0,y0,bw,bh,Math.round((cv.width-bw*k)/2),cv.height-2-bh*k,bw*k,bh*k); }); }); }
 /* the wheel: hue round it, richness out from the middle, at the slider's brightness */
-function kitWheelDraw(cv,v){ const N=cv.width, x=cv.getContext('2d'), im=x.createImageData(N,N), R=N/2;
+function kitWheelDraw(cv,v,fit){ fit=fit||(c=>c); const N=cv.width, x=cv.getContext('2d'), im=x.createImageData(N,N), R=N/2;
   for(let j=0;j<N;j++) for(let i=0;i<N;i++){ const dx=i-R+.5, dy=j-R+.5, d=Math.hypot(dx,dy); if(d>R) continue;
-    const c=kitRGB(kitFromHSV((Math.atan2(dy,dx)*180/Math.PI+360)%360,Math.min(1,d/R),v)), o=(j*N+i)*4;
+    const c=kitRGB(fit(kitFromHSV((Math.atan2(dy,dx)*180/Math.PI+360)%360,Math.min(1,d/R),v))), o=(j*N+i)*4;
     im.data[o]=c[0]; im.data[o+1]=c[1]; im.data[o+2]=c[2]; im.data[o+3]=d>R-1.5?Math.round(Math.max(0,R-d)/1.5*255):255; }
   x.putImageData(im,0,0); }
 const kitGet=path=>{ const [a,b]=path.split('.'); return b?_kitEd.draft[a][b]:_kitEd.draft[a]; };
 const kitPut=(path,v)=>{ const [a,b]=path.split('.'); if(b) _kitEd.draft[a][b]=v; else _kitEd.draft[a]=v; };
 /* while the wheel is being dragged: only the bits that show the colour change, so the drag isn't interrupted */
-function kitLive(){ if(!_kitEd||!_kitEd.open) return; const H=_kitEd.hsv, val=kitFromHSV(H.h,H.s,H.v); kitPut(_kitEd.open,val);
+function kitLive(){ if(!_kitEd||!_kitEd.open) return; const H=_kitEd.hsv, val=kitFit(_kitEd.open,kitFromHSV(H.h,H.s,H.v)); kitPut(_kitEd.open,val);
   const mk=document.querySelector('.kt-mk'); if(mk){ const a=H.h*Math.PI/180; mk.style.left=(50+Math.cos(a)*H.s*50)+'%'; mk.style.top=(50+Math.sin(a)*H.s*50)+'%'; mk.style.background=val; }
   document.querySelectorAll('.kt-chip[data-path="'+_kitEd.open+'"]').forEach(b=>b.style.setProperty('--c',val));
   const hx=document.querySelector('.kt-hex'); if(hx&&document.activeElement!==hx) hx.value=val;
   const hs=document.querySelector('.kt-row.open .kt-hx'); if(hs) hs.textContent=val.toUpperCase();
-  const sl=document.querySelector('.kt-v'); if(sl) sl.style.setProperty('--top',kitFromHSV(H.h,H.s,1));
+  const sl=document.querySelector('.kt-v'); if(sl){ sl.style.setProperty('--top',kitFit(_kitEd.open,kitFromHSV(H.h,H.s,1))); sl.style.setProperty('--bot',kitFit(_kitEd.open,'#000000')); }
   kitPaint(); }
 function kitWire(){ kitPaint(); const cv=document.querySelector('.kt-wheel'); if(!cv||!_kitEd||!_kitEd.open) return; const H=_kitEd.hsv;
-  kitWheelDraw(cv,H.v); kitLive();
+  kitWheelDraw(cv,H.v,c=>kitFit(_kitEd.open,c)); kitLive();
   const at=e=>{ const r=cv.getBoundingClientRect(), dx=e.clientX-r.left-r.width/2, dy=e.clientY-r.top-r.height/2;
     H.h=(Math.atan2(dy,dx)*180/Math.PI+360)%360; H.s=Math.min(1,Math.hypot(dx,dy)/(r.width/2)); kitLive(); };
   cv.onpointerdown=e=>{ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} if(H.v<.08) H.v=.85; at(e); cv.onpointermove=at; };
   cv.onpointerup=cv.onpointercancel=()=>{ cv.onpointermove=null; renderMyProfile(); }; }
 function kitEditorHTML(t){
-  if(!_kitEd||_kitEd.tid!==t.id){ const s=kitOfTeam(t.id); _kitEd={tid:t.id,tab:'home',open:null,hsv:null,draft:JSON.parse(JSON.stringify(s&&kitUniOk(s.home)&&kitUniOk(s.away)?s:kitDefault(t)))}; }
+  if(!_kitEd||_kitEd.tid!==t.id){ const s=kitOfTeam(t.id), up=s&&{...s,home:kitUniUp(s.home),away:kitUniUp(s.away)};
+    _kitEd={tid:t.id,tab:'home',open:null,hsv:null,draft:JSON.parse(JSON.stringify(up&&kitUniOk(up.home)&&kitUniOk(up.away)?up:kitDefault(t)))};
+    ['home','away'].forEach(w=>{ _kitEd.draft[w].jersey=kitJersey(_kitEd.draft[w].jersey,w); }); }
   const K=_kitEd.draft, U=K[_kitEd.tab], op=_kitEd.open, sw=[...new Set([K.p,K.q,'#ffffff','#e8ebef','#9aa1ab','#3d4049','#111318'])];
   const picker=path=>{ const H=_kitEd.hsv, val=kitGet(path);
     return `<div class="kt-pk"><div class="kt-wh"><canvas class="kt-wheel" width="440" height="440"></canvas><span class="kt-mk"></span></div>
-      <label class="kt-vrow"><span>Brightness</span><input type="range" class="kt-v" min="0" max="100" value="${Math.round(H.v*100)}" style="--top:${kitFromHSV(H.h,H.s,1)}" oninput="kitV(this.value)" onchange="renderMyProfile()"></label>
-      <div class="kt-sw">${sw.map(c=>`<button type="button" class="${c===val?'on':''}" style="--c:${c}" onclick="kitSet('${path}','${c}')" aria-label="${c}"></button>`).join('')}</div>
+      <label class="kt-vrow"><span>Brightness</span><input type="range" class="kt-v" min="0" max="100" value="${Math.round(H.v*100)}" style="--top:${kitFit(path,kitFromHSV(H.h,H.s,1))};--bot:${kitFit(path,'#000000')}" oninput="kitV(this.value)" onchange="renderMyProfile()"></label>
+      <div class="kt-sw">${[...new Set(sw.map(c=>kitFit(path,c)))].map(c=>`<button type="button" class="${c===val?'on':''}" style="--c:${c}" onclick="kitSet('${path}','${c}')" aria-label="${c}"></button>`).join('')}</div>
       <div class="kt-pk-a"><input class="kt-hex" value="${val}" maxlength="7" spellcheck="false" autocapitalize="off" onchange="kitHexIn(this.value)" aria-label="Hex color"><button type="button" class="mv-btn" onclick="kitOpen(null)">Done</button></div></div>`; };
   const row=(path,label)=>{ const val=kitGet(path);
     return `<div class="kt-row${op===path?' open':''}"><span class="kt-lab">${label}</span><button type="button" class="kt-chip" data-path="${path}" style="--c:${val}" onclick="kitOpen('${path}')" aria-label="${label}"></button><span class="kt-hx">${val.toUpperCase()}</span></div>${op===path?picker(path):''}`; };
@@ -11503,11 +11514,11 @@ function kitEditorHTML(t){
     <div class="kt-h">Team colors &amp; uniforms</div>
     <div class="kt-prev">${card('home')}${card('away')}</div>
     <div class="kt-sec">Team colors</div>${row('p','Primary')}${row('q','Secondary')}
-    <div class="kt-sec">${_kitEd.tab==='home'?'Home':'Away'} uniform</div>${row(_kitEd.tab+'.helmet','Helmet')}${row(_kitEd.tab+'.jersey','Jersey')}${row(_kitEd.tab+'.pants','Pants')}${row(_kitEd.tab+'.trim','Trim')}
+    <div class="kt-sec">${_kitEd.tab==='home'?'Home':'Away'} uniform</div>${KIT_PARTS.map(([k,l])=>row(_kitEd.tab+'.'+k,l)).join('')}
     <div class="kt-act"><button type="button" class="mv-btn" onclick="kitReset()">Reset to logo colors</button><button type="button" class="mv-btn kt-save" onclick="kitSave()">Save</button></div>
     <div class="kt-msg" id="kit-msg"></div></div>`; }
 function kitOpen(path){ if(!_kitEd) return; _kitEd.open=path&&_kitEd.open!==path?path:null; if(_kitEd.open) _kitEd.hsv=kitHSV(kitGet(_kitEd.open)); renderMyProfile(); }
-function kitSet(path,val){ if(!_kitEd) return; const v=kitHex(val); if(!v) return; kitPut(path,v); if(_kitEd.open===path) _kitEd.hsv=kitHSV(v); renderMyProfile(); }
+function kitSet(path,val){ if(!_kitEd) return; let v=kitHex(val); if(!v) return; v=kitFit(path,v); kitPut(path,v); if(_kitEd.open===path) _kitEd.hsv=kitHSV(v); renderMyProfile(); }
 function kitHexIn(val){ if(_kitEd&&_kitEd.open) kitSet(_kitEd.open,val); }
 function kitV(v){ if(!_kitEd||!_kitEd.hsv) return; _kitEd.hsv.v=Math.max(0,Math.min(100,+v||0))/100; kitLive(); }
 function kitTab(w){ if(!_kitEd) return; _kitEd.tab=w==='away'?'away':'home'; if(_kitEd.open&&_kitEd.open.includes('.')) _kitEd.open=null; renderMyProfile(); }
