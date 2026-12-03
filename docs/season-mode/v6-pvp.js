@@ -58,7 +58,9 @@ async function pvpAppend(id,rec,known){ let g=known?JSON.parse(JSON.stringify(kn
   const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.next!==rec.by||g.status==='done') throw new Error('superseded'); g.drives.push(rec); }
     g.next=rec.next; if(rec.done){ g.status='done'; } g.score={a:rec.after.score.a,b:rec.after.score.b}; await pvpSave(g,true); };
   try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); } await pvpBoxes(g);   /* both lists, every drive (12-02) */
-  if(g.status==='done'&&g.tour&&typeof tourReportGame==='function') tourReportGame(g).catch(()=>{}); return g; }
+  if(g.status==='done'&&g.tour&&typeof tourReportGame==='function') tourReportGame(g).catch(()=>{});
+  else if(g.tour&&typeof tourLiveScore==='function') tourLiveScore(g).catch(()=>{});   /* the live score, for everybody (12-03) */
+  return g; }
 
 /* head to head is its own mode: while a team is being built for it or a game of it is on, the season's labels, bench
    and share card stay out of it */
