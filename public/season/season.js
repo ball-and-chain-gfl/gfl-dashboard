@@ -724,15 +724,27 @@ function pxTrophy(cv){ const W=24,H=30; cv.width=W; cv.height=H; const x=cv.getC
   P(5,2,14,2,'#fff4c2'); P(4,4,16,8,'#F0CE26'); P(5,12,14,3,'#e0b43a'); P(7,15,10,2,'#c99a1e'); P(10,17,4,4,'#d9a514'); P(7,21,10,2,'#e0b43a'); P(5,23,14,5,'#3a2a12'); P(6,24,12,3,'#4a3618');
   P(1,5,3,2,'#F0CE26'); P(0,6,2,4,'#F0CE26'); P(1,10,4,2,'#e0b43a'); P(20,5,3,2,'#F0CE26'); P(22,6,2,4,'#F0CE26'); P(19,10,4,2,'#e0b43a'); P(7,5,2,6,'#fff4c2'); P(9,25,6,1,'#F0CE26'); return cv; }
 function paintTrophies(){ document.querySelectorAll('canvas.trophy').forEach(pxTrophy); }
-function trophyCaseHTML(back){ const L=trophies();
+/* three tabs (user 12-03): GFL Seasons titles, tournaments (titles and every finish), head-to-head records */
+let TRO_TAB='sea';
+function trophyCaseHTML(back){ const L=trophies(), tabs=[['sea','Seasons'],['tour','Tournaments'],['h2h','Head to head']];
   return `<div class="tro-top"><button class="lv" id="tro-back">${back||'Back'}</button><span class="tag">Trophy case · ${L.length} title${L.length===1?'':'s'}</span></div>
-    ${L.length?L.map(T=>T.kind==='tour'&&typeof tourTrophyHTML==='function'?tourTrophyHTML(T):`<div class="tro" style="--p:${T.col||'#3f8fea'}"><div class="tro-h"><canvas class="trophy"></canvas><div><span class="tag">${esc(T.league)} season · ${T.teams} teams</span><b>${esc(T.name)}</b><em>${T.rec} · ${T.pf} for, ${T.pa} against${T.final?` · won the final ${T.final.m}–${T.final.t} over ${esc(T.final.opp)}`:''}</em><small>${new Date(T.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></div></div>
+    <div class="lg-tabs tro-tabs">${tabs.map(([k,l])=>`<button type="button" data-trt="${k}" class="${k===TRO_TAB?'on':''}">${l}</button>`).join('')}</div><div class="tro-pane" id="tro-pane"></div>`; }
+function seasonTrophyHTML(T){ return `<div class="tro" style="--p:${T.col||'#3f8fea'}"><div class="tro-h"><canvas class="trophy"></canvas><div><span class="tag">${esc(T.league)} season · ${T.teams} teams</span><b>${esc(T.name)}</b><em>${T.rec} · ${T.pf} for, ${T.pa} against${T.final?` · won the final ${T.final.m}–${T.final.t} over ${esc(T.final.opp)}`:''}</em><small>${new Date(T.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></div></div>
       ${T.mvp?`<div class="tro-mvp"><img src="${SHOT(T.mvp.id)}" alt=""><div><span class="tag">Season MVP</span><b>${esc(T.mvp.n)} <small>${T.mvp.pos} · ${T.mvp.r}</small></b><em>${esc(T.mvp.lines[0])}</em></div></div>`:''}
       <div class="tro-five">${T.roster.map(p=>`<div class="t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>
-      ${T.leaders&&T.leaders.length?`<div class="tro-ld">${T.leaders.map(l=>`<div><b>${l.v}</b><span>${l.l} · ${esc(lastN(l.n))}</span></div>`).join('')}</div>`:''}</div>`).join(''):'<div class="lg-empty">No titles yet. Win a season and it goes here.</div>'}`; }
+      ${T.leaders&&T.leaders.length?`<div class="tro-ld">${T.leaders.map(l=>`<div><b>${l.v}</b><span>${l.l} · ${esc(lastN(l.n))}</span></div>`).join('')}</div>`:''}</div>`; }
+function troPane(){ const P=$('#tro-pane'); if(!P) return; const L=trophies(), tab=TRO_TAB, live=()=>P.isConnected&&TRO_TAB===tab;
+  document.querySelectorAll('[data-trt]').forEach(b=>b.classList.toggle('on',b.dataset.trt===tab));
+  if(tab==='sea'){ const S=L.filter(t=>!t.kind); P.innerHTML=S.length?S.map(seasonTrophyHTML).join(''):'<div class="lg-empty">No titles yet. Win a season and it goes here.</div>'; return paintTrophies(); }
+  if(tab==='tour'){ const S=L.filter(t=>t.kind==='tour'&&typeof tourTrophyHTML==='function'), cards=S.map(tourTrophyHTML).join('');
+    P.innerHTML=cards+'<div id="tro-fin"><div class="lg-empty">Loading</div></div>'; paintTrophies();
+    const none='<div class="lg-empty">No tournaments yet</div>';
+    (typeof tourPlacesHTML==='function'?tourPlacesHTML():Promise.resolve('')).then(h=>{ if(!live()) return; const e=$('#tro-fin'); if(e) e.innerHTML=h||(cards?'':none); }).catch(()=>{ const e=$('#tro-fin'); if(e) e.innerHTML=cards?'':none; }); return; }
+  P.innerHTML='<div class="lg-empty">Loading</div>';
+  (typeof pvpRecordsHTML==='function'?pvpRecordsHTML():Promise.resolve('')).then(h=>{ if(live()) P.innerHTML=h||'<div class="lg-empty">No head-to-head games yet</div>'; }).catch(()=>{ if(live()) P.innerHTML='<div class="lg-empty">Couldn’t load your records</div>'; }); }
 function openTrophies(from){ const body=from==='setup'?$('#scr-match'):$('#scr-hub .hb-body'); if(!body) return;
-  body.innerHTML=from==='setup'?`<div class="tro-wrap">${trophyCaseHTML('Back')}<div id="tro-h2h"></div></div>`:trophyCaseHTML('Back to the season')+'<div id="tro-h2h"></div>'; paintTrophies();
-  if(typeof pvpRecordsHTML==='function') pvpRecordsHTML().then(h=>{ const e=$('#tro-h2h'); if(e) e.innerHTML=h; }).catch(()=>{});
+  body.innerHTML=from==='setup'?`<div class="tro-wrap">${trophyCaseHTML('Back')}</div>`:trophyCaseHTML('Back to the season'); troPane();
+  document.querySelectorAll('[data-trt]').forEach(b=>b.onclick=()=>{ TRO_TAB=b.dataset.trt; troPane(); });
   $('#tro-back').onclick=()=>from==='setup'?setupScreen():hub(HUBTAB); }
 /* a burst of confetti over the title screen */
 const confettiHTML=()=>`<div class="cft">${Array.from({length:42},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#F0CE26','#FDFEFC','#4ade80','#4C9EFF','#FF8E1C','#D9325E'][i%6]};animation-delay:${(i%14)*.18}s;animation-duration:${2.6+(i%5)*.5}s"></i>`).join('')}</div>`;

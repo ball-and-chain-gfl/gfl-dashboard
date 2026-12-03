@@ -55,6 +55,8 @@ for (const n of [4, 6, 8, 10, 12]) {
   ok(n + ' teams: the higher seed is home in every game', ko.every(g => sn(T, g.a) < sn(T, g.b)), true);
   ok(n + ' teams: every game is due two days after it is made', ko.every(g => g.due - g.at === 2 * 864e5), true);
 }
+{ const T = mkT(6, 'random'); X.tBegin(T, 1e12); play(T); const pl = X.tSummary(T).pl, by = p => Object.keys(pl).filter(t => pl[t].p === p).map(t => sn(T, t)).sort();
+  ok('every team finish is kept: champion, runner-up, semifinals, first round', [by('Champion'), by('Runner-up'), by('Semifinals'), by('First round'), pl[T.seeds[0]].rec], [[1], [2], [3, 4], [5, 6], '2–0']); }
 { const T = mkT(8, 'manual'); X.tBegin(T, 1e12); ok('manual seeding waits for the BFT with no games made', { st: T.status, games: T.games.length }, { st: 'seeding', games: 0 }); }
 
 console.log(NL + 'the group stage');

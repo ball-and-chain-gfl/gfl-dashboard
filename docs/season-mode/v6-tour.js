@@ -105,7 +105,11 @@ function tRecord(T,tid){ let w=0,l=0; (T.games||[]).forEach(g=>{ if(!g.res||(g.a
 function tSummary(T){ if(!T||T.status!=='done') return null; const R=tTree(T), f=R[R.length-1][0], G=f.game, w=T.champ, lo=f.a===w?f.b:f.a, tm=T.teams[w]||{}, ot=T.teams[lo]||{};
   const ws=G&&G.res?(G.a===w?[G.res.a,G.res.b]:[G.res.b,G.res.a]):null;
   return {id:T.id,size:T.size,done:T.done,champ:{tid:w,name:tm.name,logo:tm.logo||null},opp:{tid:lo,name:ot.name,logo:ot.logo||null},
-    final:ws?{m:ws[0],t:ws[1],ff:!!G.res.ff}:null,rec:tRecord(T,w),five:((tm.team&&tm.team.five)||[]).map(p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r}))}; }
+    final:ws?{m:ws[0],t:ws[1],ff:!!G.res.ff}:null,rec:tRecord(T,w),five:((tm.team&&tm.team.five)||[]).map(p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r})),pl:tPlaces(T,R)}; }
+/* how far each team got: Champion, Runner-up, or the round it went out in; with its record and name then */
+function tPlaces(T,R){ R=R||tTree(T); const out={}, set=(t,p)=>{ if(t==null) return; const x=T.teams[t]||{}; out[t]={p,rec:tRecord(T,t),name:x.name||'',logo:x.logo||null}; };
+  R.forEach((rd,r)=>rd.forEach(m=>{ if(m.bye||m.w==null) return; const lo=m.w===m.a?m.b:m.a; set(lo,r===R.length-1?'Runner-up':tRoundName(R,r)); }));
+  if(T.champ!=null) set(T.champ,'Champion'); return out; }
 /* the stats: every player's lines added up, and every team's defense from what the other side's offense did */
 function tLeaders(T){ const P={}, D={};
   (T.games||[]).forEach(g=>{ const r=g.res; if(!r||!r.box) return;
@@ -176,6 +180,12 @@ function tourTrophySync(){ const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]
   if(ch){ L.sort((a,b)=>(b.at||b.d||0)-(a.at||a.d||0)); try{ localStorage.setItem(TROPHY_KEY,JSON.stringify(L.slice(0,60))); }catch(e){} } }
 function tourTrophyHTML(T){ return `<div class="tro" style="--p:#F0CE26"><div class="tro-h"><canvas class="trophy"></canvas><div><span class="tag">Tournament · ${T.teams} teams</span><b>${esc(T.name)}</b><em>${T.rec}${T.final?` · won the final ${T.final.ff?'by forfeit':T.final.m+'–'+T.final.t} over ${esc(T.final.opp)}`:''}</em><small>${new Date(T.at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></div></div>
   ${T.roster&&T.roster.length?`<div class="tro-five">${T.roster.map(p=>`<div class="t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>`:''}</div>`; }
+
+async function tourPlacesHTML(){ if(!TOUR_OK) try{ await tourGet(); }catch(e){ return ''; }
+  const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s&&!all.some(h=>h.id===s.id)) all.push(s); }
+  const mine=all.filter(s=>s&&s.pl&&s.pl[me]).sort((a,b)=>(b.done||0)-(a.done||0)); if(!mine.length) return '';
+  return `<div class="sh">Tournament <b>finishes</b></div><div class="pv-list">${mine.map(s=>{ const x=s.pl[me], top=x.p==='Champion';
+    return `<div class="pv-g pv-r${top?' you':''}"><span class="pv-c">${crest({name:x.name,logo:x.logo})}</span><span class="pv-t"><b>${esc(x.p)}</b><small>${s.size} teams · ${new Date(s.done||Date.now()).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></span><b class="pv-wl">${x.rec}</b></div>`; }).join('')}</div>`; }
 
 /* ═══ THE MENU TILE ═══ */
 function tourTile(){ if(!TOUR_OK) return ''; const T=TOUR, live=tourLive(T), adm=tourAdmin();
