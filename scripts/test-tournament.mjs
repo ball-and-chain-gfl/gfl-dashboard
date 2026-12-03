@@ -128,10 +128,12 @@ ok('tournament film is kept per drive for spectators, read first, and cleared wh
     vm.runInContext(A.slice(A.indexOf('const kitRGB='), A.indexOf('const KIT_PARTS=')) + A.slice(A.indexOf('const KIT_PARTS='), A.indexOf('function kitOfTeam(tid)')) +'; this.J=kitJersey; this.L=kitLum; this.up=kitUniUp;', c);
     const h = c.J('#f0ce26', 'home'), a = c.J('#1c5cae', 'away');
     ok('home jerseys stay dark, away jerseys light, in their own hue (dashboard)', [c.L(h) <= .5, c.L(a) >= .75, c.J('#1c5cae', 'home'), c.J('#eef0f3', 'away')], [true, true, '#1c5cae', '#eef0f3']);
-    ok('an older saved uniform comes up to six colours', c.up({ helmet: '#111111', jersey: '#222222', pants: '#333333', trim: '#444444' }), { helmet: '#111111', jersey: '#222222', pants: '#333333', arms: '#444444', socks: '#222222', shoes: '#111318' }); }
+    ok('an older saved uniform comes up to six colours', c.up({ helmet: '#111111', jersey: '#222222', pants: '#333333', trim: '#444444' }), { stripeOn: false, stripe: '#444444', helmet: '#111111', jersey: '#222222', pants: '#333333', arms: '#444444', socks: '#222222', shoes: '#111318' }); }
   { const SPs = fs.readFileSync(new URL('../public/season/sprites.js', import.meta.url), 'utf8'), c = vm.createContext({ Math, Number, String, parseInt, URLSearchParams, location: { search: '' } });
     vm.runInContext(SPs.slice(0, SPs.indexOf('/* put the kits on')) + '; this.U=uniKit; this.L=lumC;', c);
     const k = c.U({ helmet: '#7a182c', jersey: '#f0ce26', pants: '#e8ebef', arms: '#111318', socks: '#7a182c', shoes: '#ffffff' }, 'home');
+    const ks = c.U({ helmet: '#7a182c', stripeOn: true, stripe: '#ffffff', jersey: '#111111', pants: '#e8ebef', arms: '#111318', socks: '#7a182c', shoes: '#ffffff' }, 'home');
+    ok('a helmet stripe, switched on, in its own colour', [ks.plain, ks.stripe], [0, '#ffffff']);
     ok('in the game: one-colour helmet, arms, socks and shoes of their own, and the home jersey kept dark', [k.plain, k.acc, k.sock[1], k.shoe[0], c.L(k.jersey[1]) <= .5], [1, '#111318', '#7a182c', '#ffffff', true]); }
   ok('the stats bars wear each team color, not gold', src.includes('data-tcol="${r.tid}"') && src.includes('tColorize(T);'), true); }
 ok('the bracket: round tabs on the round being played, full-width game cards, the whole bracket small with Watch and Play', [src.includes('<div class="br-rd${R.length'), src.includes('if(R[r].some(m=>!m.bye&&m.w==null)) return r;'), src.includes('class="br-m'), src.includes('class="kt-wrap"'), src.includes('function tBracketHero(T,proj)'), src.includes('data-play="${G.k}"')], [true, true, true, true, true, true]);

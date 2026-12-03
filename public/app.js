@@ -11443,7 +11443,7 @@ const kitLum=h=>{ const v=kitRGB(h); return (.299*v[0]+.587*v[1]+.114*v[2])/255;
 const KIT_PARTS=[['helmet','Helmet'],['jersey','Jersey'],['pants','Pants'],['arms','Arms'],['socks','Socks'],['shoes','Shoes']];
 const kitUniOk=u=>!!u&&KIT_PARTS.every(([k])=>/^#[0-9a-f]{6}$/i.test(String(u[k]||'')));
 /* an older saved uniform (one trim colour) in the six-colour shape */
-const kitUniUp=u=>!u?u:kitUniOk(u)?u:{helmet:u.helmet,jersey:u.jersey,pants:u.pants,arms:u.arms||u.trim||u.helmet,socks:u.socks||u.jersey,shoes:u.shoes||'#111318'};
+const kitUniUp=u=>!u?u:kitUniOk(u)?u:{stripeOn:false,stripe:u.trim||u.helmet,helmet:u.helmet,jersey:u.jersey,pants:u.pants,arms:u.arms||u.trim||u.helmet,socks:u.socks||u.jersey,shoes:u.shoes||'#111318'};
 /* HOME DARK, AWAY LIGHT (user 12-03), the game's own rule: a home jersey no lighter than .5, an away one no darker than .75 */
 const KIT_HOME_MAX=.5, KIT_AWAY_MIN=.75;
 const kitMixH=(a,b,t)=>{ const x=kitRGB(a), y=kitRGB(b); return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
@@ -11461,7 +11461,7 @@ function kitOfTeam(tid){ let best=null;
   return best; }
 /* where an unsaved team starts: its logo's colour, with white or near-black beside it */
 function kitDefault(t){ const p=kitHex(_logoColorCache[t.id]||teamColor(t.id))||'#3f8fea', q=kitLum(p)>.55?'#111318':'#ffffff';
-  return {p,q,home:{helmet:p,jersey:kitJersey(p,'home'),pants:'#e8ebef',arms:q,socks:kitJersey(p,'home'),shoes:'#111318'},away:{helmet:p,jersey:'#eef0f3',pants:p,arms:p,socks:p,shoes:'#111318'}}; }
+  return {p,q,home:{helmet:p,stripeOn:false,stripe:q,jersey:kitJersey(p,'home'),pants:'#e8ebef',arms:q,socks:kitJersey(p,'home'),shoes:'#111318'},away:{helmet:p,stripeOn:false,stripe:q==='#ffffff'?'#ffffff':p,jersey:'#eef0f3',pants:p,arms:p,socks:p,shoes:'#111318'}}; }
 /* the game's sprite file, loaded once */
 let KIT_SPR=null;
 function kitSprites(){ if(!KIT_SPR) KIT_SPR=fetch('/season/sprites.js').then(r=>{ if(!r.ok) throw 0; return r.text(); })
@@ -11514,13 +11514,15 @@ function kitEditorHTML(t){
     <div class="kt-h">Team colors &amp; uniforms</div>
     <div class="kt-prev">${card('home')}${card('away')}</div>
     <div class="kt-sec">Team colors</div>${row('p','Primary')}${row('q','Secondary')}
-    <div class="kt-sec">${_kitEd.tab==='home'?'Home':'Away'} uniform</div>${KIT_PARTS.map(([k,l])=>row(_kitEd.tab+'.'+k,l)).join('')}
+    <div class="kt-sec">${_kitEd.tab==='home'?'Home':'Away'} uniform</div>${KIT_PARTS.map(([k,l])=>row(_kitEd.tab+'.'+k,l)+(k==='helmet'?`<label class="kt-chk"><input type="checkbox"${U.stripeOn?' checked':''} onchange="kitStripe(this.checked)"><span>Stripe</span></label>`+(U.stripeOn?row(_kitEd.tab+'.stripe','Stripe color'):''):'')).join('')}
     <div class="kt-act"><button type="button" class="mv-btn" onclick="kitReset()">Reset to logo colors</button><button type="button" class="mv-btn kt-save" onclick="kitSave()">Save</button></div>
     <div class="kt-msg" id="kit-msg"></div></div>`; }
 function kitOpen(path){ if(!_kitEd) return; _kitEd.open=path&&_kitEd.open!==path?path:null; if(_kitEd.open) _kitEd.hsv=kitHSV(kitGet(_kitEd.open)); renderMyProfile(); }
 function kitSet(path,val){ if(!_kitEd) return; let v=kitHex(val); if(!v) return; v=kitFit(path,v); kitPut(path,v); if(_kitEd.open===path) _kitEd.hsv=kitHSV(v); renderMyProfile(); }
 function kitHexIn(val){ if(_kitEd&&_kitEd.open) kitSet(_kitEd.open,val); }
 function kitV(v){ if(!_kitEd||!_kitEd.hsv) return; _kitEd.hsv.v=Math.max(0,Math.min(100,+v||0))/100; kitLive(); }
+function kitStripe(on){ if(!_kitEd) return; const u=_kitEd.draft[_kitEd.tab]; u.stripeOn=!!on; if(!/^#[0-9a-f]{6}$/i.test(u.stripe||'')) u.stripe=_kitEd.draft.q||'#ffffff';
+  if(!on&&_kitEd.open===_kitEd.tab+'.stripe') _kitEd.open=null; renderMyProfile(); }
 function kitTab(w){ if(!_kitEd) return; _kitEd.tab=w==='away'?'away':'home'; if(_kitEd.open&&_kitEd.open.includes('.')) _kitEd.open=null; renderMyProfile(); }
 function kitReset(){ if(!_kitEd) return; const t=_teams.find(x=>x.id===_kitEd.tid); if(t){ _kitEd.draft=kitDefault(t); _kitEd.open=null; } renderMyProfile(); }
 async function kitSave(){ if(!_kitEd||!_me||String(_me.teamId||'')!==String(_kitEd.tid)) return; const k=Object.assign({},_kitEd.draft,{at:Date.now()}), msg=document.getElementById('kit-msg');

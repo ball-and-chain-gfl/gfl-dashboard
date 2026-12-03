@@ -46,7 +46,8 @@ function jerseyFit(c,look){ const away=look==='away', ok=v=>away?lumC(v)>=JERSEY
 function kitOf(tid){ const k=tid==null?null:KIT_CUSTOM[String(tid)]; return k&&typeof k==='object'?k:null; }
 function kitCols(tid){ const k=kitOf(tid); return k&&isHexC(k.p)&&isHexC(k.q)?[k.p,k.q]:null; }
 function uniKit(u,look){ const ar=isHexC(u.arms)?u.arms:u.trim, so=isHexC(u.socks)?u.socks:u.jersey, sh=isHexC(u.shoes)?u.shoes:'#0f0f12', j=jerseyFit(u.jersey,look);
-  return {look,jersey:tri(j),pants:tri(u.pants),helmet:tri(u.helmet),stripe:u.helmet,plain:1,acc:ar,pstripe:ar,sock:tri(so),band:'#f4f6f8',glove:[mixC(ar,'#000000',.3),ar],mask:'#c9ced5',num:ar,shoe:[sh,mixC(sh,'#ffffff',.28)]}; }
+  const st=!!u.stripeOn&&isHexC(u.stripe);
+  return {look,jersey:tri(j),pants:tri(u.pants),helmet:tri(u.helmet),stripe:st?u.stripe:u.helmet,plain:st?0:1,acc:ar,pstripe:ar,sock:tri(so),band:'#f4f6f8',glove:[mixC(ar,'#000000',.3),ar],mask:'#c9ced5',num:ar,shoe:[sh,mixC(sh,'#ffffff',.28)]}; }
 /* the two sides for a game, by team id: chosen colours over the logo's, chosen uniforms over the made ones */
 function dressTeams(home,away,hTid,aTid){ const hc=kitCols(hTid)||home, ac=kitCols(aTid)||away; let [h,a]=dressFor(hc,ac);
   const kh=kitOf(hTid), ka=kitOf(aTid); if(kh&&isUni(kh.home)) h=uniKit(kh.home,'home'); if(ka&&isUni(ka.away)) a=uniKit(ka.away,'away'); return [h,a]; }
