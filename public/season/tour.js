@@ -265,7 +265,7 @@ function tourJoin(){ const T=TOUR; if(!tourCanJoin(T)) return;
   pvpBuild(T.rules,async team=>{ let made=[];
     try{ const N=await tourWrite(F=>{ made=[]; const me=pvpTid(); if(!F||F.id!==T.id||F.status!=='join') throw new Error('closed'); if(F.teams[me]) return null;
         if(F.invite==='direct'&&!(F.invited||[]).includes(me)) throw new Error('closed'); if(F.order.length>=F.size) throw new Error('full');
-        F.teams[me]={tid:me,name:ME.name,logo:ME.logo||null,team,at:Date.now()}; F.order.push(me); if(F.order.length>=F.size) made=tBegin(F,Date.now()); return F; });
+        F.teams[me]={tid:me,name:ME.name,logo:ME.logo||null,abbrev:pvpAbbr(me)||null,team,at:Date.now()}; F.order.push(me); if(F.order.length>=F.size) made=tBegin(F,Date.now()); return F; });
       if(N&&made.length) await tMakeAll(N,made); toastS('You’re in'); }
     catch(e){ toastS(e.message==='full'?'The tournament is full':e.message==='closed'?'Joining has closed':'Couldn’t join'); }
     tourOpen(); },()=>tourOpen()); }
@@ -355,7 +355,7 @@ function tBracketHero(T,proj){ const R=tTree(T), nR=R.length; let cur=nR-1; for(
   const live=proj?(T.games||[]).filter(g=>g.grp!=null&&!g.res&&g.live).length:R[cur].filter(m=>m.game&&!m.game.res&&m.game.live).length;
   const sub=proj?'If the groups ended now':T.status==='done'?'Final':tRoundName(R,cur), lv=live?`<span class="br-live">${live} live</span>`:'';
   return `<div class="br-hero">${sceneImg('playoff')}<div class="br-hi"><b class="br-ht">${proj?'Projected':'Bracket'}</b><span class="br-hs">${esc(sub)}${lv}</span></div>${tPrize(T.prize)?`<div class="br-hp"><canvas class="trophy"></canvas><b>${tPrizeTxt(T)}</b><small>to the winner</small></div>`:''}</div>`; }
-function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>AB[t]||ini(((T.teams[t]||{}).name)||''), R=tTree(T), me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, sn=t=>T.seeds.indexOf(t)+1, nR=R.length, names=R.map((_,r)=>tRoundName(R,r));
+function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev)||(typeof pvpAbbr==='function'&&pvpAbbr(t))||AB[t]||ini(((T.teams[t]||{}).name)||''),   /* ESPN's abbreviation first (user 12-03) */ R=tTree(T), me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, sn=t=>T.seeds.indexOf(t)+1, nR=R.length, names=R.map((_,r)=>tRoundName(R,r));
   const num=R.map(rd=>{ let n=0; return rd.map(m=>m.bye?0:++n); }), real=r=>R[r].filter(m=>!m.bye).length;
   const label=(r,i)=>real(r)>1?tOneGame(names[r])+' '+num[r][i]:tOneGame(names[r]);
   const cur=(()=>{ for(let r=0;r<nR;r++) if(R[r].some(m=>!m.bye&&m.w==null)) return r; return nR-1; })();

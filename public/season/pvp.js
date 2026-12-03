@@ -33,6 +33,8 @@ const pvpLoad=id=>pvpGet(PVP_NS+'_'+id);
 const pvpSave=(g,guard)=>{ g.updated=Date.now(); return pvpPut(PVP_NS+'_'+g.id,g,PVP_NS,guard); };
 const pvpTid=()=>String(new URLSearchParams(location.search).get('team')||(ME&&ME.teamId)||'');
 const pvpMe=()=>({tid:pvpTid(),name:ME.name,logo:ME.logo||null});
+/* a team's ESPN abbreviation, as the dashboard has it (the league list's fourth field) */
+const pvpAbbr=tid=>{ const x=(PVP_LEAGUE||[]).find(e=>String(e[0])===String(tid)); return (x&&x[3])||''; };
 const pvpRoleOf=g=>g.a.tid===pvpTid()?'a':'b';
 /* the seen marker: how many of a game's drives this device has already shown */
 const pvpSeenGet=id=>{ try{ return +localStorage.getItem('gfl-pvp-seen-'+id)||0; }catch(e){ return 0; } };

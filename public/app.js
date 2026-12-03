@@ -10210,7 +10210,7 @@ function renderSeason(){
   setTimeout(()=>{ _seasonOpenPvp=false; _seasonOpenTour=false; },0);
   /* the game is handed your team as it is now (its name and logo here), so a rename or a new picture shows up in new seasons */
   const tid=(_me&&_me.teamId)||'', cur=_teams.find(t=>String(t.id)===String(tid)), lg=cur&&_logoMap[cur.id];
-  const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'']));
+  const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'',t.abbrev||'']));
   el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
 }
 const isTestProfile=()=>!!_me&&_me.k1===TEST_PROFILE;
