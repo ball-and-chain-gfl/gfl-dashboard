@@ -189,14 +189,20 @@ async function tFilmSweep(id){ const pre=PVP_NS+'film_tr'+id, base='projects/'+P
 async function tourLiveScore(g){ if(!g||!g.tour||g.status==='done') return; const L=(g.drives||[])[g.drives.length-1]; if(!L||!L.after) return;
   const live={a:(g.score&&g.score.a)||0,b:(g.score&&g.score.b)||0,q:L.after.q||1,clock:L.after.clock||0,n:g.drives.length,at:Date.now()};
   await tourWrite(T=>{ if(!T||T.id!==g.tour.id) return null; const G=(T.games||[]).find(x=>x.k===g.tour.k); if(!G||G.res||(G.live&&G.live.n>=live.n)) return null; G.live=live; return T; }); }
+/* a phone that loads a tournament game and finds the bracket behind it (a drive whose score never got there) puts it right:
+   once per drive, and only when its own copy of the bracket is behind (user 12-03) */
+const TOUR_HEALED=new Set();
+function tourHeal(g){ if(!g||!g.tour||!TOUR||TOUR.id!==g.tour.id) return; const G=(TOUR.games||[]).find(x=>x.k===g.tour.k), n=(g.drives||[]).length; if(!G||G.res||!n) return;
+  const done=g.status==='done'; if(!done&&G.live&&G.live.n>=n) return; const key=g.id+':'+n+(done?':done':''); if(TOUR_HEALED.has(key)) return; TOUR_HEALED.add(key);
+  (done?tourReportGame(g):tourLiveScore(g)).catch(()=>{}); }
 const tClock=s=>{ s=Math.max(0,Math.round(Number(s)||0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 const tLiveTxt=L=>L?(L.q>4?'OT':'Q'+L.q)+' '+tClock(L.clock):'';
 /* how much of the game is left (user 12-03): the rest of this quarter and every quarter after it; overtime has no end time */
 const tGameLeft=(L,qlen)=>!L?'':L.q>4?'Overtime':tClock((4-(L.q||1))*(Number(qlen)||TOUR_QLEN)+(Number(L.clock)||0))+' left';
 const tLeftTxt=G=>{ const h=Math.max(0,Math.ceil(((G&&G.due)||0)-Date.now())/36e5|0); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };
 let TOUR_POLL=null, TOUR_POLLN=0;
-function tourLivePoll(T){ clearTimeout(TOUR_POLL); if(!(T&&(T.games||[]).some(g=>!g.res&&g.live))||++TOUR_POLLN>20) return;
-  TOUR_POLL=setTimeout(async()=>{ if(!$('#scr-hub.on')||!$('#tr-root')) return; try{ await tourGet(); }catch(e){ return; } if($('#scr-hub.on')&&$('#tr-root')&&tourLive(TOUR)) tourView(); },60000); }
+function tourLivePoll(T){ clearTimeout(TOUR_POLL); if(!(T&&(T.games||[]).some(g=>!g.res&&g.live))||TOUR_POLLN>=20) return;
+  TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++; if(!$('#scr-hub.on')||!$('#tr-root')) return; try{ await tourGet(); }catch(e){ return; } if($('#scr-hub.on')&&$('#tr-root')&&tourLive(TOUR)) tourView(); },60000); }
 
 /* ═══ THE TROPHY CASE ═══ a tournament you won goes in with your season titles */
 function tourTrophySync(){ const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s) all.push(s); }

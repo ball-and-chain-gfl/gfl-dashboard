@@ -174,7 +174,15 @@ console.log(NL + 'the whole league hears when one starts and ends');
     { const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8');
       ok('fourth down keeps the timeout button, and it calls the timeout', [/if\(pre&&S\.fourth\)\{[\s\S]{0,500}id="tmo"/.test(eng), eng.includes("$('#fg').onclick=()=>fg&&MATCH.kick(fgd); $('#tmo').onclick=()=>MATCH.timeout();")], [true, true]);
       ok('between plays the clocks run fast, but real time while walking back to the line', mat.includes('const PLAYCLOCK=40, RUNOFF=6;')&&mat.includes("dt*(GAME.S.phase==='regroup'?1:RUNOFF)"), true); }
-    ok('watched to the end marks a game fully seen', mat.includes('pvpSeen(P.id,PVP_SEEN_ALL); M.q=5; bug(); return final();'), true); }
+    ok('watched to the end marks a game fully seen', mat.includes('pvpSeen(P.id,PVP_SEEN_ALL); M.q=5; bug(); return final();'), true);
+    { const a = tr.indexOf('const TOUR_HEALED='), b = tr.indexOf('const tClock='), calls = [];
+      const mk = new Function('TOUR', 'tourLiveScore', 'tourReportGame', tr.slice(a, b) + ' return tourHeal;');
+      const T = { id: 't', games: [{ k: 'k1', live: { n: 3 } }, { k: 'k2', live: { n: 9 } }, { k: 'k3', res: { a: 1 } }, { k: 'k4', live: { n: 5 } }] };
+      const heal = mk(T, g => { calls.push('live:' + g.id); return Promise.resolve(); }, g => { calls.push('res:' + g.id); return Promise.resolve(); });
+      const gm = (id, k, n, st) => ({ id, tour: { id: 't', k }, drives: Array(n).fill({}), status: st || 'active' });
+      heal(gm('g1', 'k1', 4)); heal(gm('g1', 'k1', 4)); heal(gm('g2', 'k2', 9)); heal(gm('g3', 'k3', 12, 'done')); heal(gm('g4', 'k4', 8, 'done')); heal({ ...gm('g5', 'k1', 4), tour: { id: 'other', k: 'k1' } });
+      ok('a bracket behind its game catches up once per drive; up to date or finished games are left alone', calls, ['live:g1', 'res:g4']); }
+    ok('the tournament score is saved before the lists, and any game load can repair it', [/tourLiveScore\(g\)\.catch\(\(\)=>\{\}\);[^\n]*\n\s*await pvpBoxes\(g\);/.test(pvp), pvp.includes("if(g&&g.tour&&typeof tourHeal==='function') tourHeal(g); return g;"), tr.includes('TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++;')], [true, true, true]); }
   ok('a drive updates both lists; a stale entry heals when its game opens', [pvp.includes('await pvpBoxes(g);   /* both lists, every drive'), pvp.includes("if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me')")], [true, true]);
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');

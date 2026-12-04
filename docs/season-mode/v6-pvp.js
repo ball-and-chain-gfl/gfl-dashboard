@@ -29,7 +29,7 @@ async function pvpPut(id,obj,kind,guard){ const g=guard&&PVP_UT[id]?'&currentDoc
 /* TESTS NEVER TOUCH REAL GAMES: with ?pvptest=1 every game and list lives under its own names (pvptest_, pvptestbox_), and the
    homepage never reads those */
 const PVP_NS=new URLSearchParams(location.search).get('pvptest')?'pvptest':'pvp';
-const pvpLoad=id=>pvpGet(PVP_NS+'_'+id);
+const pvpLoad=id=>pvpGet(PVP_NS+'_'+id).then(g=>{ if(g&&g.tour&&typeof tourHeal==='function') tourHeal(g); return g; });   /* a bracket behind the game catches up (12-03) */
 const pvpSave=(g,guard)=>{ g.updated=Date.now(); return pvpPut(PVP_NS+'_'+g.id,g,PVP_NS,guard); };
 const pvpTid=()=>String(new URLSearchParams(location.search).get('team')||(ME&&ME.teamId)||'');
 const pvpMe=()=>({tid:pvpTid(),name:ME.name,logo:ME.logo||null});
@@ -60,9 +60,11 @@ async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b
 async function pvpAppend(id,rec,known){ let g=known?JSON.parse(JSON.stringify(known)):await pvpLoad(id); if(!g) throw new Error('no game');
   const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.next!==rec.by||g.status==='done') throw new Error('superseded'); g.drives.push(rec); }
     g.next=rec.next; if(rec.done){ g.status='done'; } g.score={a:rec.after.score.a,b:rec.after.score.b}; await pvpSave(g,true); };
-  try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); } await pvpBoxes(g);   /* both lists, every drive (12-02) */
+  try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); }
+  /* the tournament first, so a list that fails to save can't hold up the score everybody sees (12-03) */
   if(g.status==='done'&&g.tour&&typeof tourReportGame==='function') tourReportGame(g).catch(()=>{});
   else if(g.tour&&typeof tourLiveScore==='function') tourLiveScore(g).catch(()=>{});   /* the live score, for everybody (12-03) */
+  await pvpBoxes(g);   /* both lists, every drive (12-02) */
   return g; }
 
 /* head to head is its own mode: while a team is being built for it or a game of it is on, the season's labels, bench
