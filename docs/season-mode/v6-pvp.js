@@ -211,6 +211,10 @@ async function pvpDecline(id){ try{ const g=await pvpLoad(id); if(g&&g.status===
 async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpLeave(g);
   const role=pvpRoleOf(g), me=g[role], op=g[role==='a'?'b':'a'];
   if(g.status==='active'){ const e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===g.id); if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me').catch(()=>{}); }   /* a stale entry heals on opening */
+  /* and while it is their move, theirs too: a drive whose saves were cut off (the app closed straight after) left the other
+     manager's list saying it was still ours, so both sides waited on each other. Once a drive, from this phone (user 12-03) */
+  if(g.status==='active'&&g.next!==role){ const k='gfl-pvp-oppfix-'+PVP_NS+'-'+g.id, n=(g.drives||[]).length; let had=-1; try{ had=+(localStorage.getItem(k)||-1); }catch(e){}
+    if(had!==n) pvpBoxes(g,null,'opp').then(()=>{ try{ localStorage.setItem(k,String(n)); }catch(e){} }).catch(()=>{}); }
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};

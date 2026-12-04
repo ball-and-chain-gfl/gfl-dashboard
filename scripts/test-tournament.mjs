@@ -184,6 +184,7 @@ console.log(NL + 'the whole league hears when one starts and ends');
       ok('a bracket behind its game catches up once per drive; up to date or finished games are left alone', calls, ['live:g1', 'res:g4']); }
     ok('the tournament score is saved before the lists, and any game load can repair it', [/tourLiveScore\(g\)\.catch\(\(\)=>\{\}\);[^\n]*\n\s*await pvpBoxes\(g\);/.test(pvp), pvp.includes("if(g&&g.tour&&typeof tourHeal==='function') tourHeal(g); return g;"), tr.includes('TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++;')], [true, true, true]); }
   ok('a drive updates both lists; a stale entry heals when its game opens', [pvp.includes('await pvpBoxes(g);   /* both lists, every drive'), pvp.includes("if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me')")], [true, true]);
+  ok('waiting on the other side, opening the game puts their list right once a drive', pvp.includes("if(g.status==='active'&&g.next!==role){ const k='gfl-pvp-oppfix-'+PVP_NS+'-'+g.id")&&pvp.includes("if(had!==n) pvpBoxes(g,null,'opp')"), true);
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
