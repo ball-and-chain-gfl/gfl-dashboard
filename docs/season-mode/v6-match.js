@@ -452,7 +452,7 @@ function makeMatch(){
     M.opp={plays:(s.att||0)+(s.ra||0)+(s.sk||0),yds:(s.py||0)+(s.ry||0),py:s.py||0,ry:s.ry||0,tdP:s.ptd||0,tdR:s.rtd||0,drives:n};
     M.dst={sk:s.sk||0,int:s.int||0,fum:ps.reduce((a,p)=>a+((p&&p.fum)||0),0)}; }
   function pvpPump(){ const P=M.pvp; if(!P||!P.doc) return; const D=P.doc.drives;
-    if(P.spec){ if(P.idx<D.length) return pvpReplay(D[P.idx]); const L=D[D.length-1]; if(P.doc.status==='done'||(L&&L.done)){ M.q=5; bug(); return final(); } return pvpWait(); }
+    if(P.spec){ if(P.idx<D.length) return pvpReplay(D[P.idx]); const L=D[D.length-1]; if(P.doc.status==='done'||(L&&L.done)){ pvpSeen(P.id,PVP_SEEN_ALL); M.q=5; bug(); return final(); } return pvpWait(); }
     while(P.idx<D.length&&D[P.idx].by===P.role){ const d=D[P.idx]; pvpState(d.after); if(d.st) M.st=d.st; if(d.ps) M.ps=d.ps; P.idx++; pvpSeen(P.id,P.idx); }
     if(P.idx<D.length) return pvpReplay(D[P.idx]);
     const last=D[D.length-1];

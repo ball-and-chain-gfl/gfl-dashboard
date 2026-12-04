@@ -382,7 +382,7 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev
   const next=(r,i)=>{ if(r===nR-1) return tPrize(T.prize)?`Winner takes the title and <b>${tPrizeTxt(T)}</b>`:'Winner takes the title';
     const sib=R[r][i^1]; if(sib&&sib.w!=null) return `Winner faces <b>${esc(nm(sib.w).name)}</b>`; return sib&&!sib.bye?`Winner faces the winner of ${label(r,i^1)}`:'Winner goes through'; };
   const card=(m,r,i)=>{ const s=st(m), G=m.game, mine=m.a===me||m.b===me, done=m.w!=null&&!proj;
-    const btn=!proj&&G&&mine&&!G.res?`<button type="button" class="br-b br-pl" data-play="${G.k}">Play</button>`:!proj&&G&&!mine&&!(G.res&&G.res.ff)?`<button type="button" class="br-b br-wt${s.c==='live'?' on':''}" data-watch="${G.id}">${G.res?'Watch it':'Watch'}</button>`:'';
+    const btn=!proj&&G&&mine&&!G.res?`<button type="button" class="br-b br-pl" data-play="${G.k}">Play</button>`:!proj&&G&&!mine&&!(G.res&&G.res.ff)?`<button type="button" class="${tWatchCls(G)}" data-watch="${G.id}">${G.res?'Watch it':'Watch'}</button>`:'';
     return `<div class="br-m${mine?' mine':''}${s.c==='live'?' live':''}" id="brm-${r}-${i}"><div class="br-h"><span>${label(r,i)}</span><span class="br-st ${s.c}">${s.c==='live'?'<span class="br-live">Live</span>'+esc(tLiveTxt(G.live))+'<span class="br-left">'+esc(tGameLeft(G.live,T.rules&&T.rules.qlen))+'</span>':s.t}</span></div>${row(m,r,i,'a')}${row(m,r,i,'b')}<div class="br-f"><span>${done&&r<nR-1?esc(nm(m.w).name)+' go through':next(r,i)}</span>${btn}</div></div>`; };
   const pills=`<div class="br-rd${R.length<=4?' eq':''}">${R.map((_,r)=>`<button type="button" data-rnd="${r}" class="${r===TOUR_RND?'on':''}${doneR(r)&&!proj?' done':''}">${liveR(r)?'<i class="br-dot"></i>':''}${tShortRd(names[r])}</button>`).join('')}</div>`;
   const rd=R[TOUR_RND], byes=rd.filter(m=>m.bye);
@@ -406,6 +406,8 @@ const TCOLS={};
 const tColOf=t=>(typeof kitCols==='function'&&kitCols(t)&&kitCols(t)[0])||TCOLS[t]||'';
 function tColorize(T){ document.querySelectorAll('[data-tcol]').forEach(el=>{ const t=el.dataset.tcol, c=tColOf(t); if(c){ el.style.setProperty('--p',c); return; }
   const tm=T.teams[t]; if(!tm) return; logoColors(tm).then(cs=>{ TCOLS[t]=cs[0]; document.querySelectorAll('[data-tcol="'+t+'"]').forEach(x=>x.style.setProperty('--p',cs[0])); }).catch(()=>{}); }); }
+const tFilmNew=G=>{ const s=typeof pvpSeenGet==='function'?pvpSeenGet(G.id):0; return G.res?s<PVP_SEEN_ALL:((G.live&&G.live.n)||0)>s; };
+const tWatchCls=G=>'br-b br-wt'+(tFilmNew(G)?' new':' seen');
 const T_GL='ABCD';
 const tAbOf=(T,t)=>((T.teams[t]||{}).abbrev)||(typeof pvpAbbr==='function'&&pvpAbbr(t))||((T.teams[t]||{}).name)||'';
 function tGroupsHero(T){ const G=(T.games||[]).filter(g=>g.grp!=null), done=G.filter(g=>g.res).length, live=G.filter(g=>!g.res&&g.live).length;
@@ -419,7 +421,7 @@ function tGameCard(T,x,lab){ const me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, r=
   const say=()=>{ if(r&&r.ff) return `<b>${esc(nm(r.w).name)}</b> win by forfeit`; const a=r?r.a:L?L.a:0, b=r?r.b:L?L.b:0, d=Math.abs(a-b), w=a>b?x.a:x.b;
     if(r) return `<b>${esc(nm(r.w).name)}</b> win by ${d}`; if(L) return d?`<b>${esc(nm(w).name)}</b> lead by ${d}`:'All square'; return 'Yet to kick off'; };
   const btn=mine&&!r?`<button type="button" class="br-b br-pl" data-play="${x.k}">Play</button>`
-    :!mine&&(L||(r&&!r.ff))?`<button type="button" class="br-b br-wt${L?' on':''}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
+    :!mine&&(L||(r&&!r.ff))?`<button type="button" class="${tWatchCls(x)}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
   return `<div class="br-m tg-g${mine?' mine':''}${L?' live':''}"><div class="br-h"><span>${lab}</span>${st}</div>${row(x.a)}${row(x.b)}<div class="br-f"><span>${say()}</span>${btn}</div></div>`; }
 function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size)||0, nm=t=>T.teams[t]||{name:'?'}, sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0';
   if(TOUR_GRP_ID!==T.id){ TOUR_GRP_ID=T.id; TOUR_GRP=null; }

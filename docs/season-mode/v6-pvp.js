@@ -38,6 +38,7 @@ const pvpAbbr=tid=>{ const x=(PVP_LEAGUE||[]).find(e=>String(e[0])===String(tid)
 const pvpRoleOf=g=>g.a.tid===pvpTid()?'a':'b';
 /* the seen marker: how many of a game's drives this device has already shown */
 const pvpSeenGet=id=>{ try{ return +localStorage.getItem('gfl-pvp-seen-'+id)||0; }catch(e){ return 0; } };
+const PVP_SEEN_ALL=9999;   /* watched to the end */
 function pvpSeen(id,n){ try{ localStorage.setItem('gfl-pvp-seen-'+id,String(n)); }catch(e){} }
 /* a manager's list: one entry a game, with whose move it is */
 async function pvpBoxSet(tid,entry){ const f='g_'+entry.id;
