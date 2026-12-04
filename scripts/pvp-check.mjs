@@ -32,7 +32,7 @@ const json = d => { try { return JSON.parse(d.fields.j.stringValue); } catch (e)
 /* a side's entry, as the game's pvpBoxes builds it */
 const ent = (g, side) => { const o = g[side === 'a' ? 'b' : 'a'];
   return Object.assign({ id: g.id, opp: { tid: o.tid, name: o.name, logo: o.logo }, role: side, st: g.status, n: (g.drives || []).length,
-    turn: g.status === 'invited' ? g.b.tid : g.status === 'active' ? g[g.next].tid : '', score: g.score || null, time: g.time, wx: g.wx, at: Date.now() }, g.tour ? { tour: 1 } : {}); };
+    turn: g.status === 'invited' ? g.b.tid : g.status === 'active' ? g[g.next].tid : '', score: g.score || null, time: g.time, wx: g.wx, at: Date.now() }, g.tour ? { tour: 1 } : {}, g.ff ? { ff: g.ff } : {}); };
 
 const lists = {}, ids = new Set();
 for (let t = 1; t <= TEAMS; t++) { const d = await getDoc('pvpbox_' + t); lists[t] = {};
@@ -45,7 +45,7 @@ for (const id of ids) {
   const d = await getDoc('pvp_' + id), g = d && json(d); if (!g || !g.a || !g.b) continue;
   for (const side of ['a', 'b']) { const tid = g[side].tid, want = ent(g, side), have = (lists[tid] || {})[id];
     /* what a manager sees: the state, whose move, the score; an entry from before drives were counted (no n) is judged on those alone */
-    const off = !have || have.st !== want.st || String(have.turn) !== String(want.turn) || JSON.stringify(have.score || null) !== JSON.stringify(want.score || null)
+    const off = !have || have.st !== want.st || (have.ff || null) !== (want.ff || null) || String(have.turn) !== String(want.turn) || JSON.stringify(have.score || null) !== JSON.stringify(want.score || null)
       || (have.n != null && pvpRank(have) < pvpRank(want));
     if (!off) continue;
     const what = `${g[side].name}: ${have ? have.st + ' turn ' + have.turn : 'missing'} -> ${want.st} turn ${want.turn} (drive ${want.n})`;
