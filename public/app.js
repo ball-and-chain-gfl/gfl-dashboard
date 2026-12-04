@@ -11466,15 +11466,26 @@ function kitDefault(t){ const p=kitHex(_logoColorCache[t.id]||teamColor(t.id))||
 let KIT_SPR=null;
 function kitSprites(){ if(!KIT_SPR) KIT_SPR=fetch('/season/sprites.js').then(r=>{ if(!r.ok) throw 0; return r.text(); })
   .then(src=>new Function(src+'\n;return {KIT,renderSprite,uniKit};')()).catch(()=>{ KIT_SPR=null; return null; }); return KIT_SPR; }
-function kitPaint(){ if(!_kitEd) return; kitSprites().then(S=>{ if(!S||!_kitEd) return;
-  document.querySelectorAll('canvas.kt-spr').forEach(cv=>{ const w=cv.dataset.w, u=_kitEd.draft[w]; if(!kitUniOk(u)) return; let im;
+/* a uniform on a canvas: the game's own player, front on standing or side on running, no numbers */
+function kitDraw(S,cv,u,w){ if(!kitUniOk(u)) return; let im;
     try{ S.KIT.o=S.uniKit(u,w); const side=cv.dataset.view==='side'; im=S.renderSprite('o',side?'side':'front',side?'run':'stand',side?3:0,null,2); }catch(e){ return; }
     /* cropped to the player and scaled up by whole pixels, standing on the frame's floor */
     const d=im.getContext('2d').getImageData(0,0,im.width,im.height).data; let x0=im.width,y0=im.height,x1=-1,y1=-1;
     for(let j=0;j<im.height;j++) for(let i=0;i<im.width;i++) if(d[(j*im.width+i)*4+3]>0){ if(i<x0)x0=i; if(i>x1)x1=i; if(j<y0)y0=j; if(j>y1)y1=j; }
     const x=cv.getContext('2d'); x.imageSmoothingEnabled=false; x.clearRect(0,0,cv.width,cv.height); if(x1<0) return;
     const bw=x1-x0+1, bh=y1-y0+1, k=Math.max(1,Math.floor(Math.min((cv.width-4)/bw,(cv.height-4)/bh)));
-    x.drawImage(im,x0,y0,bw,bh,Math.round((cv.width-bw*k)/2),cv.height-2-bh*k,bw*k,bh*k); }); }); }
+    x.drawImage(im,x0,y0,bw,bh,Math.round((cv.width-bw*k)/2),cv.height-2-bh*k,bw*k,bh*k); }
+function kitPaint(){ if(!_kitEd) return; kitSprites().then(S=>{ if(!S||!_kitEd) return;
+  document.querySelectorAll('canvas.kt-spr').forEach(cv=>kitDraw(S,cv,_kitEd.draft[cv.dataset.w],cv.dataset.w)); }); }
+/* VISITING (user 12-04): another team's locker room shows the home and away uniforms they saved, the same sprites as the
+   game, and nothing to change. A team that hasn't saved any has none to show (the game makes theirs from the logo, game by
+   game, against whoever they play). */
+function kitTeamUnis(tid){ const s=kitOfTeam(tid); if(!s) return null; const h=kitUniUp(s.home), a=kitUniUp(s.away); return kitUniOk(h)&&kitUniOk(a)?{home:h,away:a}:null; }
+function kitViewHTML(t){ if(!kitTeamUnis(t.id)) return '';
+  const card=w=>`<div class="kt-pv kt-pv-ro"><span class="kt-sprs"><canvas class="kt-vspr" data-tid="${t.id}" data-w="${w}" data-view="front" width="120" height="176"></canvas><canvas class="kt-vspr" data-tid="${t.id}" data-w="${w}" data-view="side" width="120" height="176"></canvas></span><span>${w==='home'?'Home':'Away'}</span></div>`;
+  return `<div class="kt-ed kt-view"><div class="kt-h">Uniforms</div><div class="kt-prev">${card('home')}${card('away')}</div></div>`; }
+function kitPaintView(){ kitSprites().then(S=>{ if(!S) return;
+  document.querySelectorAll('canvas.kt-vspr').forEach(cv=>{ const U=kitTeamUnis(cv.dataset.tid); if(U) kitDraw(S,cv,U[cv.dataset.w],cv.dataset.w); }); }); }
 /* the wheel: hue round it, richness out from the middle, at the slider's brightness */
 function kitWheelDraw(cv,v,fit){ fit=fit||(c=>c); const N=cv.width, x=cv.getContext('2d'), im=x.createImageData(N,N), R=N/2;
   for(let j=0;j<N;j++) for(let i=0;i<N;i++){ const dx=i-R+.5, dy=j-R+.5, d=Math.hypot(dx,dy); if(d>R) continue;
@@ -11601,11 +11612,12 @@ function renderMyProfile(){
         <span class="mp-egg-e">🥚</span>
         <span class="mp-eggnow-t">${e.text}</span>
       </span>`;})()}
-    </div>`}${!visiting&&t&&_me?kitEditorHTML(t):''}`;
+    </div>`}${t&&_me?(visiting?kitViewHTML(t):kitEditorHTML(t)):''}`;
   /* The logo colour is sampled from the image, so on a cold load — arriving
      straight here without opening a team profile first — the cache is empty and
      the room falls back to grey. Warm it once and repaint. */
   if(document.getElementById('kit-ed')) kitWire();
+  if(document.querySelector('canvas.kt-vspr')) kitPaintView();
   if(visiting) lrPlantSync(); else plantSync();   // whose last watering to pull
   if(t && !_logoColorCache[t.id]){
     logoMainColor(t.id).then(()=>{ if(_activeTab==='profile') renderMyProfile(); }).catch(()=>{});
