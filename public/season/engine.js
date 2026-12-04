@@ -1167,9 +1167,10 @@ function makeGame(){
     const ks=$('#k-subs'); if(ks) ks.onclick=()=>{ if(typeof openSubs==='function') openSubs(); };
     document.querySelectorAll('#calls .kind button[data-kind]').forEach(b=>b.addEventListener('click',()=>{ if(S.kind===b.dataset.kind) return; S.kind=b.dataset.kind; S.call=S.hand[S.kind][0]; reset(true); }));
     document.querySelectorAll('#calls .four4 button').forEach(b=>b.addEventListener('click',()=>{ S.call=b.dataset.k; reset(true); }));
-    if(pre&&S.fourth){ const fgd=S.goal+17, fg=fgd<=57;
-      $('#acts').innerHTML=`<button id="punt">Punt</button><button class="go" id="goforit">Go for it</button><button id="fg" ${fg?'':'disabled'}>FG · ${fgd} yds<small>${Math.round(fgOdds(fgd)*100)}%</small></button>`;
-      $('#goforit').onclick=()=>{ S.fourth=false; buttons(); }; $('#punt').onclick=()=>MATCH.punt(); $('#fg').onclick=()=>fg&&MATCH.kick(fgd);
+    if(pre&&S.fourth){ const fgd=S.goal+17, fg=fgd<=57, C4=MATCH&&MATCH.clockUI?MATCH.clockUI():{run:false,tos:0};
+      $('#acts').className='acts';
+      $('#acts').innerHTML=`<div class="grp"><button id="punt">Punt</button><button id="fg" ${fg?'':'disabled'}>FG ${fgd}<small>${Math.round(fgOdds(fgd)*100)}%</small></button></div><button class="go" id="goforit">Go for it</button><button id="tmo" ${C4.run&&C4.tos>0?'':'disabled'}>Timeout ${'●'.repeat(C4.tos)}${'○'.repeat(Math.max(0,3-C4.tos))}</button>`;
+      $('#goforit').onclick=()=>{ S.fourth=false; buttons(); }; $('#punt').onclick=()=>MATCH.punt(); $('#fg').onclick=()=>fg&&MATCH.kick(fgd); $('#tmo').onclick=()=>MATCH.timeout();
       return; }
     const C=MATCH&&MATCH.clockUI?MATCH.clockUI():{run:false,tos:0,canSpike:false}, setting=pre||S.phase==='regroup';
     if(setting){ const fgd=S.goal+17, fgOk=fgd<=57&&MATCH&&MATCH.kick&&!(MATCH.M&&MATCH.M.conv);

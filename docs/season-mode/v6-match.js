@@ -170,7 +170,7 @@ function makeMatch(){
   const mine=yd=>yd===50?'the 50':yd<50?'your '+yd:'their '+(100-yd);
   const theirs=yd=>yd===50?'the 50':yd<50?'their '+yd:'your '+(100-yd);
   /* seven-minute quarters; a forty-second play clock between plays while the game clock runs */
-  let QLEN=420; const PLAYCLOCK=40, RUNOFF=6;
+  let QLEN=420; const PLAYCLOCK=40, RUNOFF=1;
   /* WIN PROBABILITY, yours: the score, the time left, where the ball is and whose it is, and early on how the two teams
      compare. Level at the kick it's about even; a lead counts for more the less time there is to answer it. */
   const gsec=()=>Math.min(4,M.q-1)*QLEN+(QLEN-Math.max(0,M.clock));

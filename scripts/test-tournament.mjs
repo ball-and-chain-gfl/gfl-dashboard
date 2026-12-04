@@ -171,6 +171,9 @@ console.log(NL + 'the whole league hears when one starts and ends');
   { const tr = fs.readFileSync(new URL('../public/season/tour.js', import.meta.url), 'utf8'), line = tr.split(/\r?\n/).find(l => l.startsWith('const tFilmNew='));
     const seen = { g1: 0, g2: 4, g3: 9999, g4: 3 }, tFilmNew = new Function('pvpSeenGet', 'PVP_SEEN_ALL', line + ' return tFilmNew;')(id => seen[id] || 0, 9999);
     ok('the Watch button lights only for footage this phone has not seen', [tFilmNew({ id: 'g1', live: { n: 2 } }), tFilmNew({ id: 'g2', live: { n: 4 } }), tFilmNew({ id: 'g2', live: { n: 5 } }), tFilmNew({ id: 'g3', res: { a: 1 } }), tFilmNew({ id: 'g4', res: { a: 1 } }), tFilmNew({ id: 'g1' })], [true, false, true, false, true, false]);
+    { const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8');
+      ok('fourth down keeps the timeout button, and it calls the timeout', [/if\(pre&&S\.fourth\)\{[\s\S]{0,500}id="tmo"/.test(eng), eng.includes("$('#fg').onclick=()=>fg&&MATCH.kick(fgd); $('#tmo').onclick=()=>MATCH.timeout();")], [true, true]);
+      ok('between plays the clocks run at real speed', mat.includes('const PLAYCLOCK=40, RUNOFF=1;'), true); }
     ok('watched to the end marks a game fully seen', mat.includes('pvpSeen(P.id,PVP_SEEN_ALL); M.q=5; bug(); return final();'), true); }
   ok('a drive updates both lists; a stale entry heals when its game opens', [pvp.includes('await pvpBoxes(g);   /* both lists, every drive'), pvp.includes("if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me')")], [true, true]);
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
