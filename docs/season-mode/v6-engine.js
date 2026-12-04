@@ -307,7 +307,8 @@ function makeGame(){
       SF[1].role='man'; SF[1].man=RB; SF[1].x=RB.x; SF[1].y=5; SF[1].cush=2; LB.forEach(l=>{ l.role='blitz'; l.y=2.4; }); }
     if(look==='blitz'){ CB.forEach((c,i)=>{ c.role='man'; c.man=i?WB:WA; c.cush=2; c.y=c.man.y+2; }); SF[1].role='man'; SF[1].man=TE; SF[1].x=TE.x+1; SF[1].y=5; SF[1].cush=2;
       LB.forEach(l=>{ l.role='blitz'; l.y=3; }); SF[0].x=0; SF[0].y=15; SF[0].role='deep'; SF[0].spot=[0,18];
-      if(!runCall&&!(S.scr&&S.scr.who===RB)){ RB.route=null; RB.role='protect'; } }   /* not on a screen to him: a blitz is what the screen is for */
+      /* the back runs the route his play gives him, blitz or not (user 12-04: he was kept in to block, so on the motion screen
+         he went in motion and then back to the middle). He stays in only on a play that gives him no route. */ }
     /* Tampa 2: halves deep, corners in the flats, and the middle backer runs the seam between the safeties */
     if(look==='tampa2'){ CB.forEach((c,i)=>{ c.y=3; c.role='zone'; c.spot=[i?13:-13,4]; }); SF.forEach((s,i)=>{ s.role='deep'; s.spot=[i?10:-10,17]; }); LB[0].role='deep'; LB[0].spot=[0,15]; LB[1].role='zone'; LB[1].spot=[0,5.5]; LB[1].rbKey=true; }
     /* Cover 6: quarters to one side, Cover 2 to the other */

@@ -94,6 +94,7 @@ ok('Gabe Davis: 99 in all four, purple, still a Legend', [fs.readFileSync(new UR
 ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&C.tos>0?'), true);
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));
+ok('a blitz never takes the back off a route his play gives him (motion screen, 12-04)', [eng.includes("RB.route=null; RB.role='protect'; } }   /* not on a screen to him"), eng.includes("if(!RB.route) RB.role='protect';")], [false, true]);
 ok('every crest it names is there', teams.filter(t => t.logo && !fs.existsSync(new URL('../public/season/' + t.logo, import.meta.url))).map(t => t.name), []);
 
 console.log(NL + pass + ' passed, ' + fail + ' failed');
