@@ -23486,7 +23486,9 @@ function gsActionCount(){
   return (_gsInv.games||[]).filter(x=>{ if(!x) return false;
     if(x.st==='invited') return x.role==='b';
     if(x.st==='active') return String(x.turn)===me;
-    if(x.st==='done'){ if(x.seen) return false; try{ if(localStorage.getItem('gfl-pvp-fin-pvp-'+x.id)==='1') return false; }catch(e){} return now-(Number(x.at)||0)<3*24*3600*1000; }
+    /* a finished tournament game is not one: its result is on the homepage card and in the tournament, and there is nowhere
+       to open it and clear the count once the other side played the last drive (user 12-03) */
+    if(x.st==='done'){ if(x.seen||x.tour) return false; try{ if(localStorage.getItem('gfl-pvp-fin-pvp-'+x.id)==='1') return false; }catch(e){} return now-(Number(x.at)||0)<3*24*3600*1000; }
     return false; }).length;
 }
 function gsBadgeSync(){
