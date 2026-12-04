@@ -44,11 +44,14 @@ function pvpSeen(id,n){ try{ localStorage.setItem('gfl-pvp-seen-'+id,String(n));
 async function pvpBoxSet(tid,entry){ const f='g_'+entry.id;
   const r=await fetch(pvpUrl(PVP_NS+'box_'+tid)+'&updateMask.fieldPaths='+f,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{[f]:{stringValue:JSON.stringify(entry)}}})});
   if(!r.ok) throw new Error('write '+r.status); }
+/* this phone's own copy of its entry bridges the moment before the stored list catches up, ten minutes at most: a copy
+   kept for good outlived the drives played after it and read "Their move" on a game that was yours (user 12-03) */
+const PVP_OWN_FOR=10*60*1000;
 const pvpOwnKey=id=>'gfl-pvp-own-'+PVP_NS+'-'+id;
 function pvpOwnSet(e){ try{ localStorage.setItem(pvpOwnKey(e.id),JSON.stringify(e)); }catch(x){} }
 async function pvpBoxGet(tid){ const r=await fetch(pvpUrl(PVP_NS+'box_'+tid),{cache:'no-store'}); if(r.status===404) return {games:[]}; if(!r.ok) throw new Error('read '+r.status);
   const d=await r.json(), games=[]; let tour=null; Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });
-  if(String(tid)===pvpTid()) games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem(pvpOwnKey(g.id))||'null'); if(!o) return; if((o.at||0)>(g.at||0)) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id)); }catch(e){} });
+  if(String(tid)===pvpTid()) games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem(pvpOwnKey(g.id))||'null'); if(!o) return; if((o.at||0)>(g.at||0)&&Date.now()-(o.at||0)<PVP_OWN_FOR) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id)); }catch(e){} });
   return {games:games.sort((x,y)=>(y.at||0)-(x.at||0)),tour}; }
 async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},patch||{}); };
   const mine=g.a.tid===pvpTid()?ent('a'):g.b.tid===pvpTid()?ent('b'):null;

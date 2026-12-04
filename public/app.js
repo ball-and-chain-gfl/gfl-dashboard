@@ -23473,7 +23473,7 @@ async function gsInvPoll(force){
     Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });
     /* the game writes only the other side's entry on each drive and keeps this manager's on the device until the store
        catches up (gfl-pvp-own-pvp-<game>): lay it over, or a drive just sent reads as "Your move" again */
-    games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem('gfl-pvp-own-pvp-'+g.id)||'null'); if(o&&(o.at||0)>(g.at||0)) games[i]=o; }catch(e){} });
+    games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem('gfl-pvp-own-pvp-'+g.id)||'null'); if(!o) return; if((o.at||0)>(g.at||0)&&Date.now()-(o.at||0)<10*60*1000) games[i]=o; else localStorage.removeItem('gfl-pvp-own-pvp-'+g.id); }catch(e){} });   /* ten minutes at most (12-03) */
     gsInvTake(tid,games,tour);
   }catch(e){}
 }

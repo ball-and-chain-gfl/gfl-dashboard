@@ -187,6 +187,7 @@ console.log(NL + 'the whole league hears when one starts and ends');
   ok('waiting on the other side, opening the game puts their list right once a drive', pvp.includes("if(g.status==='active'&&g.next!==role){ const k='gfl-pvp-oppfix-'+PVP_NS+'-'+g.id")&&pvp.includes("if(had!==n) pvpBoxes(g,null,'opp')"), true);
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  ok('a phone copy of its own list entry counts for ten minutes at most', [pvp.includes("&&Date.now()-(o.at||0)<PVP_OWN_FOR) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id));"), app.includes("&&Date.now()-(o.at||0)<10*60*1000) games[i]=o; else localStorage.removeItem('gfl-pvp-own-pvp-'+g.id);")], [true, true]);
   ok('the Seasons badge leaves out finished tournament games', app.includes("if(x.st==='done'){ if(x.seen||x.tour) return false;"), true);
   ok('the homepage reads the note from the list it already reads (no read of its own)', app.includes("if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });") && app.includes('gsInvTake(tid,games,tour);'), true);
   { const c = vm.createContext({ Math, Number, String, JSON });
