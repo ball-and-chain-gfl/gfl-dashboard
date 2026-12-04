@@ -1,0 +1,40 @@
+name: Head-to-head checker
+
+# Every half hour, each unfinished head-to-head game is the truth, and both managers' lists and the tournament's live
+# score are put right wherever they disagree with it (user 12-03: a drive whose follow-up saves were cut off left two
+# managers waiting on each other). See the header of scripts/pvp-check.mjs.
+#
+# No secrets: Firestore is the same public web key the browser uses, with the same rules. Nothing is committed, so no run
+# ever starts a Vercel build. About 36 document reads a run, 1,700 a day, against the 50,000 a day the league shares.
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report without writing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pvp-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      # The list guard is lifted out of v6-pvp.js at run time. Check it still holds before letting it write.
+      - name: The guard still holds
+        run: node scripts/test-tournament.mjs
+      - name: Check
+        env:
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '' }}
+        run: node scripts/pvp-check.mjs

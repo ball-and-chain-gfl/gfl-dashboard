@@ -114,7 +114,7 @@ ok('the page loads the tournament', page.includes('<script src="tour.js"></scrip
 ok('only the BFT can start one', src.includes("const tourAdmin=()=>window.ACCT==='bft';") && /adm&&\(!live\|\|T\.status==='done'\)\?`<button class="btn\$\{live\?'':' w'\}" id="tour-new">Start new tournament<\/button>`/.test(src), true);
 ok('everyone else sees no tournament or View tournament', src.includes("'<span class=\"bt-none\">No tournament in progress</span>'") && src.includes('id="tour-view" data-tour>View tournament</button>'), true);
 ok('the BFT sets the quarter length and defense level (15 minutes and Legend to start; Gabe games stay Legend)', src.includes("const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz};") && src.includes("qlen:String(TOUR_QLEN)") && src.includes("dst:'legend',prize:'100'};") && src.includes('const TOUR_QLEN=900') && src.includes("seg('qlen',") && src.includes("seg('dst',"), true);
-ok('live scores: every drive puts the score and clock on the tournament, the groups and the bracket show them, the hub looks again while one is live', [fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8').includes("else if(g.tour&&typeof tourLiveScore==='function') tourLiveScore(g).catch(()=>{});"), src.includes('G.live=live; return T;'), src.includes("Live · '+tLiveTxt(G.live)"), src.includes('esc(tLiveTxt(L))'), src.includes('tourLivePoll(T);')], [true, true, true, true, true]);
+ok('live scores: every drive puts the score and clock on the tournament, the groups and the bracket show them, the hub looks again while one is live', [fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8').includes("g.tour&&typeof tourLiveScore==='function'?tourLiveScore(g):null;"), src.includes('G.live=live; return T;'), src.includes("Live · '+tLiveTxt(G.live)"), src.includes('esc(tLiveTxt(L))'), src.includes('tourLivePoll(T);')], [true, true, true, true, true]);
 { const c = vm.createContext({ Math, Number, String }); vm.runInContext('const TOUR_QLEN=900; ' + src.slice(src.indexOf('const tClock='), src.indexOf('let TOUR_POLL')) + ' this.f=tGameLeft; this.q=tLiveTxt;', c);
   ok('live games show the quarter clock and how much of the game is left', [c.q({ q: 3, clock: 699.79 }), c.f({ q: 3, clock: 699.79 }, 900), c.f({ q: 1, clock: 420 }, 420), c.f({ q: 4, clock: 5 }, 900), c.f({ q: 5, clock: 300 }, 900)], ['Q3 11:40', '26:40 left', '28:00 left', '0:05 left', 'Overtime']); }
 ok('the small bracket uses the ESPN abbreviations the dashboard passes in (saved on joining), made-up ones only as a fallback', [fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').includes("_logoMap[t.id]||'',t.abbrev||''"), src.includes('abbrev:pvpAbbr(me)||null'), src.includes("((T.teams[t]||{}).abbrev)||(typeof pvpAbbr==='function'&&pvpAbbr(t))||AB[t]")], [true, true, true]);
@@ -182,9 +182,39 @@ console.log(NL + 'the whole league hears when one starts and ends');
       const gm = (id, k, n, st) => ({ id, tour: { id: 't', k }, drives: Array(n).fill({}), status: st || 'active' });
       heal(gm('g1', 'k1', 4)); heal(gm('g1', 'k1', 4)); heal(gm('g2', 'k2', 9)); heal(gm('g3', 'k3', 12, 'done')); heal(gm('g4', 'k4', 8, 'done')); heal({ ...gm('g5', 'k1', 4), tour: { id: 'other', k: 'k1' } });
       ok('a bracket behind its game catches up once per drive; up to date or finished games are left alone', calls, ['live:g1', 'res:g4']); }
-    ok('the tournament score is saved before the lists, and any game load can repair it', [/tourLiveScore\(g\)\.catch\(\(\)=>\{\}\);[^\n]*\n\s*await pvpBoxes\(g\);/.test(pvp), pvp.includes("if(g&&g.tour&&typeof tourHeal==='function') tourHeal(g); return g;"), tr.includes('TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++;')], [true, true, true]); }
-  ok('a drive updates both lists; a stale entry heals when its game opens', [pvp.includes('await pvpBoxes(g);   /* both lists, every drive'), pvp.includes("if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me')")], [true, true]);
+    ok('the tournament score is saved before the lists, and any game load can repair it', [pvp.includes("const F=pvpFollow(g); await F.lists;"), pvp.includes("if(g&&g.tour&&typeof tourHeal==='function') tourHeal(g); return g;"), tr.includes('TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++;')], [true, true, true]); }
+  ok('a drive updates both lists; a stale entry heals when its game opens', [pvp.includes('await F.lists;   /* both lists, every drive'), pvp.includes("if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me')")], [true, true]);
   ok('waiting on the other side, opening the game puts their list right once a drive', pvp.includes("if(g.status==='active'&&g.next!==role){ const k='gfl-pvp-oppfix-'+PVP_NS+'-'+g.id")&&pvp.includes("if(had!==n) pvpBoxes(g,null,'opp')"), true);
+  /* NEVER BACKWARDS: the list guard against a fake database that keeps a version and refuses a write made against an old one */
+  { const a = pvp.indexOf('const pvpRank='), b = pvp.indexOf("/* this phone's own copy");
+    const db = {}; let ver = 0, cut = null;
+    const fake = async (u, o) => { const m = (o && o.method) || 'GET', doc = decodeURIComponent(u.split('/live/')[1].split('?')[0]);
+      if (m === 'GET') { const d = db[doc]; if (!d) return { ok: false, status: 404 }; const f = new URL(u).searchParams.get('mask.fieldPaths');
+        return { ok: true, status: 200, json: async () => ({ updateTime: d.ut, fields: d.fields[f] ? { [f]: d.fields[f] } : {} }) }; }
+      if (cut) { const c = cut; cut = null; await c(); }   /* another writer lands between this one's read and its write */
+      const q = new URL(u).searchParams, d = db[doc], want = q.get('currentDocument.updateTime'), none = q.get('currentDocument.exists') === 'false';
+      if ((want && (!d || d.ut !== want)) || (none && d)) return { ok: false, status: 400 };
+      const nd = d || (db[doc] = { fields: {} }); Object.assign(nd.fields, JSON.parse(o.body).fields); nd.ut = 't' + (++ver); return { ok: true, status: 200, json: async () => ({ updateTime: nd.ut }) }; };
+    const { pvpBoxSet } = new Function('pvpUrl', 'PVP_NS', 'fetch', pvp.slice(a, b) + ' return {pvpBoxSet};')(id => 'https://x/live/' + encodeURIComponent(id) + '?key=k', 'pvp', fake);
+    const get = id => JSON.parse(db.pvpbox_7.fields['g_' + id].stringValue), e = (n, turn, st, x) => Object.assign({ id: 'g', st: st || 'active', n, turn }, x || {});
+    const out = [];
+    out.push(await pvpBoxSet('7', e(3, '7')), await pvpBoxSet('7', e(4, '2')), await pvpBoxSet('7', e(3, '7')), get('g').n);
+    cut = () => pvpBoxSet('7', e(5, '7'));   /* drive 5 lands while a repair from drive 4 is between its read and its write */
+    out.push(await pvpBoxSet('7', e(4, '2')), get('g').n, get('g').turn);
+    out.push(await pvpBoxSet('7', e(9, '', 'done')), await pvpBoxSet('7', e(9, '', 'done', { seen: 1 })), await pvpBoxSet('7', e(9, '', 'done')), get('g').seen, await pvpBoxSet('7', e(12, '2')));
+    ok('a list never goes back to an earlier point in its game, even with two writers at once; seen is kept', out, [true, true, false, 4, false, 5, '7', true, true, true, 1, false]); }
+  /* OWED SAVES: a drive whose follow-up saves are cut off is sent again when the app next opens, and crossed off once it lands */
+  { const a = pvp.indexOf('const PVP_OWE='), b = pvp.indexOf('/* a drive goes on the end of the game');
+    const store = {}, ls = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+    let listsUp = false, sent = [], tourSent = [];
+    const mk = new Function('localStorage', 'PVP_NS', 'pvpLoad', 'pvpBoxes', 'tourLiveScore', 'tourReportGame', pvp.slice(a, b) + ' return {pvpOwe,pvpFollow,pvpOwedRetry};');
+    const game = { id: 'g9', status: 'active', tour: { id: 't', k: 'k' }, drives: [{}, {}, {}, {}] };
+    const api = mk(ls, 'pvp', async id => id === 'g9' ? game : null, async g => { if (!listsUp) throw new Error('offline'); sent.push(g.id); }, async g => { tourSent.push(g.id); }, async () => {});
+    api.pvpOwe('g9', true); const F = api.pvpFollow(game); let failed = false; try { await F.lists; } catch (x) { failed = true; }
+    const owedAfterCut = Object.keys(JSON.parse(store['gfl-pvp-owe-pvp'])).length;
+    listsUp = true; await api.pvpOwedRetry(); const owedAfterRetry = Object.keys(JSON.parse(store['gfl-pvp-owe-pvp'])).length;
+    ok('a drive cut off before its lists saved is sent again on the next open, then crossed off', [failed, owedAfterCut, sent, owedAfterRetry, tourSent.includes('g9')], [true, 1, ['g9'], 0, true]);
+    ok('every drive notes what it owes before it starts, and the Seasons screen sends what is still owed', [pvp.includes("async function pvpAppend(id,rec,known){ pvpOwe(id,true);"), pvp.includes('F.tour.then(ok=>{ if(ok) pvpOwe(g.id,false); });'), pvp.includes('async function pvpBadge(){ pvpOwedRetry().catch(()=>{});')], [true, true, true]); }
   ok('the head-to-head list leaves tournament games out', [pvp.includes('const hh=box.games.filter(x=>!x.tour);'), pvp.includes("const live=hh.filter("), pvp.includes("'Tournament · '")], [true, true, false]);
   const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   ok('a phone copy of its own list entry counts for ten minutes at most', [pvp.includes("&&Date.now()-(o.at||0)<PVP_OWN_FOR) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id));"), app.includes("&&Date.now()-(o.at||0)<10*60*1000) games[i]=o; else localStorage.removeItem('gfl-pvp-own-pvp-'+g.id);")], [true, true]);

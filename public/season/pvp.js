@@ -40,10 +40,22 @@ const pvpRoleOf=g=>g.a.tid===pvpTid()?'a':'b';
 const pvpSeenGet=id=>{ try{ return +localStorage.getItem('gfl-pvp-seen-'+id)||0; }catch(e){ return 0; } };
 const PVP_SEEN_ALL=9999;   /* watched to the end */
 function pvpSeen(id,n){ try{ localStorage.setItem('gfl-pvp-seen-'+id,String(n)); }catch(e){} }
-/* a manager's list: one entry a game, with whose move it is */
-async function pvpBoxSet(tid,entry){ const f='g_'+entry.id;
-  const r=await fetch(pvpUrl(PVP_NS+'box_'+tid)+'&updateMask.fieldPaths='+f,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{[f]:{stringValue:JSON.stringify(entry)}}})});
-  if(!r.ok) throw new Error('write '+r.status); }
+/* a manager's list: one entry a game, with whose move it is.
+   NEVER BACKWARDS (user 12-03): an entry carries how far into its game it is (n, the drives played; a finished or declined
+   game is past every drive), and a list never takes an entry from earlier in the game than the one it holds. The list is
+   read first and the write only lands if nothing touched the list in between (else read again and decide again), so two
+   phones, a retry and the checker can all write at once and the newest point in the game is what stays. */
+const pvpRank=e=>!e?-1:((e.st==='done'||e.st==='declined')?1e6:0)+(+e.n||0);
+async function pvpBoxSet(tid,entry){ const id=PVP_NS+'box_'+tid, f='g_'+entry.id;
+  for(let k=0;k<4;k++){
+    const r0=await fetch(pvpUrl(id)+'&mask.fieldPaths='+f,{cache:'no-store'}); let cur=null, ut=null;
+    if(r0.ok){ const d=await r0.json(); ut=d.updateTime; try{ cur=JSON.parse(d.fields[f].stringValue); }catch(e){} } else if(r0.status!==404) throw new Error('read '+r0.status);
+    if(cur&&pvpRank(cur)>pvpRank(entry)) return false;   /* the list already has a later point in this game */
+    const e=cur&&cur.seen&&!entry.seen&&pvpRank(cur)===pvpRank(entry)?Object.assign({},entry,{seen:cur.seen}):entry;
+    const pre=ut?'&currentDocument.updateTime='+encodeURIComponent(ut):'&currentDocument.exists=false';
+    const r=await fetch(pvpUrl(id)+'&updateMask.fieldPaths='+f+pre,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{[f]:{stringValue:JSON.stringify(e)}}})});
+    if(r.ok) return true; if(r.status!==400&&r.status!==404&&r.status!==409&&r.status!==412) throw new Error('write '+r.status); }
+  throw new Error('busy'); }
 /* this phone's own copy of its entry bridges the moment before the stored list catches up, ten minutes at most: a copy
    kept for good outlived the drives played after it and read "Their move" on a game that was yours (user 12-03) */
 const PVP_OWN_FOR=10*60*1000;
@@ -53,21 +65,32 @@ async function pvpBoxGet(tid){ const r=await fetch(pvpUrl(PVP_NS+'box_'+tid),{ca
   const d=await r.json(), games=[]; let tour=null; Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });
   if(String(tid)===pvpTid()) games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem(pvpOwnKey(g.id))||'null'); if(!o) return; if((o.at||0)>(g.at||0)&&Date.now()-(o.at||0)<PVP_OWN_FOR) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id)); }catch(e){} });
   return {games:games.sort((x,y)=>(y.at||0)-(x.at||0)),tour}; }
-async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},patch||{}); };
+async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,n:(g.drives||[]).length,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},patch||{}); };
   const mine=g.a.tid===pvpTid()?ent('a'):g.b.tid===pvpTid()?ent('b'):null;
   if(only==='me'){ if(mine) await pvpBoxSet(pvpTid(),mine); }
   else if(only==='opp'&&mine){ const other=mine.role==='a'?'b':'a'; await pvpBoxSet(g[other].tid,ent(other)); pvpOwnSet(mine); }
   else await Promise.all([pvpBoxSet(g.a.tid,ent('a')),pvpBoxSet(g.b.tid,ent('b'))]);
   try{ if(mine&&window.parent!==window) parent.postMessage({gfl:'season-pvpentry',tid:pvpTid(),entry:mine},location.origin); }catch(e){} }
+/* OWED SAVES (user 12-03): a drive saves the game, then the tournament and both lists. Before it starts the phone notes that
+   it owes those, and crosses them off only once every one has landed. Whatever is still owed (the app was closed in between,
+   the signal dropped) goes again the next time the app opens, from the game as it stands then; the lists never go backwards,
+   so a late one can't undo a newer drive. */
+const PVP_OWE='gfl-pvp-owe-'+PVP_NS;
+function pvpOwe(id,on){ try{ const o=JSON.parse(localStorage.getItem(PVP_OWE)||'{}'); if(on) o[id]=Date.now(); else delete o[id]; localStorage.setItem(PVP_OWE,JSON.stringify(o)); }catch(e){} }
+function pvpFollow(g){ const t=g.status==='done'&&g.tour&&typeof tourReportGame==='function'?tourReportGame(g):g.tour&&typeof tourLiveScore==='function'?tourLiveScore(g):null;
+  return {tour:Promise.resolve(t).then(()=>true,()=>false), lists:pvpBoxes(g)}; }
+let PVP_OWE_RUN=false;
+async function pvpOwedRetry(){ if(PVP_OWE_RUN) return; PVP_OWE_RUN=true; let o={}; try{ o=JSON.parse(localStorage.getItem(PVP_OWE)||'{}'); }catch(e){}
+  for(const id of Object.keys(o)){ if(Date.now()-o[id]>14*864e5){ pvpOwe(id,false); continue; }
+    try{ const g=await pvpLoad(id); if(!g){ pvpOwe(id,false); continue; } const F=pvpFollow(g); await F.lists; if(await F.tour) pvpOwe(id,false); }catch(e){} } }
 /* a drive goes on the end of the game, read fresh first; a retry never adds the same drive twice */
-async function pvpAppend(id,rec,known){ let g=known?JSON.parse(JSON.stringify(known)):await pvpLoad(id); if(!g) throw new Error('no game');
+async function pvpAppend(id,rec,known){ pvpOwe(id,true); let g=known?JSON.parse(JSON.stringify(known)):await pvpLoad(id); if(!g) throw new Error('no game');
   const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.next!==rec.by||g.status==='done') throw new Error('superseded'); g.drives.push(rec); }
     g.next=rec.next; if(rec.done){ g.status='done'; } g.score={a:rec.after.score.a,b:rec.after.score.b}; await pvpSave(g,true); };
   try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); }
-  /* the tournament first, so a list that fails to save can't hold up the score everybody sees (12-03) */
-  if(g.status==='done'&&g.tour&&typeof tourReportGame==='function') tourReportGame(g).catch(()=>{});
-  else if(g.tour&&typeof tourLiveScore==='function') tourLiveScore(g).catch(()=>{});   /* the live score, for everybody (12-03) */
-  await pvpBoxes(g);   /* both lists, every drive (12-02) */
+  /* the tournament and both lists at once, so one that fails can't hold up the other (12-03); crossed off when all have landed */
+  const F=pvpFollow(g); await F.lists;   /* both lists, every drive (12-02) */
+  F.tour.then(ok=>{ if(ok) pvpOwe(g.id,false); });
   return g; }
 
 /* head to head is its own mode: while a team is being built for it or a game of it is on, the season's labels, bench
@@ -79,7 +102,7 @@ let PVP_BUILD=null, PVP_FORCE=null, PVP_BOX=null;
 const pvpTeams=()=>{ const by={}; TEAMS.forEach(t=>{ const k=String(t.teamId); if(!by[k]||(t.first||0)>(by[k].first||0)) by[k]=t; });
   if(PVP_LEAGUE) return PVP_LEAGUE.filter(([k])=>k!==pvpTid()).map(([k,n,l])=>({tid:k,name:n||(by[k]&&by[k].name)||'Team '+k,logo:l||(by[k]&&by[k].logo)||null}));
   return Object.keys(by).filter(k=>k!==pvpTid()).map(k=>({tid:k,name:by[k].name,logo:by[k].logo||null})); };
-async function pvpBadge(){ const el=document.querySelectorAll('[data-pvp]'); if(!el.length&&!document.querySelector('[data-tour]')) return; try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){ return; }
+async function pvpBadge(){ pvpOwedRetry().catch(()=>{}); const el=document.querySelectorAll('[data-pvp]'); if(!el.length&&!document.querySelector('[data-tour]')) return; try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){ return; }
   const n=PVP_BOX.games.filter(x=>!x.tour&&x.turn===pvpTid()&&x.st!=='done'&&x.st!=='declined').length; el.forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); if(typeof tourBadge==='function') tourBadge(); }
 /* WATCHING SOMEBODY ELSE'S TOURNAMENT GAME (user 12-03): live, from the drive this phone last saw, the home side on the left.
    The viewer's own team is set aside while they watch and put back the moment they leave. Nothing is written. */
