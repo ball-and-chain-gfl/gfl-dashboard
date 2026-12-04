@@ -170,7 +170,7 @@ function makeMatch(){
   const mine=yd=>yd===50?'the 50':yd<50?'your '+yd:'their '+(100-yd);
   const theirs=yd=>yd===50?'the 50':yd<50?'their '+yd:'your '+(100-yd);
   /* seven-minute quarters; a forty-second play clock between plays while the game clock runs */
-  let QLEN=420; const PLAYCLOCK=40, RUNOFF=1;
+  let QLEN=420; const PLAYCLOCK=40, RUNOFF=6;
   /* WIN PROBABILITY, yours: the score, the time left, where the ball is and whose it is, and early on how the two teams
      compare. Level at the kick it's about even; a lead counts for more the less time there is to answer it. */
   const gsec=()=>Math.min(4,M.q-1)*QLEN+(QLEN-Math.max(0,M.clock));
@@ -579,10 +579,11 @@ function makeMatch(){
     stopped(){ return M.stop; },
     /* the clock runs during a play, in game time */
     liveTick(dt){ if(M.poss==='me'&&!M.conv) tick(dt); }   /* a two-point try takes no time off (user 12-01) */,
-    /* and between plays while it's running: six game seconds for every real one, until the play clock is used up. Not while
+    /* and between plays while it's running: six game seconds for every real one, until the play clock is used up, except while
+       the players walk back to the line, which runs in real time (user 12-03). Not while
        the result of the play is up: the play clock starts when you tap Next (user 11-25) */
     preTick(dt){ if(M.poss!=='me'||!M.run||M.stop||M.pend||$('#ban').classList.contains('show')) return;
-      const g=Math.min(dt*RUNOFF,M.pc), q=M.q; M.pc-=g; tick(g);
+      const g=Math.min(dt*(GAME.S.phase==='regroup'?1:RUNOFF),M.pc), q=M.q; M.pc-=g; tick(g);
       if(M.twoMin){ M.twoMin=false; M.run=false; toast('Two-minute warning'); }
       if(M.q!==q){ M.run=false; if(M.toast){ toast(M.toast); M.toast=null; } }
       if(M.stop){ M.run=false; return endPeriod(); }
