@@ -429,7 +429,7 @@ function makeMatch(){
       if(a.out){ if(a.out[P.role]) M.out=a.out[P.role].slice(); if(a.out[oppR(P.role)]) M.oout=a.out[oppR(P.role)].slice(); } } M.stop=false; M.shown=null; bug(); }
   function pvpSend(next,nextYd,flags){ const P=M.pvp; if(!P||!P.mine) return Promise.resolve(); P.mine=false; GAME.filmStop(); pvpFilmSave(null); try{ localStorage.removeItem(ckKey(P.id)); }catch(e){}
     const rec={k:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:P.role,fk:P.fk||null,start:P.start,plays:P.plays,next,nextYd,after:{score:{[P.role]:M.score[0],[oppR(P.role)]:M.score[1]},q:M.q,clock:M.clock,ot:M.otS?{n:M.otS.n,had:Object.assign({},M.otS.had),...(M.otS.college?{c:1,f:M.otS.first}:{})}:null,tos:{[P.role]:M.tos,[oppR(P.role)]:M.otos},out:{[P.role]:(M.out||[]).slice(),[oppR(P.role)]:(M.oout||[]).slice()}},st:M.st,ps:M.ps,done:!!(flags&&flags.done),otStart:!!(flags&&flags.ot),tr:!!(flags&&flags.tr)};
-    const go=()=>pvpAppend(P.id,rec,P.doc).then(doc=>{ P.doc=doc; P.idx=doc.drives.length; pvpSeen(P.id,P.idx); }).catch(e=>{ if(e&&e.message==='superseded'){ toast('That drive was already played on another device'); return pvpLoad(P.id).then(d=>{ if(d){ P.doc=d; pvpPump(); } }); }
+    const go=()=>pvpAppend(P.id,rec,P.doc).then(doc=>{ P.doc=doc; P.idx=doc.drives.length; pvpSeen(P.id,P.idx); }).catch(e=>{ if(e&&(e.message==='superseded'||e.message==='over')){ if(e.message==='superseded') toast('That drive was already played on another device'); return pvpLoad(P.id).then(d=>{ if(d){ P.doc=d; pvpPump(); } }); }
       toast('Couldn\u2019t send your drive · trying again'); return new Promise(res=>setTimeout(res,5000)).then(go); });
     return P.sending=go(); }
   function pvpTheirs(yd){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd).then(()=>pvpWait()); else pvpWait(); }
@@ -439,7 +439,7 @@ function makeMatch(){
     $('#pv-leave').onclick=()=>{ P.left=true; clearTimeout(P.pollT); pvpLeave(P.doc); };
     $('#dd').innerHTML='<span><b class="dn">'+(onB?esc(onB.name)+' ball':'Their ball')+'</b></span>'; $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Waiting for ${esc((onB||CPU).name)}</b></div>`;
     const poll=async()=>{ if(M.pvp!==P||P.left) return; let doc=null; try{ doc=await pvpLoad(P.id); }catch(e){}
-      if(doc&&(doc.drives.length>P.idx||(P.spec&&doc.status==='done'))){ P.doc=doc; $('#call').innerHTML=''; return pvpPump(); }
+      if(doc&&(doc.drives.length>P.idx||doc.status==='done')){   /* over: a forfeit ends it with no drive of its own (12-04) */ P.doc=doc; $('#call').innerHTML=''; return pvpPump(); }
       const age=(Date.now()-P.waitT0)/1000; if(age>900){ $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Still their move</b></div>`; $('#drive').insertAdjacentHTML('beforeend','<button class="btn w" id="pv-again">Check again</button>'); $('#pv-again').onclick=()=>pvpWait(); return; }
       P.pollT=setTimeout(poll,age<90?20000:age<300?30000:60000); };
     P.pollT=setTimeout(poll,20000); }
@@ -591,6 +591,11 @@ function makeMatch(){
       if(!M.run){ ddMe(); bug(); GAME.refresh(); } },
     clockUI(){ return {run:M.run&&M.poss==='me'&&!M.stop, tos:M.tos, canSpike:M.run&&M.down<4&&!M.stop}; },
     teams(){ teamsSheet(); },
+    /* forfeit, from the ✕ menu once confirmed (12-04): saved, then the final screen as it stood */
+    forfeit(){ const P=M.pvp; if(!P||P.spec||P.ffing) return Promise.resolve(); P.ffing=true; P.left=true; clearTimeout(P.pollT);
+      return pvpForfeit(P).then(doc=>{ P.ffing=false; P.left=false; P.mine=false; P.doc=doc; P.idx=doc.drives.length; const sc=doc.score||{}; M.score=[sc[P.role]||0,sc[oppR(P.role)]||0];
+        try{ SIM.stop(); }catch(e){} GAME.show(false); const bn=$('#ban'); if(bn) bn.className='banner'; M.q=5; bug(); final(); })
+        .catch(()=>{ P.ffing=false; P.left=false; toast('Couldn\u2019t forfeit · try again'); }); },
     timeout(){ if(!(M.poss==='me'&&M.run&&M.tos>0&&!M.stop)) return; M.tos--; M.run=false; toast('Timeout · '+M.tos+' left'); ddMe(); bug(); GAME.refresh(); },
     spike(){ if(!(M.poss==='me'&&M.run&&M.down<4&&!M.stop)) return; tick(1); M.run=false; M.down++; M.ps[0].att++; M.st.att++; toast('Spiked: the clock stops');
       if(M.stop) return endPeriod(); GAME.sit(M.yd,M.down,M.togo); ddMe(); bug(); },
@@ -602,10 +607,13 @@ function makeMatch(){
       if(P.doc.tour&&typeof tourReportGame==='function') tourReportGame(P.doc).catch(()=>{}); } }).catch(()=>{}); }
     /* a playoff game can't end level: overtime, and a field goal wins it */
     if(M.mustWin&&M.score[0]===M.score[1]&&!M.otS){ const w=Math.random()<.5+((DR.got.slice(0,5).reduce((s,p)=>s+p.r,0)/5)-M.oppO)/60?0:1; M.score[w]+=3; M.ot=true; bug(); }
-    const SP=!!(M.pvp&&M.pvp.spec), [a,b]=M.score, res=(SP?(a>b?ME.name+' win':a<b?CPU.name+' win':'A tie'):(a>b?'You win':a<b?'You lose':'A tie'))+(M.ot?' in overtime':''), col=a>b?'var(--gold)':a<b?'var(--red)':'var(--text2)', s=M.st;
+    const SP=!!(M.pvp&&M.pvp.spec), [a,b]=M.score, FD=M.pvp&&M.pvp.doc, FF=FD&&FD.status==='done'&&FD.ff, ffMe=FF&&FF===M.pvp.role;
+    /* a forfeit (12-04): a loss for whoever forfeited, whatever the score */
+    const res=FF?(SP?esc((FD[FF]&&FD[FF].name)||'They')+' forfeited':ffMe?'You forfeited':esc(CPU.name)+' forfeited'):(SP?(a>b?ME.name+' win':a<b?CPU.name+' win':'A tie'):(a>b?'You win':a<b?'You lose':'A tie'))+(M.ot?' in overtime':''),
+      col=FF?(SP?'var(--text2)':ffMe?'var(--red)':'var(--gold)'):a>b?'var(--gold)':a<b?'var(--red)':'var(--text2)', s=M.st;
     screen('final');
     $('#scr-final').innerHTML=`<div class="champ" style="--fc:${col}"><div class="fade"><div class="dots"></div></div>
-      <span class="tag" style="position:relative;color:${col}">Final</span><h3>${res}</h3>
+      <span class="tag" style="position:relative;color:${col}">${FF?'Forfeit':'Final'}</span><h3>${res}</h3>
       <div class="fs"><div>${crest(ME)}<b>${a}</b><span>${esc(ME.name)}</span></div><div>${crest(CPU)}<b>${b}</b><span>${esc(CPU.name)}</span></div></div>
       <div class="box">
         <div><span class="tag">Passing</span><b>${s.comp}/${s.att}, ${s.py} yds</b><span>${s.ptd} TD · ${s.int} INT · ${s.sk} sacked</span></div>

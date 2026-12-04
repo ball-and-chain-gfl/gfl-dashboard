@@ -23541,10 +23541,10 @@ function ntGflInvites(out){
      written when the last drive ends, so this costs no read of its own) */
   const GS_DONE_FOR=3*24*3600*1000;
   (_gsInv.games||[]).filter(x=>x&&x.st==='done'&&x.score&&Date.now()-(Number(x.at)||0)<GS_DONE_FOR).forEach(x=>{
-    const sc=x.score, mine=sc[x.role]||0, theirs=sc[x.role==='a'?'b':'a']||0, won=mine>theirs, lost=mine<theirs;
+    const sc=x.score, mine=sc[x.role]||0, theirs=sc[x.role==='a'?'b':'a']||0, won=x.ff?x.ff!==x.role:mine>theirs, lost=x.ff?x.ff===x.role:mine<theirs;   /* a forfeit: whoever forfeited lost, whatever the score (12-04) */
     out.push({kind:won?'gswin':lost?'gsloss':'gstie', day:ntDayOf(Number(x.at)||Date.now()), id:'gsdone:'+x.id, title:won?'You won':lost?'You lost':'Tied',
-      art:ntStat((_ownerMap||{})[Number(x.opp&&x.opp.tid)]||'',esc(x.opp.name||'A manager'),mine+'–'+theirs,'final',0),
-      body:x.tour?(won?'You beat them in the GFL Seasons tournament.':lost?'They beat you in the GFL Seasons tournament.':'Your GFL Seasons tournament game ended level.')
+      art:ntStat((_ownerMap||{})[Number(x.opp&&x.opp.tid)]||'',esc(x.opp.name||'A manager'),mine+'–'+theirs,x.ff?'forfeit':'final',0),
+      body:x.ff?(x.ff===x.role?'You forfeited':esc(x.opp.name||'They')+' forfeited')+(x.tour?' in the GFL Seasons tournament.':' head to head in GFL Seasons.'):x.tour?(won?'You beat them in the GFL Seasons tournament.':lost?'They beat you in the GFL Seasons tournament.':'Your GFL Seasons tournament game ended level.')
         :won?'You beat them head to head in GFL Seasons.':lost?'They beat you head to head in GFL Seasons.':'Your head to head in GFL Seasons ended level.', go:x.tour?'gftour':'gflseasons'});
   });
 }

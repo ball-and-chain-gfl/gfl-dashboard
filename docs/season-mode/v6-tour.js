@@ -147,7 +147,7 @@ async function tMake(T,G){ const g=tPvpDoc(T,G);
   if(r.ok){ try{ await pvpBoxes(g); }catch(e){} return true; } if(r.status===400||r.status===409||r.status===412) return false; throw new Error('write '+r.status); }
 async function tMakeAll(T,list){ for(const G of list){ try{ await tMake(T,G); }catch(e){} } }
 /* a game just ended (on either phone): its result goes in, and whatever it unlocks is made */
-async function tourReportGame(g){ if(!g||!g.tour) return; const res=tResOf(g,null); let made=[];
+async function tourReportGame(g){ if(!g||!g.tour) return; const res=tResOf(g,g.ff||null);   /* a forfeit (12-04) */ let made=[];
   const N=await tourWrite(T=>{ made=[]; if(!T||T.id!==g.tour.id||!tApply(T,g.tour.k,res)) return null; made=tAdvance(T,Date.now()); return T; });
   if(N&&made.length) await tMakeAll(N,made); if(N&&N.status==='done') await tourNotify(N); }
 /* past the deadline: a game that ended but never reported goes in as it ended; one still going is a forfeit for the

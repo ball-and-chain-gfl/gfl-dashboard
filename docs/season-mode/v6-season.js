@@ -274,7 +274,21 @@ function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpC
   if(SETUP){ SETUP=null; DR.i=0; DR.got=[]; return leaguePicker(); }
   if(LG){ DR.i=6; return hub('next'); }
   DR.i=0; DR.got=[]; setupScreen(); }
-function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(!MATCH.M.pvp.spec&&!confirm('Leave this game? Nothing is sent until the ball changes hands, so this drive starts over when you come back.')) return; SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpLeave(MATCH.M.pvp.doc); }
+/* THE ✕ IN A HEAD-TO-HEAD GAME (user 12-04): a menu, Leave game or Forfeit, and a forfeit is confirmed first. Watching
+   someone else's game, it just leaves. */
+function pvpLeaveNow(){ SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpLeave(MATCH.M.pvp.doc); }
+function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement('div'); el.id='gmenu'; $('#fw').appendChild(el); }
+  const P=MATCH.M&&MATCH.M.pvp, close=()=>{ el.className='subs gm'; $('#ctrl').classList.remove('lock'); }; if(!P) return close();
+  el.className='subs gm show'; $('#ctrl').classList.add('lock');
+  const top=t=>'<div class="sb-h"><b>'+t+'</b><button class="lv" id="gm-x" aria-label="Close">✕</button></div>';
+  el.innerHTML='<div class="sb-bx">'+(step==='ff'?top('Forfeit?')+'<p class="gm-p">The game ends now as a loss for you, whatever the score.</p><button class="btn gm-ff" id="gm-yes">Forfeit</button><button class="btn" id="gm-no">Keep playing</button>'
+    :step==='leave'?top('Leave?')+'<p class="gm-p">Nothing is sent until the ball changes hands, so this drive starts over when you come back.</p><button class="btn w" id="gm-yes">Leave game</button><button class="btn" id="gm-no">Keep playing</button>'
+    :top('Game')+'<button class="btn" id="gm-leave">Leave game</button><button class="btn gm-ff" id="gm-ff">Forfeit</button>')+'</div>';
+  $('#gm-x').onclick=close; const no=$('#gm-no'); if(no) no.onclick=close;
+  const lv=$('#gm-leave'); if(lv) lv.onclick=()=>{ if(P.mine) return gameMenu('leave'); close(); pvpLeaveNow(); };
+  const ff=$('#gm-ff'); if(ff) ff.onclick=()=>gameMenu('ff');
+  const yes=$('#gm-yes'); if(yes) yes.onclick=()=>{ if(step==='leave'){ close(); return pvpLeaveNow(); } yes.disabled=true; yes.textContent='Forfeiting'; MATCH.forfeit().finally(close); }; }
+function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(MATCH.M.pvp.spec) return pvpLeaveNow(); return gameMenu(); }
   if(!confirm(QUICK?'Leave this quick game?':'Leave this game? It won\'t count, and you can play it from the hub.')) return;
   SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner';
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }

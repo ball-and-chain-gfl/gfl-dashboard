@@ -65,7 +65,7 @@ async function pvpBoxGet(tid){ const r=await fetch(pvpUrl(PVP_NS+'box_'+tid),{ca
   const d=await r.json(), games=[]; let tour=null; Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });
   if(String(tid)===pvpTid()) games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem(pvpOwnKey(g.id))||'null'); if(!o) return; if((o.at||0)>(g.at||0)&&Date.now()-(o.at||0)<PVP_OWN_FOR) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id)); }catch(e){} });
   return {games:games.sort((x,y)=>(y.at||0)-(x.at||0)),tour}; }
-async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,n:(g.drives||[]).length,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},patch||{}); };
+async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,n:(g.drives||[]).length,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},g.ff?{ff:g.ff}:{},patch||{}); };
   const mine=g.a.tid===pvpTid()?ent('a'):g.b.tid===pvpTid()?ent('b'):null;
   if(only==='me'){ if(mine) await pvpBoxSet(pvpTid(),mine); }
   else if(only==='opp'&&mine){ const other=mine.role==='a'?'b':'a'; await pvpBoxSet(g[other].tid,ent(other)); pvpOwnSet(mine); }
@@ -83,9 +83,17 @@ let PVP_OWE_RUN=false;
 async function pvpOwedRetry(){ if(PVP_OWE_RUN) return; PVP_OWE_RUN=true; let o={}; try{ o=JSON.parse(localStorage.getItem(PVP_OWE)||'{}'); }catch(e){}
   for(const id of Object.keys(o)){ if(Date.now()-o[id]>14*864e5){ pvpOwe(id,false); continue; }
     try{ const g=await pvpLoad(id); if(!g){ pvpOwe(id,false); continue; } const F=pvpFollow(g); await F.lists; if(await F.tour) pvpOwe(id,false); }catch(e){} } }
+/* FORFEIT (user 12-04): from the game's ✕ menu, after a confirm. The game ends there and then, a loss for whoever forfeits
+   whatever the score (ff: the side that forfeited). Saved against the game's version, read fresh each try; then the tournament
+   and both lists, owed until they land like a drive's. */
+async function pvpForfeit(P){ pvpOwe(P.id,true); let g=null;
+  for(let k=0;k<4&&!g;k++){ const f=await pvpLoad(P.id); if(!f) throw new Error('no game'); if(f.status==='done') return f;
+    f.status='done'; f.ff=P.role; f.ffAt=Date.now(); try{ await pvpSave(f,true); g=f; }catch(e){ if(e.message!=='stale') throw e; } }
+  if(!g) throw new Error('busy');
+  const F=pvpFollow(g); await F.lists; F.tour.then(ok=>{ if(ok) pvpOwe(g.id,false); }); return g; }
 /* a drive goes on the end of the game, read fresh first; a retry never adds the same drive twice */
 async function pvpAppend(id,rec,known){ pvpOwe(id,true); let g=known?JSON.parse(JSON.stringify(known)):await pvpLoad(id); if(!g) throw new Error('no game');
-  const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.next!==rec.by||g.status==='done') throw new Error('superseded'); g.drives.push(rec); }
+  const put=async g=>{ if(!g.drives.some(d=>d.k===rec.k)){ if(g.status==='done') throw new Error('over'); if(g.next!==rec.by) throw new Error('superseded'); g.drives.push(rec); }
     g.next=rec.next; if(rec.done){ g.status='done'; } g.score={a:rec.after.score.a,b:rec.after.score.b}; await pvpSave(g,true); };
   try{ await put(g); }catch(e){ if(e.message!=='stale') throw e; g=await pvpLoad(id); if(!g) throw new Error('no game'); await put(g); }
   /* the tournament and both lists at once, so one that fails can't hold up the other (12-03); crossed off when all have landed */
@@ -133,9 +141,9 @@ async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=t
   if(!hh.some(x=>!(x.st==='done'&&pvpFinSeen(x)))){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
   const live=hh.filter(x=>x.st!=='done'&&x.st!=='declined'), old=hh.filter(x=>(x.st==='done'&&!pvpFinSeen(x))||x.st==='declined');
   const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
-    o[a>b?'w':a<b?'l':'t']++; o.pf+=a; o.pa+=b; });
+    o[x.ff?(x.ff===x.role?'l':'w'):a>b?'w':a<b?'l':'t']++; if(!x.ff){ o.pf+=a; o.pa+=b; } });   /* a forfeit counts as a loss for whoever forfeited, whatever the score */
   const recs=Object.values(rec), row=x=>{ const yours=x.turn===me, sc=x.score?`${x.score[x.role]}–${x.score[x.role==='a'?'b':'a']}`:'';
-    const st=(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?'Final '+sc:yours?'Your move'+(sc?' · '+sc:''):'Their move'+(sc?' · '+sc:''));
+    const st=(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?(x.ff?(x.ff===x.role?'You forfeited':'They forfeited'):'Final '+sc):yours?'Your move'+(sc?' · '+sc:''):'Their move'+(sc?' · '+sc:''));
     const act=x.st==='invited'&&x.role==='b'?`<button class="btn w" data-acc="${x.id}">See terms</button><button class="btn" data-dec="${x.id}">Decline</button>`:x.st==='active'||x.st==='done'?`<button class="btn${yours?' w':''}" data-open="${x.id}">${x.st==='done'?'See it':yours?'Play':'Watch'}</button>`:'';
     return `<div class="pv-g${yours&&x.st!=='done'?' you':''}"><span class="pv-c">${crest(x.opp)}</span><span class="pv-t"><b>${esc(x.opp.name)}</b><small>${st}</small></span><span class="pv-a">${act}</span></div>`; };
   $('#pv-list').innerHTML=(live.length?`<span class="qs-l">Games</span>${live.map(row).join('')}`:'')+(old.length?`<span class="qs-l">Finished</span>${old.map(row).join('')}`:'');
@@ -153,7 +161,7 @@ if(new URLSearchParams(location.search).get('pvp')){ const t0=Date.now(), t=setI
 
 /* HEAD-TO-HEAD RECORDS, for the trophy case: one read of your list, the record against each manager */
 async function pvpRecordsHTML(){ const box=await pvpBoxGet(pvpTid()), rec={};
-  box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0; o[a>b?'w':a<b?'l':'t']++; o.pf+=a; o.pa+=b; });
+  box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0; o[x.ff?(x.ff===x.role?'l':'w'):a>b?'w':a<b?'l':'t']++; if(!x.ff){ o.pf+=a; o.pa+=b; } });
   const R=Object.values(rec); if(!R.length) return '';
   return `<div class="sh">Head to <b>head</b></div><div class="pv-list">${R.map(o=>`<div class="pv-g pv-r"><span class="pv-c">${crest(o.opp)}</span><span class="pv-t"><b>${esc(o.opp.name)}</b><small>${o.pf}–${o.pa} pts</small></span><b class="pv-wl">${o.w}–${o.l}${o.t?'–'+o.t:''}</b></div>`).join('')}</div>`; }
 /* ═══ THE INVITE ═══ the opponent, the time, the weather, and how both teams are built */
