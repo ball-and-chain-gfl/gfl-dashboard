@@ -173,7 +173,7 @@ console.log(NL + 'the whole league hears when one starts and ends');
     ok('the Watch button lights only for footage this phone has not seen', [tFilmNew({ id: 'g1', live: { n: 2 } }), tFilmNew({ id: 'g2', live: { n: 4 } }), tFilmNew({ id: 'g2', live: { n: 5 } }), tFilmNew({ id: 'g3', res: { a: 1 } }), tFilmNew({ id: 'g4', res: { a: 1 } }), tFilmNew({ id: 'g1' })], [true, false, true, false, true, false]);
     { const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8');
       ok('fourth down keeps the timeout button, and it calls the timeout', [/if\(pre&&S\.fourth\)\{[\s\S]{0,500}id="tmo"/.test(eng), eng.includes("$('#fg').onclick=()=>fg&&MATCH.kick(fgd); $('#tmo').onclick=()=>MATCH.timeout();")], [true, true]);
-      ok('between plays the clocks run fast, but real time while walking back to the line', mat.includes('const PLAYCLOCK=40, RUNOFF=6;')&&mat.includes("dt*(GAME.S.phase==='regroup'?1:RUNOFF)"), true); }
+      ok('between plays the clocks run 6x at the line and 2x walking back to it', mat.includes('const PLAYCLOCK=40, RUNOFF=6, REGROUP=2;')&&mat.includes("dt*(GAME.S.phase==='regroup'?REGROUP:RUNOFF)"), true); }
     ok('watched to the end marks a game fully seen', mat.includes('pvpSeen(P.id,PVP_SEEN_ALL); M.q=5; bug(); return final();'), true);
     { const a = tr.indexOf('const TOUR_HEALED='), b = tr.indexOf('const tClock='), calls = [];
       const mk = new Function('TOUR', 'tourLiveScore', 'tourReportGame', tr.slice(a, b) + ' return tourHeal;');
