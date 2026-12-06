@@ -434,7 +434,8 @@ function makeGame(){
        spots in front of the catch. The rest of the line keeps blocking. */
     S.scr=null; if(!runCall&&PL.scr){ const w={RB,TE}[PL.scr.who], ol=P.filter(p=>p.pos==='OL').sort((a,b)=>a.x-b.x), go=PL.scr.spots[0][0]<0?ol.slice(0,3):ol.slice(2).reverse();
       w.rdelay=PL.scr.wait; w.settle=true;   /* user 11-25: he waits there behind the line for the ball, he doesn't run on */ go.forEach((o,i)=>o.scrSpot=PL.scr.spots[i]); S.scr={who:w,rel:PL.scr.rel}; }
-    S.mot=PL.motion?{p:{WA,WB,TE,RB}[PL.motion.p],to:PL.motion.to,T:PL.motion.T}:null;
+    /* never faster than he can run: the motion's peak speed (1.5x its average, it eases in) stays under his top speed */
+    S.mot=PL.motion?(()=>{ const p={WA,WB,TE,RB}[PL.motion.p], d=Math.hypot(PL.motion.to[0]-p.x,PL.motion.to[1]-p.y); return {p,to:PL.motion.to,T:Math.max(PL.motion.T,d*1.5/Math.max(4,p.vmax))}; })():null;
     S.bite=PL.bite?{who:RB,until:PL.bite}:null; S.flea=!!PL.flea; S.fleaOut=S.fleaBack=false;
     const U=units(), q=r=>clamp((r-60)/39,0,1);
     /* LAB (user 12-03): the front seven aren't set in one order any more. Each down the four linemen are dealt to the four
@@ -674,7 +675,7 @@ function makeGame(){
       let tx=p.x,ty=p.y,vmax=p.vmax;
       const ballAir=S.ball.air, hold=S.ball.holder;
       if(p.side==='o'){
-        if(p===carrier){ [tx,ty]=carrierAim(p); if(p.slow&&t<p.slow) vmax*=p.slowK||.6; if(S.press&&S.press.hold){ vmax*=.45; p.ph=(p.ph||0)+dt*13; p.state='run'; } }
+        if(p===carrier){ [tx,ty]=carrierAim(p); if(p.slow&&t<p.slow) vmax*=p.slowK||.6; }
         else if(S.runCall&&LAB_ON()&&p.pull&&!p.pull.done){ const P=p.pull;
           if(t<P.at){ tx=p.x; ty=p.y-.25; }
           else { const q=P.pts[P.i]; if(q){ tx=q[0]; ty=q[1]; vmax=Math.max(vmax,PULL_V); if(Math.hypot(p.x-q[0],p.y-q[1])<.7) P.i++; }
@@ -1471,10 +1472,10 @@ function makeGame(){
         const v=Math.abs(step)/Math.max(dt,1e-3); if(v>.35){ d.state='run'; d.ph=(d.ph||0)+v*dt*1.6; } else if(d.state==='run') d.state=d.bstate||'stance'; }); }
     if(k>=1){ const sp=Math.hypot(M.to[0]-p.x0,M.to[1]-p.y0)*1.5/M.T, ux=(M.to[0]-p.x0), uy=(M.to[1]-p.y0), ul=Math.hypot(ux,uy)||1;
       p.vx=ux/ul*Math.min(p.vmax,sp); p.vy=uy/ul*Math.min(p.vmax,sp); p.x0=p.x; p.y0=p.y; if(C) C.state='stance'; snap(); } }
-  function runMotion(dt){ if(S.mot&&!S.jet) return runMot(dt); S.mt+=dt; const J=S.jet, dir=PLAYS[S.call].jdir||PLAYS[S.call].dir, k=Math.min(1,S.mt/JET_T), x0=J.x0, x1=PLAYS[S.call].jsnap!=null?PLAYS[S.call].jsnap:dir*JET_SNAP, f=.45*k+.55*k*k;
+  function runMotion(dt){ if(S.mot&&!S.jet) return runMot(dt); S.mt+=dt; const J=S.jet, dir=PLAYS[S.call].jdir||PLAYS[S.call].dir, x0=J.x0, x1=PLAYS[S.call].jsnap!=null?PLAYS[S.call].jsnap:dir*JET_SNAP, JT=Math.max(JET_T,Math.abs(x1-x0)*1.55/Math.max(4,J.vmax)), k=Math.min(1,S.mt/JT), f=.45*k+.55*k*k;
     const px=J.x; J.x=x0+(x1-x0)*f; J.y=J.y0+(JET_Y-J.y0)*Math.min(1,k*2.2); J.vx=(J.x-px)/Math.max(dt,1e-3); J.vy=0; J.state='run'; J.facing=dir>0?'right':'left'; J.ph+=Math.abs(J.vx)*dt*1.5;
     const C=S.CB.find(c=>c.man===J); if(C){ C.x+=(J.x-C.x)*Math.min(1,dt*4); C.state='run'; C.facing=dir>0?'right':'left'; C.ph+=dt*6; }
-    if(k>=1){ J.vx=dir*Math.min(J.vmax,(x1-x0)*dir*(.45+1.1)/JET_T); if(C) C.state='stance'; snap(); } }
+    if(k>=1){ J.vx=dir*Math.min(J.vmax,(x1-x0)*dir*(.45+1.1)/JT); if(C) C.state='stance'; snap(); } }
   /* THE THROW IS A PRESS. Put a finger where the ball should go: let go at once and it's lobbed, high and soft, over
      whoever is underneath; hold it and it gets flatter and faster, up to a bullet at a second and a half. */
   const fw=$('#fw'); fw.addEventListener('contextmenu',e=>e.preventDefault());
