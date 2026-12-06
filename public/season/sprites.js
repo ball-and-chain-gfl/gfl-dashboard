@@ -178,24 +178,33 @@ function paint(x,P,c,sk){
     limb3(a[0],a[1],10.5,11.5,8,s); limb3(a[1],a[2],8.5,9.5,6.5,s);
     const sl=along(a[0],a[1],.5); limb3(a[0],sl,13,13.5,12,j); limb(along(a[0],a[1],.42),sl,12.4,12.4,12.4,far?c.jersey[0]:c.acc);
     disc(a[2],4.6,far?c.glove[0]:c.glove[0]); disc([a[2][0]+LX*1.2,a[2][1]+LY*1.2],2.8,far?c.glove[0]:c.glove[1]); };
-  const h=P.head, side=P.view==='side', R=8.2;
+  const h=P.head, qv=P.view==='qback'||P.view==='qfront', side=P.view==='side'||qv, R=8.2;
   const helmet=()=>{ disc(h,R,c.helmet[0]); disc([h[0]+LX*1.3,h[1]+LY*1.3],R*.76,c.helmet[1]); disc([h[0]+LX*4,h[1]+LY*3.8],1.7,c.helmet[2]);
     x.save(); x.beginPath(); x.arc(h[0],h[1],R,0,P2); x.clip();
-    if(side){ if(!c.plain){ x.strokeStyle=c.stripe; x.lineWidth=3.4; x.beginPath(); x.arc(h[0],h[1],R-2,Math.PI*1.08,Math.PI*1.86); x.stroke(); }
+    /* three-quarter on: from behind, the back of the shell with the stripe running off to the front and the ear hole;
+       from the front, the face turned half to us behind the cage */
+    if(P.view==='qback'){ if(!c.plain){ x.strokeStyle=c.stripe; x.lineWidth=3.4; x.beginPath(); x.arc(h[0]-3.6,h[1]+1.8,R-1.4,Math.PI*1.34,Math.PI*1.96); x.stroke(); } disc([h[0]+3.6,h[1]+1.8],1.8,'#111'); }
+    else if(P.view==='qfront'){ if(!c.plain){ x.strokeStyle=c.stripe; x.lineWidth=3.4; x.beginPath(); x.arc(h[0]-1.6,h[1]+2.2,R-1.6,Math.PI*1.22,Math.PI*1.66); x.stroke(); }
+      fill(sk[1]); x.beginPath(); x.ellipse(h[0]+3.3,h[1]+2.7,4.2,4.4,0,0,P2); x.fill(); disc([h[0]-3.4,h[1]+1.6],1.7,'#111'); }
+    else if(side){ if(!c.plain){ x.strokeStyle=c.stripe; x.lineWidth=3.4; x.beginPath(); x.arc(h[0],h[1],R-2,Math.PI*1.08,Math.PI*1.86); x.stroke(); }
       disc([h[0]+7.4,h[1]+2.6],3.8,sk[1]); disc([h[0]-1.4,h[1]+1.6],2,'#111'); }
     else if(P.view==='back'){ if(!c.plain){ fill(c.stripe); x.fillRect(h[0]-1.8,h[1]-R,3.6,R*2); } }
     else { if(!c.plain){ fill(c.stripe); x.fillRect(h[0]-1.8,h[1]-R,3.6,5); } fill(sk[1]); x.beginPath(); x.ellipse(h[0],h[1]+2.8,4.6,4.4,0,0,P2); x.fill(); }
     x.restore();
     /* the cage */
     x.strokeStyle=c.mask; x.lineWidth=3; x.lineCap='round'; x.beginPath();
-    if(side){ x.moveTo(h[0]+4.6,h[1]+.4); x.lineTo(h[0]+10.6,h[1]+1.2); x.moveTo(h[0]+4.6,h[1]+4.8); x.lineTo(h[0]+10,h[1]+5.4); x.moveTo(h[0]+10.6,h[1]+1); x.lineTo(h[0]+9.6,h[1]+6.4); }
+    if(P.view==='qfront'){ x.moveTo(h[0]-.6,h[1]+1.6); x.lineTo(h[0]+7.8,h[1]+1.6); x.moveTo(h[0],h[1]+5.4); x.lineTo(h[0]+7.4,h[1]+5.4); x.moveTo(h[0]+3.6,h[1]+1.6); x.lineTo(h[0]+3.8,h[1]+6.8); }
+    else if(P.view==='qback'){ x.moveTo(h[0]+6.8,h[1]+1); x.lineTo(h[0]+8.8,h[1]+3.6); x.lineTo(h[0]+7.8,h[1]+6.6); }
+    else if(side){ x.moveTo(h[0]+4.6,h[1]+.4); x.lineTo(h[0]+10.6,h[1]+1.2); x.moveTo(h[0]+4.6,h[1]+4.8); x.lineTo(h[0]+10,h[1]+5.4); x.moveTo(h[0]+10.6,h[1]+1); x.lineTo(h[0]+9.6,h[1]+6.4); }
     else if(P.view==='front'){ x.moveTo(h[0]-5,h[1]+1.4); x.lineTo(h[0]+5,h[1]+1.4); x.moveTo(h[0]-4.2,h[1]+5); x.lineTo(h[0]+4.2,h[1]+5); x.moveTo(h[0],h[1]+1.4); x.lineTo(h[0],h[1]+6.6); }
     x.stroke(); };
   if(side){
     leg(P.legs[1],1); arm(P.arms[1],1);
     poly3(P.pants,c.pants); leg(P.legs[0],0,1);
     /* the body: deep through the chest, pads riding high on the shoulder */
-    poly3(P.torso,c.jersey); const sh=P.arms[0][0]; disc(sh,9.6,c.jersey[0]); disc([sh[0]+LX*1.4,sh[1]+LY*1.4],7.4,c.jersey[1]); disc([sh[0]+LX*3.6,sh[1]+LY*3.6],3,c.jersey[2]);
+    poly3(P.torso,c.jersey);
+    if(qv){ const fs=P.arms[1][0]; disc(fs,8.6,c.jersey[0]); disc([fs[0]+LX*1.2,fs[1]+LY*1.2],6.4,c.jersey[1]); }   /* three-quarter on, the far pad shows too */
+    const sh=P.arms[0][0]; disc(sh,9.6,c.jersey[0]); disc([sh[0]+LX*1.4,sh[1]+LY*1.4],7.4,c.jersey[1]); disc([sh[0]+LX*3.6,sh[1]+LY*3.6],3,c.jersey[2]);
     limb(P.neck[0],P.neck[1],9,9,8,sk[0]); helmet(); arm(P.arms[0],0,1); return; }
   leg(P.legs[0],0); leg(P.legs[1],0); poly3(P.pants,c.pants);
   poly3(P.torso,c.jersey);
@@ -238,6 +247,22 @@ function project(P,g,tilt){
     torso:[[-16,-.067],[16,-.067],[17.5,.133],[13,.367],[8.5,.967],[-8.5,.967],[-13,.367],[-17.5,.133]].map(([l,t])=>R([l,at(t)])),
     pants:[[-9,.9],[9,.9],[10,1.233],[-10,1.233]].map(([l,t])=>R([l,at(t)])),
     neck:[R([0,Y(P.neck[0])]),R([0,Y(P.neck[1])])],head:R([0,Y(P.head)]),num:[0,at(.5)],top:[0,1],sw:0}; }
+/* ═══ EIGHT WAYS ═══ (user 12-06) Between the four straight facings he is drawn three-quarter on: turned 45 degrees from
+   side-on toward the top of the field (upRight, seen from behind and to his right) or toward the bottom (downRight, seen
+   from the front and to his right). The side-on pose is turned on the spot: every joint keeps its forward and up and gets
+   his sideways spread (his right side, the near one, toward the camera); the turn shortens forward and sideways alike, and
+   the camera's tilt lifts what is further up the field. The two left-hand turns are these two mirrored. */
+const Q45=Math.SQRT1_2, LATQ={leg:[6,7,7.5,7.5],arm:[15,17,14]};
+const VIEW_OF={up:'back',upL:'back',down:'front',upRight:'qback',upLeft:'qback',downRight:'qfront',downLeft:'qfront'};
+const viewOf=f=>VIEW_OF[f]||'side', mirrored=f=>f==='left'||f==='upL'||f==='upLeft'||f==='downLeft';
+function turn45(P,g){ /* g 1: facing up the field and right; -1: down the field and right */
+  const at=(p,l)=>[Q45*(p[0]-g*l),p[1]-Q45*(g*p[0]+l)*DK];
+  const legs=P.legs.map((L,i)=>L.map((p,j)=>at(p,(i?1:-1)*LATQ.leg[j]))), arms=P.arms.map((A,i)=>A.map((p,j)=>at(p,(i?1:-1)*LATQ.arm[j])));
+  /* the torso shows as wide as it is deep: its front edge is one side of him, its back edge the other */
+  const hy=P.legs[0][0][1], sy=P.arms[0][0][1], Wd=y=>8.5+7.5*Math.max(0,Math.min(1,(hy-y)/((hy-sy)||1)));
+  return {...P,view:g>0?'qback':'qfront',legs,arms,
+    torso:P.torso.map((p,i)=>at(p,(i>=1&&i<=4?-g:g)*Wd(p[1]))),pants:P.pants.map((p,i)=>at(p,(i===1||i===2?-g:g)*9.5)),
+    neck:P.neck.map(p=>at(p,0)),head:at(P.head,0)}; }
 /* how a falling or lying state turns the side-on figure about his feet: [x, y, turn] */
 function XF(state,fi){ const k=Math.min(2,fi);
   if(state==='dive') return [...[[-18,-8],[-34,-16],[-42,-8]][k],[.6,1.15,1.45][k]];
@@ -262,6 +287,8 @@ const LIE={
 function lieP(state,fi){ const L=LIE[state], q=L[Math.min(L.length-1,fi)];
   return xfP(buildSide(q[1],[[q[2],q[3]],[q[4],q[5]]],[[q[6],q[7]],[q[8],q[9]]],0),[0,50-q[0],0]); }
 function bodyP(view,state,fi){ const ps={fallF:'stumble',fallB:'flail',downB:'flail'}[state]||state, ph=(state==='run'||state==='catch')?(fi%RUNF)/RUNF*P2:0;
+  /* three-quarter on: the side-on body, whatever he's doing, turned 45 degrees */
+  if(view==='qback'||view==='qfront'){ let P; if(LIE[state]) P=lieP(state,fi); else { P=pose('side',ps,ph,fi); const xf=XF(state,fi); if(xf) P=xfP(P,xf); } return turn45(P,view==='qback'?1:-1); }
   if(LIE[state]){ const P=lieP(state,fi); return view==='side'?P:project(P,view==='back'?1:-1); }
   /* running at you or away: the side-on stride seen from behind or in front, so the legs reach and drive instead of marching */
   if(state==='run'&&view!=='side') return project(pose('side','run',ph,fi),view==='back'?1:-1);
@@ -274,7 +301,7 @@ function renderSprite(k,view,state,fi,num,si){
   const P=bodyP(view,state,fi);
   paint(x,P,c,sk); x.setTransform(1,0,0,1,0,0);
   const id=pixelize(x,SW,SH,c,sk,true), d=id.data;
-  if(num!=null&&view!=='side'&&state!=='dive'&&state!=='down'){ const s=String(num).slice(-2), w=s.length*4-1, x0=Math.round(GX+P.num[0]*PU-w/2), y0=Math.round(GY+P.num[1]*PU-2), nc=rgb(c.num);
+  if(num!=null&&(view==='front'||view==='back')&&state!=='dive'&&state!=='down'){ const s=String(num).slice(-2), w=s.length*4-1, x0=Math.round(GX+P.num[0]*PU-w/2), y0=Math.round(GY+P.num[1]*PU-2), nc=rgb(c.num);
     [...s].forEach((dg,i)=>D3[dg].split('|').forEach((row,r)=>[...row].forEach((ch,cc)=>{ if(ch!=='#') return; const px=x0+i*4+cc, py=y0+r; if(px<0||py<0||px>=SW||py>=SH) return; const o=(py*SW+px)*4; d[o]=nc[0]; d[o+1]=nc[1]; d[o+2]=nc[2]; }))); }
   x.putImageData(id,0,0);
   return cv; }
@@ -285,13 +312,13 @@ function fiOf(state,f){ const rf=n=>Math.floor((((n%100)%8)+8)%8/8*RUNF)%RUNF;
   return state==='run'?rf(f||0):state==='catch'?rf(f||0)+RUNF*Math.min(2,Math.floor((f||0)/100)):state==='throw'?Math.floor(f||0)%4:(state==='fallF'||state==='fallB'||state==='slip')?Math.min(2,Math.floor(f||0)):Math.max(0,Math.floor(f||0)); }
 const SIDE_ONLY=new Set(['dive','down','fallF','fallB','downB','wrap','truck','stiff','hurdle','drag','bow','kneel']);
 function drawPlayer(ctx,k,num,x,y,facing,state,f,s,lift,si){
-  const view=facing==='up'||facing==='upL'?'back':facing==='down'?'front':'side';
+  const view=viewOf(facing);
   const fi=fiOf(state,f);
   const img=sprite(k,view,state,fi,null,si!=null?si:((num||0)*7)%SKIN.length);
   ctx.save(); ctx.imageSmoothingEnabled=false; ctx.translate(Math.round(x),Math.round(y));
   const sw=view!=='side'?((state==='down'||state==='downB')?16:12):(state==='down'||state==='downB')?34:(state==='dive'||state==='fallF'||state==='fallB'||state==='slip')?22:12, sh=lift>0?Math.max(6,sw-lift/3):sw;
   ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fillRect(Math.round(-sh/2*s),Math.round(-s),Math.round(sh*s),Math.round(2*s));
-  if(facing==='left'||facing==='upL') ctx.scale(-1,1);
+  if(mirrored(facing)) ctx.scale(-1,1);
   ctx.drawImage(img,-GX*s,Math.round(-GY*s-(lift||0)),SW*s,SH*s); ctx.restore();
 }
 /* the football, pixel too: eight turns drawn once */
@@ -477,8 +504,8 @@ function drawScene(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=dir==='up
     if(!sc.noBall&&role===(sc.ballRole||'B')){ const h=role==='B'?e.P.arms[sc.ballArm||0][2]:(()=>{ const a=e.P.arms[0][2], b=e.P.arms[1][2]; return [(a[0]+b[0])/2,(a[1]+b[1])/2]; })(); hand=[bx+mx*h[0]*PU*s,oy+h[1]*PU*s]; } }
   return hand; }
 /* where a man's hands are, in pixels from his feet, for the ball while he catches it */
-function handPoint(state,f,facing,s){ const view=facing==='up'||facing==='upL'?'back':facing==='down'?'front':'side', fi=fiOf(state,f);
+function handPoint(state,f,facing,s){ const view=viewOf(facing), fi=fiOf(state,f);
   const P=bodyP(view,state,fi), a=P.arms[0][2], b=P.arms[1][2];
-  const h=(state==='oneHand'||state==='reach')?(a[1]<b[1]?a:b):[(a[0]+b[0])/2,(a[1]+b[1])/2], m=facing==='left'||facing==='upL'?-1:1;
+  const h=(state==='oneHand'||state==='reach')?(a[1]<b[1]?a:b):[(a[0]+b[0])/2,(a[1]+b[1])/2], m=mirrored(facing)?-1:1;
   return [m*h[0]*PU*s,h[1]*PU*s]; }
 

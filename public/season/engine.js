@@ -795,7 +795,7 @@ function makeGame(){
       const sp=Math.hypot(p.vx,p.vy); if(p===carrier&&S.cut&&t<S.cut.until+.12) p.facing=p.vy>=-.5?'up':'down';
       if(sp>3&&!p.down&&p.pos!=='OL'&&(!p.hT||t-p.hT>.1)){ const ux=p.vx/sp, uy=p.vy/sp; if(p.hx!=null&&p.hx*ux+p.hy*uy<.7&&!(p.plantUntil>t-.3)){ p.plantUntil=t+.12; p.plantDir=Math.sign(p.hx*uy-p.hy*ux)||1; } p.hx=ux; p.hy=uy; p.hT=t; }
       else if(sp<=3) p.hx=null;
-      else if(sp>.6){ p.facing=Math.abs(p.vx)>Math.abs(p.vy)*1.15?(p.vx>0?'right':'left'):(p.vy>0?'up':'down'); }
+      else if(sp>.6){ p.facing=face8(p.vx,p.vy,p.facing); }
       if(p.state==='leap') vmax*=.4;
       if(p===S.carrier&&p.lower&&t<p.lower&&!HOLD.has(p.state)) p.state='truck';
       else if(!HOLD.has(p.state)){ if(p.blocking&&!p.blocking.shed||p.lockedBy&&dist(p,p.lockedBy)<1.4||(p.pos==='DL'&&p.blocked&&!p.shed)||(p.jam&&t<p.jam)||(p.jamming&&t<p.jamming.jam)) p.state='block'; else if(sp>.6) p.state='run'; else if(t>.05) p.state=p.side==='o'&&p.pos==='OL'?'block':'stance'; }
@@ -891,7 +891,13 @@ function makeGame(){
      shoestring dive from behind (tripped and sent sprawling forward). Both men act it out together. */
   /* a direction on the field as a scene's way: 1 right, -1 left, 'up' the field, 'down' it */
   const dir4=(dx,dy)=>Math.abs(dx)>Math.abs(dy)?(dx>=0?1:-1):(dy>=0?'up':'down');
-  const FACE={'1':'right','-1':'left',up:'up',down:'down'}, OPP={right:'left',left:'right',up:'down',down:'up'};
+  /* EIGHT WAYS (user 12-06): which of eight ways a man faces, from where he's going (up the field is +y). Within 30 degrees
+     of the way he already faces he keeps it, so a man running near the line between two doesn't flicker. */
+  const FACE8=['right','upRight','up','upLeft','left','downLeft','down','downRight'];
+  function face8(vx,vy,cur){ const a=Math.atan2(vy,vx), ci=FACE8.indexOf(cur);
+    if(ci>=0){ const d=Math.abs(((a-ci*Math.PI/4)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI); if(d<Math.PI/6) return cur; }
+    return FACE8[((Math.round(a/(Math.PI/4))%8)+8)%8]; }
+  const FACE={'1':'right','-1':'left',up:'up',down:'down'}, OPP={right:'left',left:'right',up:'down',down:'up',upRight:'downLeft',downLeft:'upRight',upLeft:'downRight',downRight:'upLeft'};
   /* put a man where a scene left him: 'across' is the scene's own offset, in sprite pixels along its way */
   function sceneSpot(p,ax,ay,dir,across,isA){ const v=dir==='up'||dir==='down', ds=sceneDir(dir), yd=across*SC/K;
     p.x=ax+(v?(isA?9*SC/K:0):ds*yd); p.y=ay+(v?ds*yd*DK:0); }
@@ -912,7 +918,7 @@ function makeGame(){
   /* the ball comes out: it bounces to a spot near him */
   function fumble(c){ const spot={x:c.x+(Math.random()-.5)*2.2,y:c.y+(Math.random()-.3)*2}; S.loose={x0:c.x,y0:c.y,to:spot,t0:S.t}; S.ball.holder=null; return spot; }
   /* is he coming from behind the man with the ball: behind where he's going, or behind where he's facing if he's stood still */
-  function fromBehind(p,c){ const v=Math.hypot(c.vx,c.vy), f={up:[0,1],down:[0,-1],left:[-1,0],right:[1,0]}[c.facing]||[0,1], ux=v>1?c.vx/v:f[0], uy=v>1?c.vy/v:f[1];
+  function fromBehind(p,c){ const v=Math.hypot(c.vx,c.vy), f={up:[0,1],down:[0,-1],left:[-1,0],right:[1,0],upRight:[.71,.71],upLeft:[-.71,.71],downRight:[.71,-.71],downLeft:[-.71,-.71]}[c.facing]||[0,1], ux=v>1?c.vx/v:f[0], uy=v>1?c.vy/v:f[1];
     return (p.x-c.x)*ux+(p.y-c.y)*uy < -.2; }
   const reaching=p=>!!(p&&S.stretch&&S.stretch.c===p&&S.t>=S.stretch.t0);
   function tackled(c,p,kind){
@@ -1252,21 +1258,25 @@ function makeGame(){
       { const BA=S.ball.air; if(BA&&p===S.tgt&&!p.down&&!p.fxd&&(st==='run'||st==='stance')&&Math.hypot(p.vx,p.vy)<1.2){ if(BA.t0+BA.dur-S.t<.32){ st='reach'; fr=0; } else { st='run'; fr=Math.floor(S.t*16)%8; } } }
       if(p.plantUntil&&S.t<p.plantUntil&&st==='run'){ st='plant'; fr=0; }
       if(st==='plant'&&(face==='up'||face==='down')) face=p.plantDir<0?'upL':'up';
+      /* PAINTED, second pass: the looser falls, dives, catches and get-ups pick their own drawing by their own clock (v6-painted.js) */
+      if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,S.ball.holder===p&&S.phase!=='pre',S.fx); st=q[0]; fr=q[1]; face=q[2]; lift=q[3]; }
       /* a ring under his feet in his tier's colour */
       if(!LYING.has(st)&&p.pos!=='OL'){ ctx.strokeStyle=p.purp?PURPC:TIERC[TIER(p.r)]; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(Math.round(x),Math.round(y)+1,13*SC/1.5,4.5*SC/1.5,0,0,P2); ctx.stroke(); }
       if(S.home&&S.home.time==='night'&&!LYING.has(st)){ ctx.fillStyle='rgba(20,8,30,.27)'; [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([dx,dy])=>{ ctx.beginPath(); ctx.ellipse(x+dx*8*SC,y+dy*1.4*SC,10*SC,1.9*SC,dx*dy*.18,0,P2); ctx.fill(); }); }   /* four lights, four shadows, in the dusk shadow's style */
       if(S.home&&S.home.time==='dusk'&&!S.home.rain&&!S.home.snow&&!LYING.has(st)){ ctx.fillStyle='rgba(30,10,40,.22)'; ctx.beginPath(); ctx.ellipse(x+10*SC,y+SC*.3,13*SC,2.2*SC,.18,0,P2); ctx.fill(); }   /* the low sun throws a long shadow */
+      /* PAINTED: with the ball in his arms the run is the carry and the throw the throw with the ball, painted in */
+      if(window.paintedBall&&S.ball.holder===p&&S.phase!=='pre'&&!(S.bobble&&S.bobble.r===p&&S.t-S.bobble.t0<.45)&&!(S.pitchV&&p===S.carrier&&S.t-S.pitchV.t0<.32)){ if(st==='run') st='carry'; else if(st==='throw') st='throwB'; }
       drawPlayer(ctx,p.side,p.num,x,y,face,st,fr,SC,lift,p.si);
       if(STA_ON&&p.ri!=null&&p.side==='o'&&!LYING.has(st)){ const v=STA[p.ri]/100, w=Math.round(24*SC/1.5), h=Math.max(3,Math.round(3.2*SC/1.5)), bx=Math.round(x-w/2), by=Math.round(y+7.5*SC/1.5);
         ctx.fillStyle='rgba(8,9,11,.8)'; ctx.fillRect(bx-1,by-1,w+2,h+2); ctx.fillStyle=v>.6?'#4ade80':v>.3?'#F0CE26':'#D9325E'; ctx.fillRect(bx,by,Math.max(1,Math.round(w*v)),h); }
       /* the ball stays in his arms, wherever his body is: falling, down, on his back, laid out */
-      if(S.ball.holder===p&&S.phase!=='pre'){ const d=face==='left'||face==='upL'?-1:1, side=face==='left'||face==='right', q=null;
+      if(S.ball.holder===p&&S.phase!=='pre'&&!(window.paintedBall&&paintedBall(st,fr))){ const d=face==='left'||face==='upL'||face==='upLeft'||face==='downLeft'?-1:1, side=face==='left'||face==='right'||/^(up|down)(Left|Right)$/.test(face), q=null;
         const bb=S.bobble&&S.bobble.r===p&&S.t-S.bobble.t0<.45?(S.t-S.bobble.t0)/.45:-1;
         if(S.pitchV&&p===S.carrier&&S.t-S.pitchV.t0<.32){ const k=(S.t-S.pitchV.t0)/.32, [qx,qy]=toS(S.pitchV.x,S.pitchV.y); drawBall(ctx,qx+(x-qx)*k,qy+(y-qy)*k,(62+Math.sin(k*Math.PI)*30)*u,SC,k*6,false); }
         else if(bb>=0) drawBall(ctx,x,y,60*u+Math.abs(Math.sin(bb*Math.PI*2))*18+lift,SC,bb*7,true);
         else if(CATCHING.has(st)&&(p===S.catcher||p===S.picker)){ const h=handPoint(st,fr,face,SC); drawBall(ctx,x+h[0],y,Math.max(2,-h[1]+lift),SC,0,true); }
         else if(q) drawBall(ctx,x+d*q[0]*u,y,Math.max(2,q[1]*u),SC,0,true);
-        else if(LYING.has(st)){ const h=handPoint(st,fr,face,SC); drawBall(ctx,x+h[0],y,Math.max(2,-h[1]+lift),SC,0,true); }
+        else if(LYING.has(st)||st==='getup'||st==='getupS'){ const h=handPoint(st,fr,face,SC); drawBall(ctx,x+h[0],y,Math.max(2,-h[1]+lift),SC,0,true); }
         else if(p===S.QB&&!S.carrier) drawBall(ctx,x+9*u,y,70*u+lift,SC,-1.1,true);
         else drawBall(ctx,x+(side?d*10:-11)*u,y,56*u+lift,SC,side?-d*.45:-.9,true); } });
     if(S.home&&S.home.time==='night'){ const cw=ctx.canvas.width, chh=ctx.canvas.height, BASE=[92,100,132];
@@ -1428,7 +1438,7 @@ function makeGame(){
   function runRegroup(dt){ S.rgT+=dt; let moving=0;
     S.P.forEach(p=>{ const dx=p.x0-p.x, dy=p.y0-p.y, d=Math.hypot(dx,dy);
       if(d>.15){ moving++; const sp=Math.min(d/dt,p.side==='o'?5:4.4); p.x+=dx/d*sp*dt; p.y+=dy/d*sp*dt; p.vx=dx/d*sp; p.vy=dy/d*sp;
-        p.facing=Math.abs(dx)>Math.abs(dy)*1.15?(dx>0?'right':'left'):(dy>0?'up':'down'); p.state='run'; p.ph+=sp*dt*1.5; }
+        p.facing=face8(dx,dy,p.facing); p.state='run'; p.ph+=sp*dt*1.5; }
       else { p.x=p.x0; p.y=p.y0; p.vx=p.vy=0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; } });
     if(!moving||S.rgT>5){ S.P.forEach(p=>{ p.x=p.x0; p.y=p.y0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; }); S.phase='pre'; buttons(); hint(preHint()); } }
   const preHint=()=>S.fourth?'Fourth down':S.jet?'Hike: motion, then tap beside him to cut':S.runCall?(LAB_CTL()?'Hike, then hold to wait for a hole':'Hike, then tap beside the back to cut'):drawOK()?'Draw a route from any receiver, or hike':'Hike, then tap to lob it, hold to zip it';
@@ -1461,7 +1471,7 @@ function makeGame(){
      going when his route starts from that spot; whoever has him in man runs with him */
   function runMot(dt){ S.mt+=dt; const M=S.mot, p=M.p, k=Math.min(1,S.mt/M.T), f=.5*k+.5*k*k, px=p.x, py=p.y;
     p.x=p.x0+(M.to[0]-p.x0)*f; p.y=p.y0+(M.to[1]-p.y0)*f; p.vx=(p.x-px)/Math.max(dt,1e-3); p.vy=(p.y-py)/Math.max(dt,1e-3); p.state='run';
-    p.facing=Math.abs(p.vx)>Math.abs(p.vy)?(p.vx>0?'right':'left'):(p.vy>0?'up':'down'); p.ph+=Math.hypot(p.vx,p.vy)*dt*1.5;
+    p.facing=face8(p.vx,p.vy,p.facing); p.ph+=Math.hypot(p.vx,p.vy)*dt*1.5;
     const C=S.P.find(d=>d.man===p); if(C){ C.x+=(p.x-C.x)*Math.min(1,dt*4); C.state='run'; C.ph+=dt*6; }
     /* LAB (user 12-05): a zone bumps with the motion: backers shift about a third of the way with him, safeties a bit less, zone corners a touch, spots and all */
     if(LAB_ON()&&(window.LAB||{}).bump!==false){ const dx=M.to[0]-p.x0;   /* where the motion is going: each man reads it, then moves on his own */

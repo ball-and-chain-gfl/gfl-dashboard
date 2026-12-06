@@ -71,10 +71,12 @@ const page = fs.readFileSync(new URL('../public/season/index.html', import.meta.
 ok('it checks the same sign-in itself (a team)', /localStorage\.getItem\('gfl-me'\)[\s\S]{0,300}const full=!!me&&!!me\.teamId/.test(page), true);
 ok('and anyone without one gets nothing of a season', /QUICK_ONLY=!full;/.test(page), true);
 const wanted = [...page.matchAll(/<script src="([^"/][^"]*)"/g)].map(m => m[1]).concat([...page.matchAll(/j\('([^']+\.json)'\)/g)].map(m => m[1]));
-ok('it loads its six scripts (head to head fifth, tournaments sixth) and four data files', wanted.length, 10);
+ok('it loads its seven scripts (the painted players right after the sprites) and four data files', wanted.length, 11);
+ok('the painted players load between the sprites and the engine', /<script src="sprites\.js"><\/script>\n<script src="painted\.js"><\/script>\n<script src="engine\.js"><\/script>/.test(page.replace(/\r\n/g, '\n')), true);
 ok('every one of them is there', wanted.filter(f => !fs.existsSync(new URL('../public/season/' + f, import.meta.url))), []);
 /* 11-25: the play clock waits for Next; the QB sets before a throw; screens; drawn routes in quick games only */
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
+ok('the engine asks the painted players for each man it draws', [eng.includes('if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,'), eng.includes('function face8(vx,vy,cur){')], [true, true]);
 ok('the play clock does not run while a result waits for Next', mat.includes("preTick(dt){ if(M.poss!=='me'||!M.run||M.stop||M.pend||"), true);
 ok('a throw tapped before the QB is set waits for him', eng.includes('if(S.t<(S.setT||0)){') && eng.includes('S.setT={under:.8,pistol:.65}[S.form]||.55'), true);
 ok('both screens send three linemen out', [eng.includes("scr:{who:'RB'"), eng.includes("scr:{who:'TE'")], [true, true]);
