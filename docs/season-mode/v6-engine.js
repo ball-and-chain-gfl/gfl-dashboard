@@ -510,6 +510,8 @@ function makeGame(){
     if(LAB_ON()&&(window.LAB||{}).rz!==false&&S.goal<20&&look!=='goalline'&&look!=='prevent'){ const cap=S.goal<=5?2:Math.max(2,S.goal*.4+1), lbd=Math.max(2.5,S.goal*.5+1);
       CB.forEach(c=>{ const w=c.man||(c.x<0?WA:WB); if(c.cush!=null) c.cush=Math.min(c.cush,cap); if(c.y-w.y>cap) c.y=w.y+cap; });
       LB.forEach(l=>{ if(l.y>lbd) l.y=lbd; if(l.spot&&l.spot[1]>lbd) l.spot=[l.spot[0],lbd]; }); }
+    /* onside, always: no defender but a lineman starts closer than a yard to the line, whoever he's lined up on (user 12-05) */
+    [...CB,...LB,...SF].forEach(d=>{ if(d.y<1) d.y=1; });
     if(teSideOf(PL)<0){ TE.x=-TE.x; const keep=look==='cover6'||look==='bracket';
       const flip=d=>{ d.x=-d.x; if(d.spot) d.spot=[-d.spot[0],d.spot[1]]; if(d.gap) d.gap=[-d.gap[0],d.gap[1]]; };
       DL.forEach(flip); LB.forEach(flip); if(!keep) SF.forEach(s=>{ if(s.man!==RB) flip(s); });
@@ -1460,8 +1462,12 @@ function makeGame(){
     p.facing=Math.abs(p.vx)>Math.abs(p.vy)?(p.vx>0?'right':'left'):(p.vy>0?'up':'down'); p.ph+=Math.hypot(p.vx,p.vy)*dt*1.5;
     const C=S.P.find(d=>d.man===p); if(C){ C.x+=(p.x-C.x)*Math.min(1,dt*4); C.state='run'; C.ph+=dt*6; }
     /* LAB (user 12-05): a zone bumps with the motion: backers shift about a third of the way with him, safeties a bit less, zone corners a touch, spots and all */
-    if(LAB_ON()&&(window.LAB||{}).bump!==false){ const dx=p.x-p.x0; S.P.forEach(d=>{ if(d.side!=='d'||d.man===p||d.pos==='DL'||d.role==='man'||d.role==='blitz') return; if(d.bx==null){ d.bx=d.x; d.bsx=d.spot?d.spot[0]:null; }
-      const kk=d.pos==='LB'?.35:d.pos==='S'?.3:.15; d.x=d.bx+dx*kk; if(d.bsx!=null) d.spot=[d.bsx+dx*kk,d.spot[1]]; }); }
+    if(LAB_ON()&&(window.LAB||{}).bump!==false){ const dx=M.to[0]-p.x0;   /* where the motion is going: each man reads it, then moves on his own */
+      S.P.forEach(d=>{ if(d.side!=='d'||d.man===p||d.pos==='DL'||d.role==='man'||d.role==='blitz') return;
+        if(d.bx==null){ d.bx=d.x; d.bsx=d.spot?d.spot[0]:null; d.bwait=.1+Math.random()*.3; d.brate=2+Math.random()*1.8; d.bk=(d.pos==='LB'?.35:d.pos==='S'?.3:.15)*(.75+Math.random()*.5); d.bstate=d.state; }
+        if(d.bsx!=null) d.spot=[d.bsx+dx*d.bk,d.spot[1]]; if(S.mt<d.bwait) return;
+        const tx=d.bx+dx*d.bk*Math.min(1,(S.mt-d.bwait)/Math.max(.3,M.T-d.bwait)), step=(tx-d.x)*Math.min(1,dt*d.brate); d.x+=step;
+        const v=Math.abs(step)/Math.max(dt,1e-3); if(v>.35){ d.state='run'; d.ph=(d.ph||0)+v*dt*1.6; } else if(d.state==='run') d.state=d.bstate||'stance'; }); }
     if(k>=1){ const sp=Math.hypot(M.to[0]-p.x0,M.to[1]-p.y0)*1.5/M.T, ux=(M.to[0]-p.x0), uy=(M.to[1]-p.y0), ul=Math.hypot(ux,uy)||1;
       p.vx=ux/ul*Math.min(p.vmax,sp); p.vy=uy/ul*Math.min(p.vmax,sp); p.x0=p.x; p.y0=p.y; if(C) C.state='stance'; snap(); } }
   function runMotion(dt){ if(S.mot&&!S.jet) return runMot(dt); S.mt+=dt; const J=S.jet, dir=PLAYS[S.call].jdir||PLAYS[S.call].dir, k=Math.min(1,S.mt/JET_T), x0=J.x0, x1=PLAYS[S.call].jsnap!=null?PLAYS[S.call].jsnap:dir*JET_SNAP, f=.45*k+.55*k*k;
