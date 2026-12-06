@@ -434,8 +434,8 @@ function makeGame(){
        spots in front of the catch. The rest of the line keeps blocking. */
     S.scr=null; if(!runCall&&PL.scr){ const w={RB,TE}[PL.scr.who], ol=P.filter(p=>p.pos==='OL').sort((a,b)=>a.x-b.x), go=PL.scr.spots[0][0]<0?ol.slice(0,3):ol.slice(2).reverse();
       w.rdelay=PL.scr.wait; w.settle=true;   /* user 11-25: he waits there behind the line for the ball, he doesn't run on */ go.forEach((o,i)=>o.scrSpot=PL.scr.spots[i]); S.scr={who:w,rel:PL.scr.rel}; }
-    /* never faster than he can run: the motion's peak speed (1.5x its average, it eases in) stays under his top speed */
-    S.mot=PL.motion?(()=>{ const p={WA,WB,TE,RB}[PL.motion.p], d=Math.hypot(PL.motion.to[0]-p.x,PL.motion.to[1]-p.y); return {p,to:PL.motion.to,T:Math.max(PL.motion.T,d*1.5/Math.max(4,p.vmax))}; })():null;
+    /* the man in motion: quickly up to the play's pace and holding it to the snap, never faster than he can run (motPace) */
+    S.mot=PL.motion?(()=>{ const p={WA,WB,TE,RB}[PL.motion.p], d=Math.max(.01,Math.hypot(PL.motion.to[0]-p.x,PL.motion.to[1]-p.y)), m=motPace(d,PL.motion.T,p.vmax); return {p,to:PL.motion.to,T:m.T,v:m.v,d}; })():null;
     S.bite=PL.bite?{who:RB,until:PL.bite}:null; S.flea=!!PL.flea; S.fleaOut=S.fleaBack=false;
     const U=units(), q=r=>clamp((r-60)/39,0,1);
     /* LAB (user 12-03): the front seven aren't set in one order any more. Each down the four linemen are dealt to the four
@@ -1466,10 +1466,16 @@ function makeGame(){
     if(S.jet||S.mot){ S.phase='motion'; S.mt=0; buttons(); hint('Motion'); return; }
     snap(); }
   function snap(){ S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); }
-  const JET_T=1.15;
-  /* a man in motion on a pass: across (or out) to his spot, picking up speed, and snapped as he gets there so he's already
-     going when his route starts from that spot; whoever has him in man runs with him */
-  function runMot(dt){ S.mt+=dt; const M=S.mot, p=M.p, k=Math.min(1,S.mt/M.T), f=.5*k+.5*k*k, px=p.x, py=p.y;
+  /* HOW A MAN IN MOTION GETS GOING (user 12-06: they took too long to get going): he steps off at a fifth of his pace and
+     is up to it in under half a second, easing in, then holds it. (v1028 eased him up over the whole motion from half his
+     average speed: on the long ones that was three seconds of jogging.) motPace: the play's pace, never faster than he can
+     run, and how long the motion then takes; motDist: how far he's gone t seconds in. */
+  const MOT_UP=.45, MOT_A0=.2, MOT_LOSS=MOT_UP*(1-MOT_A0)/3;
+  function motPace(d,T,vmax){ const v=Math.min(Math.max(4,vmax),d/Math.max(.05,T-MOT_LOSS)); return {v,T:d/v+MOT_LOSS}; }
+  function motDist(t,v){ if(t>=MOT_UP) return v*(t-MOT_LOSS); const u=t/MOT_UP; return v*(MOT_A0*t+(1-MOT_A0)*MOT_UP*(u-(1-(1-u)**3)/3)); }
+  /* a man in motion on a pass: across (or out) to his spot at the play's pace, and snapped as he gets there so he's
+     already going when his route starts from that spot; whoever has him in man runs with him */
+  function runMot(dt){ S.mt+=dt; const M=S.mot, p=M.p, f=Math.min(1,motDist(S.mt,M.v)/M.d), px=p.x, py=p.y;
     p.x=p.x0+(M.to[0]-p.x0)*f; p.y=p.y0+(M.to[1]-p.y0)*f; p.vx=(p.x-px)/Math.max(dt,1e-3); p.vy=(p.y-py)/Math.max(dt,1e-3); p.state='run';
     p.facing=face8(p.vx,p.vy,p.facing); p.ph+=Math.hypot(p.vx,p.vy)*dt*1.5;
     const C=S.P.find(d=>d.man===p); if(C){ C.x+=(p.x-C.x)*Math.min(1,dt*4); C.state='run'; C.ph+=dt*6; }
@@ -1480,12 +1486,19 @@ function makeGame(){
         if(d.bsx!=null) d.spot=[d.bsx+dx*d.bk,d.spot[1]]; if(S.mt<d.bwait) return;
         const tx=d.bx+dx*d.bk*Math.min(1,(S.mt-d.bwait)/Math.max(.3,M.T-d.bwait)), step=(tx-d.x)*Math.min(1,dt*d.brate); d.x+=step;
         const v=Math.abs(step)/Math.max(dt,1e-3); if(v>.35){ d.state='run'; d.ph=(d.ph||0)+v*dt*1.6; } else if(d.state==='run') d.state=d.bstate||'stance'; }); }
-    if(k>=1){ const sp=Math.hypot(M.to[0]-p.x0,M.to[1]-p.y0)*1.5/M.T, ux=(M.to[0]-p.x0), uy=(M.to[1]-p.y0), ul=Math.hypot(ux,uy)||1;
-      p.vx=ux/ul*Math.min(p.vmax,sp); p.vy=uy/ul*Math.min(p.vmax,sp); p.x0=p.x; p.y0=p.y; if(C) C.state='stance'; snap(); } }
-  function runMotion(dt){ if(S.mot&&!S.jet) return runMot(dt); S.mt+=dt; const J=S.jet, dir=PLAYS[S.call].jdir||PLAYS[S.call].dir, x0=J.x0, x1=PLAYS[S.call].jsnap!=null?PLAYS[S.call].jsnap:dir*JET_SNAP, JT=Math.max(JET_T,Math.abs(x1-x0)*1.55/Math.max(4,J.vmax)), k=Math.min(1,S.mt/JT), f=.45*k+.55*k*k;
-    const px=J.x; J.x=x0+(x1-x0)*f; J.y=J.y0+(JET_Y-J.y0)*Math.min(1,k*2.2); J.vx=(J.x-px)/Math.max(dt,1e-3); J.vy=0; J.state='run'; J.facing=dir>0?'right':'left'; J.ph+=Math.abs(J.vx)*dt*1.5;
+    if(f>=1){ const sp=Math.min(p.vmax,M.v), ux=(M.to[0]-p.x0), uy=(M.to[1]-p.y0), ul=Math.hypot(ux,uy)||1;
+      p.vx=ux/ul*sp; p.vy=uy/ul*sp; p.x0=p.x; p.y0=p.y; if(C) C.state='stance'; snap(); } }
+  /* the jet goes flat out, up to his top speed as quickly as any man in motion: back and across on a curve, down to the
+     depth he takes it at by 45% of the way, never faster than he can run along it, and snapped as he gets to his spot.
+     jetAt: where he is s along that curve, and whether he's there. */
+  function jetAt(J,x0,x1,s){ const N=48, yAt=f=>J.y0+(JET_Y-J.y0)*(1-(1-Math.min(1,f/.45))**2); let px=x0, py=J.y0, a=0;
+    for(let i=1;i<=N;i++){ const x=x0+(x1-x0)*i/N, y=yAt(i/N), l=Math.hypot(x-px,y-py); if(a+l>=s){ const u=l?(s-a)/l:1; return [px+(x-px)*u,py+(y-py)*u,false]; } a+=l; px=x; py=y; }
+    return [x1,JET_Y,true]; }
+  function runMotion(dt){ if(S.mot&&!S.jet) return runMot(dt); S.mt+=dt; const J=S.jet, dir=PLAYS[S.call].jdir||PLAYS[S.call].dir, x0=J.x0, x1=PLAYS[S.call].jsnap!=null?PLAYS[S.call].jsnap:dir*JET_SNAP;
+    const v=Math.max(4,J.vmax), [nx,ny,there]=jetAt(J,x0,x1,motDist(S.mt,v));
+    const px=J.x; J.x=nx; J.y=ny; J.vx=(J.x-px)/Math.max(dt,1e-3); J.vy=0; J.state='run'; J.facing=dir>0?'right':'left'; J.ph+=Math.abs(J.vx)*dt*1.5;
     const C=S.CB.find(c=>c.man===J); if(C){ C.x+=(J.x-C.x)*Math.min(1,dt*4); C.state='run'; C.facing=dir>0?'right':'left'; C.ph+=dt*6; }
-    if(k>=1){ J.vx=dir*Math.min(J.vmax,(x1-x0)*dir*(.45+1.1)/JT); if(C) C.state='stance'; snap(); } }
+    if(there){ J.vx=(Math.sign(x1-x0)||dir)*Math.min(J.vmax,v); if(C) C.state='stance'; snap(); } }
   /* THE THROW IS A PRESS. Put a finger where the ball should go: let go at once and it's lobbed, high and soft, over
      whoever is underneath; hold it and it gets flatter and faster, up to a bullet at a second and a half. */
   const fw=$('#fw'); fw.addEventListener('contextmenu',e=>e.preventDefault());

@@ -79,6 +79,19 @@ const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.ur
 ok('the engine asks the painted players for each man it draws', [eng.includes('if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,'), eng.includes('function face8(vx,vy,cur){')], [true, true]);
 const pnt = fs.readFileSync(new URL('../public/season/painted.js', import.meta.url), 'utf8');
 ok('the painted players warm up a picture at a time in free time, resting twice as long after each, never all at once as the page opens (12-06: it froze iPhones for seconds)', [pnt.includes('timeRemaining:()=>8'), pnt.includes("window.addEventListener('load',warmGo,{once:true})"), pnt.includes('setTimeout(()=>later(warm),Math.max(8,2*(performance.now()-t0)))')], [false, true, true]);
+ok('the tackle and catch scenes wear the kits the two sides have on now, kept per kit and only for the two in use (12-06: jerseys changed colour in the scenes from the second game on, and after a replay)', [pnt.includes("const ik=e.key+'|'+k+'|'+si"), pnt.includes('const kk=c||NOKIT; let by=SIMG.get(kk);'), pnt.includes('if(q!==KIT.o&&q!==KIT.d) SIMG.delete(q)')], [false, true, true]);
+/* 12-06: a man in motion took up to three seconds to get going (v1028 eased him up over the whole motion); now he's at
+   the play's pace within half a second, and never faster than he can run, the jet included on his curve back and across */
+{ const grabE = lifter(new URL('../public/season/engine.js', import.meta.url)), M = vm.createContext({ JET_Y: -2.5 });
+  vm.runInContext([(eng.match(/const MOT_UP=[^;]*;/) || [''])[0], grabE('function motPace(d,T,vmax){'), grabE('function motDist(t,v){'), grabE('function jetAt(J,x0,x1,s){'),
+    'this.motPace=motPace; this.motDist=motDist; this.jetAt=jetAt;'].join(NL), M);
+  const speed = (t, v) => (M.motDist(t + 1e-4, v) - M.motDist(t, v)) / 1e-4, r2 = x => Math.round(x * 100) / 100;
+  const jp = M.motPace(15.5, 1.05, 6.4), mo = M.motPace(3.9, .55, 6.4), slow = M.motPace(1, 1, 6.4);
+  ok('a long motion (jet play action) is at his top speed and done in about two and a half seconds, not three and a half', [jp.v, jp.T < 2.6, speed(.3, jp.v) >= .9 * jp.v, speed(.5, jp.v) <= jp.v + 1e-6], [6.4, true, true, true]);
+  ok('a quick motion runs flat out, and a motion slower than his top speed keeps the play\'s own time', [mo.v, r2(mo.T), r2(slow.T), slow.v < 2], [6.4, .73, 1, true]);
+  let fast = 0, t = 0, p = [-9.5, -.6], end = null; const J = { y0: -.6 };
+  for (; t < 3; t += 1 / 120) { const [x, y, there] = M.jetAt(J, -9.5, -3.4, M.motDist(t, 6.4)); fast = Math.max(fast, Math.hypot(x - p[0], y - p[1]) * 120); p = [x, y]; if (there) { end = [r2(t), x, y]; break; } }
+  ok('the jet is flat out on his way back and across, never faster than his top speed, and gets to his spot in about a second', [fast <= 6.4 * 1.01, end && end[0] < 1.3, end && end.slice(1)], [true, true, [-3.4, -2.5]]); }
 ok('the play clock does not run while a result waits for Next', mat.includes("preTick(dt){ if(M.poss!=='me'||!M.run||M.stop||M.pend||"), true);
 ok('a throw tapped before the QB is set waits for him', eng.includes('if(S.t<(S.setT||0)){') && eng.includes('S.setT={under:.8,pistol:.65}[S.form]||.55'), true);
 ok('both screens send three linemen out', [eng.includes("scr:{who:'RB'"), eng.includes("scr:{who:'TE'")], [true, true]);

@@ -917,13 +917,18 @@ window.handPoint=function(state,f,facing,s){ const view=viewOf(facing), F=frameO
   const h=(state==='oneHand'||state==='reach')?(a[1]<b[1]?a:b):[(a[0]+b[0])/2,(a[1]+b[1])/2], m=mirrored(facing)?-1:1;
   return [m*h[0]*s,(h[1]+DROP_)*s]; };
 /* the scenes: one painted picture per scene, man, frame, view and slant, coloured per kit and skin */
-const SZ={W:KW,H:KH,X:KX,Y:KY}, SPIC=new Map(), SIMG=new Map();
+const SZ={W:KW,H:KH,X:KX,Y:KY}, SPIC=new Map(), SIMG=new Map(), NOKIT={};
 function sceneBase(kind,role,i,view,tilt,plain){ const key=kind+'|'+role+'|'+i+'|'+view+'|'+tilt+'|'+plain; let e=SPIC.get(key);
   if(!e){ const F=SCENES3.track(kind,role).frames[i], K=B3.points(F,view,{tilt});
     e={key,pic:B3.drawView(F,view,{size:SZ,tilt,plain}),pts:[K.head,K.ankleR,K.toeR,K.ankleL,K.toeL,K.hip],hR:K.handR,hL:K.handL}; SPIC.set(key,e); }
   return e; }
 function scenePic(k,si,kind,role,i,view,tilt){ const c=KIT[k], e=sceneBase(kind,role,i,view,tilt,c&&c.plain?1:0);
-  const ik=e.key+'|'+k+'|'+si; let img=SIMG.get(ik); if(!img){ img=P.color(e.pic,c,SKIN[si]); SIMG.set(ik,img); }
+  /* kept per kit, not per side: every game dresses both sides afresh and a replay swaps them, and pictures kept by side
+     went on showing the last game's (or the other side's) colours in the tackles (user 12-06). A kit neither side wears
+     any more (last game's) goes, pictures and all, so there are never more than the two in use. */
+  const kk=c||NOKIT; let by=SIMG.get(kk);
+  if(!by){ for(const q of [...SIMG.keys()]) if(q!==KIT.o&&q!==KIT.d) SIMG.delete(q); by=new Map(); SIMG.set(kk,by); }
+  const ik=e.key+'|'+si; let img=by.get(ik); if(!img){ img=P.color(e.pic,c,SKIN[si]); by.set(ik,img); }
   return {pts:e.pts,hR:e.hR,hL:e.hL,img}; }
 window.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=dir==='up'||dir==='down', ds=sceneDir(dir); let hand=null;
   const it=['A','B'].filter(role=>sc[role]).map(role=>{ const R=sc[role], T=SCENES3.track(kind,role), i=Math.max(0,Math.min(T.frames.length-1,Math.round(Math.min(t,sc.len)*SCENES3.FPS))), q=T.qs[i];
