@@ -232,8 +232,8 @@ function makeGame(){
      tackle more than a plain tackle, a shoestring trip least. And every hit carries a small chance he's hurt, which grows
      as his stamina falls: about four times as likely when he's spent as when he's fresh. */
   const WEAR={hit:11.5,sling:6.8,tackle:3.5,wrap:3.5,shoe:2.6,drag:2.6,truck:2.2,stiff:1.4}, HURT={hit:.02,sling:.011,tackle:.007,wrap:.0055,shoe:.0045,drag:.0045,truck:.003,stiff:.0018};
-  /* a back is built to take it: he wears 10% slower and gets hurt 20% less often than a receiver */
-  function wear(c,kind,gang){ const i=c.ri, s0=STA_ON?STA[i]:100, tough=c.pos==='RB'; if(STA_ON) STA[i]=Math.max(0,s0-((WEAR[kind]||4)*(.75+Math.random()*.5)+(gang?2:0))*(tough?.9:1));
+  /* a back is built to take it: he wears 45% slower and gets hurt 20% less often than a receiver (user 12-05: 10% slower wore them out) */
+  function wear(c,kind,gang){ const i=c.ri, s0=STA_ON?STA[i]:100, tough=c.pos==='RB'; if(STA_ON) STA[i]=Math.max(0,s0-((WEAR[kind]||4)*(.75+Math.random()*.5)+(gang?2:0))*(tough?.55:1));
     if(!S.injury&&Math.random()<(HURT[kind]||.004)*(1+3*Math.pow(1-s0/100,1.5))*(gang?1.3:1)*(tough?.8:1)){ S.injury={ri:i,big:kind==='hit'||kind==='sling'}; pop('Hurt','#D9325E',c); } }
   const S={phase:'pre',call:'slants',kind:'pass',hand:{pass:['slants','verts','mesh','smash'],run:['inside','outside','powerR','draw']},look:'cover2',t:0,P:[],ball:null,carrier:null,cam:{x:0,y:4},eng:[],cut:null,yd:25,down:1,togo:10,goal:75,fourth:false,on:false};
   function size(){ const r=cv.getBoundingClientRect(); if(!r.width) return; W=r.width; H=r.height; K=W/VIEW; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); ctx.setTransform(DPR,0,0,DPR,0,0); }
@@ -400,8 +400,9 @@ function makeGame(){
   function labCommit(g){ const c=S.carrier, P=S.press; S.press=null; S.gaps=null;
     if(!c){ S.preHole=g?g.x:null; return; }   /* let go before the handoff: he takes that hole once he has it */
     if(c.down) return;
-    if(g){ c.path=[[g.x,-.4],[g.x,1.6],[g.x+(g.x-S.holeX)*.1,6]]; c.chose=g.x; } }
-  function c0hole(c,gx){ c.path=[[gx,-.4],[gx,1.6],[gx+(gx-(S.holeX||0))*.1,6]]; c.chose=gx; }
+    if(g){ labPlant(c,g.x); c.path=[[g.x,-.4],[g.x,1.6],[g.x+(g.x-S.holeX)*.1,6]]; c.chose=g.x; } }
+  function labPlant(c,gx){ const sp=Math.hypot(c.vx||0,c.vy||0)*.9, dx=gx-c.x, dy=-.4-c.y, l=Math.hypot(dx,dy)||1; c.vx=dx/l*sp; c.vy=dy/l*sp; c.facing=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):'up'; }
+  function c0hole(c,gx){ labPlant(c,gx); c.path=[[gx,-.4],[gx,1.6],[gx+(gx-(S.holeX||0))*.1,6]]; c.chose=gx; }
   function labPathLen(B,path){ let L=0, x=B.x, y=B.y; for(const [px,py] of path){ const seg=Math.hypot(px-x,py-y); if(py>=0&&y<0){ L+=seg*(0-y)/(py-y||1); return L; } L+=seg; x=px; y=py; } return L; }
   function setup(){
     const P=[]; const qb=who(0), rb=who(1), wa=who(2), wb=who(3), te=who(4);
@@ -673,7 +674,7 @@ function makeGame(){
       let tx=p.x,ty=p.y,vmax=p.vmax;
       const ballAir=S.ball.air, hold=S.ball.holder;
       if(p.side==='o'){
-        if(p===carrier){ [tx,ty]=carrierAim(p); if(p.slow&&t<p.slow) vmax*=p.slowK||.6; if(S.press&&S.press.hold) vmax*=.45; }
+        if(p===carrier){ [tx,ty]=carrierAim(p); if(p.slow&&t<p.slow) vmax*=p.slowK||.6; if(S.press&&S.press.hold){ vmax*=.45; p.ph=(p.ph||0)+dt*13; p.state='run'; } }
         else if(S.runCall&&LAB_ON()&&p.pull&&!p.pull.done){ const P=p.pull;
           if(t<P.at){ tx=p.x; ty=p.y-.25; }
           else { const q=P.pts[P.i]; if(q){ tx=q[0]; ty=q[1]; vmax=Math.max(vmax,PULL_V); if(Math.hypot(p.x-q[0],p.y-q[1])<.7) P.i++; }
