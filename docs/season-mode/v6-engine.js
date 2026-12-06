@@ -495,7 +495,11 @@ function makeGame(){
     /* LAB, DISGUISES: a blitz look that drops out at the snap, a normal look with a backer who comes anyway, and a backer
        who shoots a gap. The look before the snap stays what it was. Only a backer with no man to cover comes (user 12-06:
        a backer in man blitzing left his tight end or back with nobody on him). */
-    S.disg=null; if(LAB_DIS()){ const rr=Math.random(), shows=look==='blitz'||look==='cover0', free=LB.filter(l=>l.role!=='man'), pick=()=>free[Math.floor(Math.random()*free.length)];
+    S.disg=null; if(LAB_DIS()){ const rr=Math.random(), shows=look==='blitz'||look==='cover0', free=LB.filter(l=>l.role==='zone'||l.role==='spy'), pick=()=>{ const l=free[Math.floor(Math.random()*free.length)];
+        /* ZONE EXCHANGE (user 12-06): on a pass, the end on his side drops into the zone he leaves, as in the fire zone, so the
+           blitz doesn't open the middle. Runs keep the extra man. */
+        if(!runCall&&l.role==='zone'&&l.spot){ const e=[DL[0],DL[3]].filter(d=>d.role==='rush').sort((a,b)=>Math.abs(a.x-l.spot[0])-Math.abs(b.x-l.spot[0]))[0]; if(e){ e.role='zone'; e.spot=l.spot.slice(); e.rbKey=!!l.rbKey; } }
+        return l; };
       if(shows&&rr<.33){ LB.forEach((l,i)=>{ l.role='zone'; l.spot=[i?4.5:-4.5,5.5]; l.rbKey=true; l.man=null; }); S.disg='fake blitz'; }
       else if(!shows&&look!=='prevent'&&look!=='goalline'&&free.length&&rr<.16){ const l=pick(); l.role='blitz'; S.disg='disguised blitz'; }
       else if(!shows&&look!=='prevent'&&free.length&&rr<.34){ const l=pick(); l.role='blitz'; l.gap=[[-2.5,-.8,.8,2.5][Math.floor(Math.random()*4)],-.6]; S.disg='run blitz'; } }
@@ -527,8 +531,12 @@ function makeGame(){
     [...LB,...SF].forEach(d=>{ const m=d.role==='man'&&d.man; if(!m||Math.abs(m.x)<5.5) return; d.x=m.x-Math.sign(m.x)*.9; d.y=Math.max(1,m.y+3.5); });
     S.eng=[]; const ols=P.filter(p=>p.pos==='OL').sort((a,b)=>a.x-b.x);
     const pairs=runCall?[[0,DL[0]],[1,DL[1]],[3,DL[2]],[4,DL[3]]]:[[0,DL[0]],[1,DL[1]],[2,DL[1]],[3,DL[2]],[4,DL[3]]];
+    /* an end who drops into coverage isn't blocked (user 12-06: he stayed tied up at the line, so his zone was empty); on a
+       pass his lineman helps on the nearest man still rushing */
+    const rushers=DL.filter(d=>d.role==='rush');
+    if(!runCall&&rushers.length) pairs.forEach(pr=>{ if(pr[1].role==='zone') pr[1]=rushers.slice().sort((a,b)=>Math.abs(a.x-pr[1].x)-Math.abs(b.x-pr[1].x))[0]; });
     pairs.forEach(([oi,d])=>S.eng.push({o:ols[oi],d,w:0,dbl:false}));
-    if(!runCall){ S.eng.filter(e=>e.d===DL[1]).forEach(e=>e.dbl=true); }
+    if(!runCall){ S.eng.forEach(e=>{ if(S.eng.filter(f=>f.d===e.d).length>1) e.dbl=true; }); }
     else { const ps=PL.dir>0?1:0; ols[2].role='climb'; ols[2].climb=LB[PL.wide?1-ps:ps]; TE.climb=LB[PL.wide?ps:1-ps]; }
     S.eng.forEach(e=>{ const sk=runCall?'stop':'rush', diff=(erR(ds(e.d,sk))-e.o.r)/20; e.rate=Math.max(.3,(runCall?.34+(Dn(e.d,'stop')-.5)*.3:.36+(Dn(e.d,'rush')-.5)*.4)+diff*.3+Eg(e.d,sk)*.14+gauss()*.1);   /* even a poor line gets off its block in the end */ e.d.blocked=true; e.o.blocking=e.d; });
     if(runCall&&LAB_ON()) labScheme(PL,ols,DL,LB,TE,RB); else { S.holeX=null; S.scheme=null; }
@@ -762,9 +770,12 @@ function makeGame(){
         else if(p.plaster&&!p.plaster.down){ const m=p.plaster, ph=dist(p,m)<1.8; tx=m.x+m.vx*.3+(m.x<p.x?(ph?.55:.35):(ph?-.55:-.35)); ty=m.y+Math.max(0,m.vy)*(ph?.12:.35)+(ph?.1:.7); p.inPhase=ph?m:null; }
         else if(p.role==='zone'){ const cov=r=>S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===r||q.carry===r||q.plaster===r)&&dist(q,r)<dist(p,r));
           const isRB=r=>r&&r.pos==='RB', rbOut=r=>r.y>-2.5||(Math.abs(r.x)>5&&r.y>-4.5);   /* a back swinging out wide is a threat behind the line too (user 12-06) */
-          if(p.carry&&(p.carry.down||!p.carry.route||Math.hypot(p.carry.x-p.spot[0],p.carry.y-p.spot[1])>(isRB(p.carry)&&p.rbKey?15:11)||cov(p.carry))) p.carry=null;
+          /* HANDING OFF (user 12-06: open men in zone): a man who has run on past his zone, with a deep defender over the top of
+             him, is that defender's; the underneath man lets him go and comes back for whoever comes into his zone under it */
+          const handed=r=>r.y>p.spot[1]+4.5&&S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&q.role==='deep'&&q._deep===r);
+          if(p.carry&&(p.carry.down||!p.carry.route||Math.hypot(p.carry.x-p.spot[0],p.carry.y-p.spot[1])>(isRB(p.carry)&&p.rbKey?15:11)||cov(p.carry)||handed(p.carry))) p.carry=null;
           if(!p.carry){ let bd=99; S.rec.forEach(r=>{ if(!r.route||r.down) return; const d2=Math.min(Math.hypot(r.x-p.spot[0],r.y-p.spot[1]),Math.hypot(r.x-p.x,r.y-p.y)*.9), lim=r.y<p.spot[1]?9:7.5;
-              if(d2<lim&&d2<bd&&!cov(r)){ bd=d2; p.carry=r; } });
+              if(d2<lim&&d2<bd&&!cov(r)&&!handed(r)){ bd=d2; p.carry=r; } });
             if(!p.carry&&p.rbKey){ const b=S.rec.find(r=>isRB(r)&&r.route&&!r.down&&rbOut(r)&&!cov(r)&&dist(r,p)<14); if(b) p.carry=b; } }
           if(LAB_ON()&&(window.LAB||{}).rbk!==false&&p.rbKey&&(p.rbAware==null?(p.rbAware=Math.random()<.15+.45*Df(p,'cov')):p.rbAware)){   /* only a backer who reads it: likelier the better he covers */ const b=S.rec.find(q=>isRB(q)&&q.route&&!q.down&&rbOut(q)&&dist(q,p)<14);
             if(b&&p.carry!==b&&!S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===b||q.carry===b))){ const me=S.P.filter(q=>q.side==='d'&&q.rbKey&&q.role==='zone'&&!q.down).sort((a,c)=>dist(a,b)-dist(c,b))[0]; if(me===p) p.carry=b; } }
@@ -778,7 +789,12 @@ function makeGame(){
              deep he respects till .95 as before */
           const shortR=r=>r.route&&Math.max(...r.route.map(q=>q[1]))+r.y0<9, quickR=r=>r.route&&(shortR(r)||r.route[0][1]+r.y0<=8), rd=.4+.35*(1-Df(p,'cov'));
           if(!deep&&p.pos==='CB'&&Math.abs(p.spot[0])>=12&&seen>rd){ let sh=null; S.rec.forEach(r=>{ if(r.route&&!r.down&&Math.sign(r.x)===Math.sign(p.spot[0])&&Math.abs(r.x)>5&&r.y<9&&(seen>.95||shortR(r))&&(!sh||Math.abs(r.x)>Math.abs(sh.x))) sh=r; });
-            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.25; ty=sh.y+3+Math.max(0,p.mvy)*.3; deep=null; p.rally=true; } else p.rally=false; } else p.rally=false;
+            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.25; ty=sh.y+3+Math.max(0,p.mvy)*.3; deep=null; p.rally=true; } else p.rally=false; }
+          /* THE ROBBER (user 12-06: open men in zone): a safety with a half or a quarter and nobody coming deep into it comes
+             down, after a second's read, on the open man underneath on his side; anyone who then goes deep there takes him back */
+          else if(!deep&&p.pos==='S'&&p.spot[0]!==0&&seen>1.1+.3*(1-Df(p,'cov'))){ let sh=null, bd=99; S.rec.forEach(r=>{ if(!r.route||r.down||r.y>=9||r.y<-1||Math.abs(r.x-p.spot[0])>10) return;
+              if(S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===r||q.carry===r||q.plaster===r||(q.rally&&q._deep===r))&&dist(q,r)<4)) return; const d=dist(p,r); if(d<bd){ bd=d; sh=r; } });
+            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.4; ty=sh.y+3+Math.max(0,p.mvy)*.3; p.rally=true; } else p.rally=false; } else p.rally=false;
           if(p.rally){ /* closing on the short man, set above */ }
           else if(deep){ track(p,deep,dt); const ph=p.pos==='CB'&&seen>1.5&&dist(p,deep)<2.2;   /* a corner who has run with him plays him in phase; a safety stays over the top */
             tx=deep.x+p.mvx*.3+(ph?(deep.x<FC?.55:-.55):0); ty=ph?deep.y-.25:deep.y+Math.max(0,p.mvy)*.45+(seen>1.6?1:2.4);   /* in phase: at his hip, a touch behind, so a ball led out in front is still the receiver's to win */ if(!ph&&deep.vy>1.5&&deep.y<p.y) ty=Math.max(ty,Math.min(p.y,deep.y+7)); p.inPhase=ph?deep:null; }
