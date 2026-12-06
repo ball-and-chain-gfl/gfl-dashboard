@@ -93,7 +93,6 @@ const PLAYS={
   qbKeep:{...R_('QB keep right',[[1.5,-4],[7,-4.5],[11,-2],[12,4]],1,1,.55),qb:true,bite:.7},
   jetR:J_('Jet sweep',"WA",[[4.5,-2.3],[9,-.8],[10.5,2],[11,5]],1),
   jetL:J_('Jet left',"WB",[[-4.5,-2.3],[-9,-.8],[-10.5,2],[-11,5]],-1),
-  reverse:{...J_('Reverse',"WA",[[-2.4,-3.3],[-4.6,-3.4]],1),jdir:1,jsnap:-6.2,fake:true,delay:.15,rev:{who:'jet',path:[[2,-3.6],[7,-2.4],[10,-.3],[10.6,5]]}},
   jfake:{...J_('Jet fake zone',"WA",[[-1.4,-2.6],[-2.4,0],[-2.8,5]],-1),jdir:1,fake:true,wide:false,delay:.45},
 };
 /* where the man in motion is when the ball is snapped, and the line he runs to get there */
@@ -138,7 +137,7 @@ Object.assign(PLAYS,{
 Object.entries({slants:'tight',verts:'wide',mesh:'tight',smash:'trips',curls:'empty',outs:'wide',posts:'spread',dig:'gun',flood:'trips',drive:'tight',ycross:'gun',screen:'gun',fade:'wide',sluggo:'spread',stick:'empty',comeback:'wide',
   dagger:'gun',mills:'spread',sail:'trips',scissors:'gun',bench:'wide',snag:'trips',outup:'wide',yankee:'tight',texas:'gun',tunnel:'spread',
   sneak:'under',offR:'under',drawL:'gun',endAround:'wide',pitchL:'gun',qbKeep:'pistol',hitches:'spread',spacing:'trips',levels:'gun',corners:'wide',wheel:'gun',iso:'under',leadR:'under',counterL:'pistol',sweepR:'gun',bounce:'pistol',bubble:'trips',mscreen:'spread',tscreen:'gun',mcorner:'wide',mslant:'wide',pa:'pistol',flea:'gun',everts:'empty',seam:'trips',
-  inside:'pistol',outside:'gun',insideL:'pistol',outsideL:'gun',dive:'under',powerR:'under',powerL:'under',counter:'pistol',draw:'gun',qbdraw:'gun',tossR:'under',tossL:'under',stretchR:'pistol',stretchL:'pistol',trap:'under',cutback:'pistol',sweepL:'gun',jetR:'gun',jetL:'gun',reverse:'gun',jfake:'gun',jetpa:'gun',orbit:'gun',mout:'gun',mdig:'gun',stackA:'stack',stackB:'stack',tstick:'trips'})
+  inside:'pistol',outside:'gun',insideL:'pistol',outsideL:'gun',dive:'under',powerR:'under',powerL:'under',counter:'pistol',draw:'gun',qbdraw:'gun',tossR:'under',tossL:'under',stretchR:'pistol',stretchL:'pistol',trap:'under',cutback:'pistol',sweepL:'gun',jetR:'gun',jetL:'gun',jfake:'gun',jetpa:'gun',orbit:'gun',mout:'gun',mdig:'gun',stackA:'stack',stackB:'stack',tstick:'trips'})
   .forEach(([k,f])=>{ if(PLAYS[k]) PLAYS[k].f=f; });
 function teSideOf(PL){ if((window.LAB&&LAB.teFlip===false)||!PL) return 1; if(PL.te) return PL.te;
   if(PL.kind==='run') return PL.dir||1;
