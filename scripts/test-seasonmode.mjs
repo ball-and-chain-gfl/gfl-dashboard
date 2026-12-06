@@ -77,6 +77,8 @@ ok('every one of them is there', wanted.filter(f => !fs.existsSync(new URL('../p
 /* 11-25: the play clock waits for Next; the QB sets before a throw; screens; drawn routes in quick games only */
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
 ok('the engine asks the painted players for each man it draws', [eng.includes('if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,'), eng.includes('function face8(vx,vy,cur){')], [true, true]);
+const pnt = fs.readFileSync(new URL('../public/season/painted.js', import.meta.url), 'utf8');
+ok('the painted players warm up a picture at a time in free time, resting twice as long after each, never all at once as the page opens (12-06: it froze iPhones for seconds)', [pnt.includes('timeRemaining:()=>8'), pnt.includes("window.addEventListener('load',warmGo,{once:true})"), pnt.includes('setTimeout(()=>later(warm),Math.max(8,2*(performance.now()-t0)))')], [false, true, true]);
 ok('the play clock does not run while a result waits for Next', mat.includes("preTick(dt){ if(M.poss!=='me'||!M.run||M.stop||M.pend||"), true);
 ok('a throw tapped before the QB is set waits for him', eng.includes('if(S.t<(S.setT||0)){') && eng.includes('S.setT={under:.8,pistol:.65}[S.form]||.55'), true);
 ok('both screens send three linemen out', [eng.includes("scr:{who:'RB'"), eng.includes("scr:{who:'TE'")], [true, true]);

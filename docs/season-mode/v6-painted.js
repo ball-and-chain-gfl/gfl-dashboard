@@ -1010,16 +1010,26 @@ window.drawPlayer=function(ctx,k,num,x,y,facing,state,f,s,lift,si){ const view=v
   ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fillRect(Math.round((m*q[0]-q[1]/2)*s),Math.round(-s),Math.round(q[1]*s),Math.round(2*s));
   if(m<0) ctx.scale(-1,1);
   ctx.drawImage(img,-GX*s,Math.round(-GY*s-(lift||0)),SW*s,SH*s); ctx.restore(); };
-/* paint the frames he is most often in while the page is idle, so the first play doesn't stop to paint them */
-/* in the order a play needs them: the run and the carry, the dives and getting up, the tackle scenes every play ends in
-   (from the side first), the catches, then the rest */
+/* paint the frames he is most often in while the page has nothing else to do, so the first play doesn't stop to paint
+   them, in the order a play needs them: the run and the carry, the dives and getting up, the tackle scenes every play
+   ends in (from the side first), the catches, then the rest.
+   One picture at a time, once the page has loaded: each in time the browser has free (the idle callback, or where there
+   is none (iPhone Safari) just after a frame is drawn), then a rest twice as long as it took, so the warm-up never has
+   more than a third of the time, however slow the phone. (12-06: the old stand-in for the idle callback never ran out
+   of time, so on an iPhone the whole list was painted in one go as Seasons opened and the page froze for many seconds.) */
 const WARM=[]; ['run','carry'].forEach(st=>{ for(const v of ['side','back','front','qback','qfront']) for(let i=0;i<10;i++) WARM.push([v,st,i]); });
 const warmStates=(views,sts)=>{ if(FL) for(const v of views) for(const st of sts){ if(FL.STAGES[st]) for(let s=0;s<FL.STAGES[st];s++) for(let l=0;l<FL.LEGS;l++) WARM.push([v,st,s*FL.LEGS+l]);
   else for(let i=0;i<framesOf(st).length;i++) WARM.push([v,st,i]); } };
 const warmScenes=(views)=>{ if(window.SCENES3) for(const v of views) for(const kind of ['tackle','wrap','hit','shoe','drag']) for(const role of ['B','A']){ const T=SCENES3.track(kind,role); if(T) for(let i=0;i<T.frames.length;i++) WARM.push(['scene',kind,role,i,v]); } };
 warmStates(['side','back','front'],['dive','down','getup']); warmScenes(['side']); warmStates(['side'],['getupS']); warmStates(['side','back','front'],['reach','catchLow','oneHand','leap']);
 warmScenes(['back','front']); warmStates(['side','back','front'],['downB','slip','fallF']); warmStates(['qback','qfront'],['reach','catchLow','oneHand']);
-const idle=window.requestIdleCallback||(f=>setTimeout(()=>f({timeRemaining:()=>8}),30));
-(function warm(){ idle(d=>{ while(WARM.length&&d.timeRemaining()>7){ const w=WARM.shift();
-      if(w[0]==='scene') sceneBase(w[1],w[2],w[3],w[4],w[2]==='A'?-1:1,0); else pic(w[0],w[1],w[2],0); } if(WARM.length) warm(); }); })();
+const later=window.requestIdleCallback?f=>requestIdleCallback(f):f=>requestAnimationFrame(()=>setTimeout(f,0));
+let wAt=0;
+function warm(){ const t0=performance.now();
+  /* (one the game has already painted costs nothing: on to the next) */
+  do{ const w=WARM[wAt++]; if(w[0]==='scene') sceneBase(w[1],w[2],w[3],w[4],w[2]==='A'?-1:1,0); else pic(w[0],w[1],w[2],0); }
+  while(wAt<WARM.length&&performance.now()-t0<.5);
+  if(wAt<WARM.length) setTimeout(()=>later(warm),Math.max(8,2*(performance.now()-t0))); else WARM.length=0; }
+const warmGo=()=>setTimeout(()=>later(warm),400);
+if(document.readyState==='complete') warmGo(); else window.addEventListener('load',warmGo,{once:true});
 })();
