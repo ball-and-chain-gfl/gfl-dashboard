@@ -112,6 +112,7 @@ ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));
 ok('a blitz never takes the back off a route his play gives him (motion screen, 12-04)', [eng.includes("RB.route=null; RB.role='protect'; } }   /* not on a screen to him"), eng.includes("if(!RB.route) RB.role='protect';")], [false, true]);
+ok('open men (12-06): a blitzing backer never leaves his man; the back has a man in the blitz; man on a wide man lines up over him; zone backers take an angle and see a back swinging out', [eng.includes('free=LB.filter(l=>l.role!==\'man\')'), eng.includes("if(look==='blitz'&&!runCall&&RB.route){"), eng.includes('[...LB,...SF].forEach(d=>{ const m=d.role===\'man\'&&d.man; if(!m||Math.abs(m.x)<5.5) return;'), eng.includes('lead=gap>3?Math.min(1.1,gap/Math.max(4,p.vmax)):.25'), eng.includes('rbOut=r=>r.y>-2.5||(Math.abs(r.x)>5&&r.y>-4.5)')], [true, true, true, true, true]);
 ok('every crest it names is there', teams.filter(t => t.logo && !fs.existsSync(new URL('../public/season/' + t.logo, import.meta.url))).map(t => t.name), []);
 
 console.log(NL + pass + ' passed, ' + fail + ' failed');

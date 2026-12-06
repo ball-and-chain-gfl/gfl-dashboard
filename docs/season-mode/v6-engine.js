@@ -489,12 +489,16 @@ function makeGame(){
     if(look==='spy'){ CB.forEach((c,i)=>{ c.role='man'; c.man=i?WB:WA; c.cush=3.9; c.y=c.man.y+3.9; }); LB[0].role='man'; LB[0].man=TE; SF[1].role='man'; SF[1].man=RB; SF[1].x=RB.x; SF[1].y=5; SF[1].cush=2.2;
       SF[0].x=0; SF[0].y=15; SF[0].role='deep'; SF[0].spot=[0,18]; LB[1].role='spy'; LB[1].x=0; LB[1].y=5; if(Math.abs(SF[1].x-LB[1].x)<1.4) SF[1].y=7.2; }   /* LAB: the spy and the safety on the back never start on one spot (user 12-03) */
     if(runCall){ RB.route=null; }
+    /* THE BACK IN THE BLITZ (user 12-06: open men): since v1020 he runs his route into a blitz, so the backer on his side
+       now drops onto him instead of coming. Before the snap both still show it. */
+    if(look==='blitz'&&!runCall&&RB.route){ const l=LB.slice().sort((a,b)=>Math.abs(a.x-RB.x)-Math.abs(b.x-RB.x))[0]; l.role='man'; l.man=RB; l.cush=1.6; }
     /* LAB, DISGUISES: a blitz look that drops out at the snap, a normal look with a backer who comes anyway, and a backer
-       who shoots a gap. The look before the snap stays what it was. */
-    S.disg=null; if(LAB_DIS()){ const rr=Math.random(), shows=look==='blitz'||look==='cover0';
-      if(shows&&rr<.33){ LB.forEach((l,i)=>{ l.role='zone'; l.spot=[i?4.5:-4.5,5.5]; l.rbKey=true; }); S.disg='fake blitz'; }
-      else if(!shows&&look!=='prevent'&&look!=='goalline'&&rr<.16){ const l=LB[Math.random()<.5?0:1]; l.role='blitz'; S.disg='disguised blitz'; }
-      else if(!shows&&look!=='prevent'&&rr<.34){ const l=LB[Math.random()<.5?0:1]; l.role='blitz'; l.gap=[[-2.5,-.8,.8,2.5][Math.floor(Math.random()*4)],-.6]; S.disg='run blitz'; } }
+       who shoots a gap. The look before the snap stays what it was. Only a backer with no man to cover comes (user 12-06:
+       a backer in man blitzing left his tight end or back with nobody on him). */
+    S.disg=null; if(LAB_DIS()){ const rr=Math.random(), shows=look==='blitz'||look==='cover0', free=LB.filter(l=>l.role!=='man'), pick=()=>free[Math.floor(Math.random()*free.length)];
+      if(shows&&rr<.33){ LB.forEach((l,i)=>{ l.role='zone'; l.spot=[i?4.5:-4.5,5.5]; l.rbKey=true; l.man=null; }); S.disg='fake blitz'; }
+      else if(!shows&&look!=='prevent'&&look!=='goalline'&&free.length&&rr<.16){ const l=pick(); l.role='blitz'; S.disg='disguised blitz'; }
+      else if(!shows&&look!=='prevent'&&free.length&&rr<.34){ const l=pick(); l.role='blitz'; l.gap=[[-2.5,-.8,.8,2.5][Math.floor(Math.random()*4)],-.6]; S.disg='run blitz'; } }
     /* the front each coverage comes out of: Cover 2 from the nickel, Cover 3 from a 4-3 over with the safety down in the
        box, man from a 3-4 with the outside backers standing up and the corners pressed, the blitz from a bear front with
        both backers walked up into the A gaps */
@@ -518,6 +522,9 @@ function makeGame(){
       const flip=d=>{ d.x=-d.x; if(d.spot) d.spot=[-d.spot[0],d.spot[1]]; if(d.gap) d.gap=[-d.gap[0],d.gap[1]]; };
       DL.forEach(flip); LB.forEach(flip); if(!keep) SF.forEach(s=>{ if(s.man!==RB) flip(s); });
       DL.sort((a,b)=>a.x-b.x); LB.sort((a,b)=>a.x-b.x); }
+    /* MAN ON A MAN SPLIT OUT (user 12-06: open men): a backer or safety covering a tight end or back who lines up out wide
+       (trips, empty) walks out over him, a step inside, instead of chasing him from the middle of the field */
+    [...LB,...SF].forEach(d=>{ const m=d.role==='man'&&d.man; if(!m||Math.abs(m.x)<5.5) return; d.x=m.x-Math.sign(m.x)*.9; d.y=Math.max(1,m.y+3.5); });
     S.eng=[]; const ols=P.filter(p=>p.pos==='OL').sort((a,b)=>a.x-b.x);
     const pairs=runCall?[[0,DL[0]],[1,DL[1]],[3,DL[2]],[4,DL[3]]]:[[0,DL[0]],[1,DL[1]],[2,DL[1]],[3,DL[2]],[4,DL[3]]];
     pairs.forEach(([oi,d])=>S.eng.push({o:ols[oi],d,w:0,dbl:false}));
@@ -754,14 +761,16 @@ function makeGame(){
         else if(p.role==='man'){ const m=p.man, late=seen>1.7, ph=seen>1.1&&dist(p,m)<1.8, c=ph?.1:late?.4:Math.max(.9,(p.cush||3)*(1-Math.min(1,seen/1.1))); track(p,m,dt); tx=m.x+p.mvx*.25+(m.x<0?.55:-.55)*(late&&!ph?0:1); ty=m.y+Math.max(0,p.mvy)*(ph?.12:.3)+c; p.inPhase=ph?m:null; }
         else if(p.plaster&&!p.plaster.down){ const m=p.plaster, ph=dist(p,m)<1.8; tx=m.x+m.vx*.3+(m.x<p.x?(ph?.55:.35):(ph?-.55:-.35)); ty=m.y+Math.max(0,m.vy)*(ph?.12:.35)+(ph?.1:.7); p.inPhase=ph?m:null; }
         else if(p.role==='zone'){ const cov=r=>S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===r||q.carry===r||q.plaster===r)&&dist(q,r)<dist(p,r));
-          const isRB=r=>r&&r.pos==='RB';
+          const isRB=r=>r&&r.pos==='RB', rbOut=r=>r.y>-2.5||(Math.abs(r.x)>5&&r.y>-4.5);   /* a back swinging out wide is a threat behind the line too (user 12-06) */
           if(p.carry&&(p.carry.down||!p.carry.route||Math.hypot(p.carry.x-p.spot[0],p.carry.y-p.spot[1])>(isRB(p.carry)&&p.rbKey?15:11)||cov(p.carry))) p.carry=null;
           if(!p.carry){ let bd=99; S.rec.forEach(r=>{ if(!r.route||r.down) return; const d2=Math.min(Math.hypot(r.x-p.spot[0],r.y-p.spot[1]),Math.hypot(r.x-p.x,r.y-p.y)*.9), lim=r.y<p.spot[1]?9:7.5;
               if(d2<lim&&d2<bd&&!cov(r)){ bd=d2; p.carry=r; } });
-            if(!p.carry&&p.rbKey){ const b=S.rec.find(r=>isRB(r)&&r.route&&!r.down&&r.y>-2.5&&!cov(r)&&dist(r,p)<14); if(b) p.carry=b; } }
-          if(LAB_ON()&&(window.LAB||{}).rbk!==false&&p.rbKey&&(p.rbAware==null?(p.rbAware=Math.random()<.15+.45*Df(p,'cov')):p.rbAware)){   /* only a backer who reads it: likelier the better he covers */ const b=S.rec.find(q=>isRB(q)&&q.route&&!q.down&&q.y>-3&&dist(q,p)<14);
+            if(!p.carry&&p.rbKey){ const b=S.rec.find(r=>isRB(r)&&r.route&&!r.down&&rbOut(r)&&!cov(r)&&dist(r,p)<14); if(b) p.carry=b; } }
+          if(LAB_ON()&&(window.LAB||{}).rbk!==false&&p.rbKey&&(p.rbAware==null?(p.rbAware=Math.random()<.15+.45*Df(p,'cov')):p.rbAware)){   /* only a backer who reads it: likelier the better he covers */ const b=S.rec.find(q=>isRB(q)&&q.route&&!q.down&&rbOut(q)&&dist(q,p)<14);
             if(b&&p.carry!==b&&!S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===b||q.carry===b))){ const me=S.P.filter(q=>q.side==='d'&&q.rbKey&&q.role==='zone'&&!q.down).sort((a,c)=>dist(a,b)-dist(c,b))[0]; if(me===p) p.carry=b; } }
-          if(p.carry){ track(p,p.carry,dt); const front=p.carry.y<p.y-1; tx=p.carry.x+p.mvx*.25; ty=p.carry.y+(front?.55:1)+Math.max(0,p.mvy)*.3; } else { tx=p.spot[0]; ty=p.spot[1]; } }
+          /* from a way off he takes an angle to where his man is going, not where he is (user 12-06: backers trailed a back
+             swinging out to the flat and never got there) */
+          if(p.carry){ track(p,p.carry,dt); const front=p.carry.y<p.y-1, gap=dist(p,p.carry), lead=gap>3?Math.min(1.1,gap/Math.max(4,p.vmax)):.25; tx=p.carry.x+p.mvx*lead; ty=p.carry.y+(front?.55:1)+Math.max(0,p.mvy)*Math.max(.3,lead*.6); } else { tx=p.spot[0]; ty=p.spot[1]; } }
         else if(p.role==='deep'){ let deep=null; const half=p.spot[0]===0?99:14; S.rec.forEach(r=>{ if(r.route&&!r.down&&r.y>9&&Math.abs(r.x-p.spot[0])<half&&(!deep||r.y>deep.y)) deep=r; }); /* over the top of him, where he's going: and while he's still running at the safety, the safety keeps his depth instead of coming down to meet him and being run past */
           p._deep=deep;
           /* QUICK GAME (user 11-25: off corners gave away everything underneath): a deep corner reads a route that stays short
