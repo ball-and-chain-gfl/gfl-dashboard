@@ -35,6 +35,52 @@ export default async function handler(req, res) {
   }
   const unwrap = d => (Array.isArray(d) ? (d[0] || {}) : d);
 
+  // ── ONE WEEK'S ROSTERS, SHARED ───────────────────────────────────────────
+  // Seven views (tenure, trades, roster projections, top scorers, lineups,
+  // lineup IQ, a player's games) each read every week of the season, and each
+  // used to download ESPN's whole mRoster for all of them: 4.7 MB a week, about
+  // 84 MB a request, and parsing that was nearly all of this function's CPU
+  // (Vercel paused the site for Active CPU on 7 Dec 2026). Now each week comes
+  // from rosterweek below: the same data cut to what these views read, about
+  // 0.3 MB, and held by the CDN -- an hour for a week that is over, five
+  // minutes otherwise -- so it is downloaded once for all of them.
+  //
+  // It is asked for at the production address only. A host taken from the
+  // request could be forged and the answer would then be cached for everyone;
+  // previews and local runs simply go to ESPN, as everything did before.
+  // Anything wrong with the shared copy also goes straight to ESPN, so the
+  // worst case is the old cost, never a different answer.
+  // scripts/test-rosterweek.mjs proves every view's answer is unchanged.
+  const SHARED_HOST = process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  async function rosterWeek(w) {
+    if (SHARED_HOST) {
+      try {
+        const r = await fetch(`https://${SHARED_HOST}/api/espn?type=rosterweek&seasonId=${season}&w=${w}&v=${ROSTERWEEK_V}`, { signal: AbortSignal.timeout(20000) });
+        if (r.ok) {
+          const j = await r.json();
+          if (j && Array.isArray(j.teams) && Number(j.scoringPeriodId) === Number(w)) return j;
+        }
+      } catch {}
+    }
+    const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
+    if (!r.ok) return null;
+    return unwrap(await r.json());
+  }
+
+  if (type === 'rosterweek') {
+    const w = parseInt(req.query.w, 10);
+    if (!(w >= 1 && w <= 18)) return res.status(400).json({ error: 'w must be 1-18' });
+    try {
+      const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
+      if (!r.ok) { res.setHeader('Cache-Control', 'no-store'); return res.status(502).json({ error: `espn ${r.status}` }); }
+      const data = slimRosterWeek(unwrap(await r.json()), w);
+      const latest = Number(data && data.status && data.status.latestScoringPeriod) || 0;
+      const over = isHistory || (latest > 0 && w < latest);
+      res.setHeader('Cache-Control', over ? 'public, s-maxage=3600' : 'public, s-maxage=300');
+      return res.status(200).json(data);
+    } catch (err) { res.setHeader('Cache-Control', 'no-store'); return res.status(500).json({ error: err.message }); }
+  }
+
   // ── LOGO PROXY ───────────────────────────────────────────────────────────────
   // Team logos live on hosts that often block hotlinking (mystique-api uploads,
   // twimg, pinimg, etc.). Serving them through our own domain fixes that. ESPN
@@ -865,9 +911,9 @@ export default async function handler(req, res) {
     try {
       const results = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const teams = {};
@@ -925,9 +971,9 @@ export default async function handler(req, res) {
       const weekIds = Array.from({ length: 18 }, (_, i) => i + 1);
       const rosters = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const finalWeek = (() => { for (const rr of rosters) if (rr?.data?.status?.finalScoringPeriod) return rr.data.status.finalScoringPeriod; return 17; })();
@@ -976,9 +1022,9 @@ export default async function handler(req, res) {
     try {
       const weekResults = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const finalWeek = (() => {
@@ -1098,9 +1144,9 @@ export default async function handler(req, res) {
     try {
       const weekResults = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const teams = {};
@@ -1136,9 +1182,9 @@ export default async function handler(req, res) {
     try {
       const weekResults = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const weeks = {}, names = {};
@@ -1228,9 +1274,9 @@ export default async function handler(req, res) {
       const weekIds = Array.from({ length: Math.max(0, lastWeek) }, (_, i) => i + 1);
       const weekResults = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const teams = {};
@@ -1439,9 +1485,9 @@ export default async function handler(req, res) {
     try {
       const weekResults = await Promise.all(weekIds.map(async w => {
         try {
-          const r = await fetch(leagueURL('mRoster', { forceLive: true }) + `&scoringPeriodId=${w}`, { headers });
-          if (!r.ok) return null;
-          return { week: w, data: unwrap(await r.json()) };
+          const data = await rosterWeek(w);
+          if (!data) return null;
+          return { week: w, data };
         } catch { return null; }
       }));
       const finalWeek = (() => {
@@ -2385,6 +2431,24 @@ const ESPN_PLAYER_DROP = ['seasonOutlook', 'outlooks', 'draftRanksByRankType', '
 const ESPN_ROW_DROP = ['appliedStats', 'variance', 'appliedTotalCeiling', 'externalId'];
 /* views whose callers read the rosters ESPN hangs off a matchup */
 const MATCHUP_ROSTER_VIEWS = /^m(Matchup|Roster)$/i;
+/* ROSTERWEEK: what the seven season views never read off a week's mRoster.
+   Rankings, outlooks and draft ranks are three quarters of the 4.7 MB; no view
+   reads them or ownership. Every view finds its stat line by the week it asked
+   for (statSourceId 0 or 1 AND scoringPeriodId === that week), so the season
+   totals and other weeks' rows can never be the one found. Everything else --
+   names, positions, NFL team, injury fields, slots, acquisition stamps, status
+   -- is kept as ESPN sent it. Bump ROSTERWEEK_V if this changes. */
+const ROSTERWEEK_V = 1;
+const ROSTERWEEK_PLAYER_DROP = ['rankings', 'outlooks', 'seasonOutlook', 'draftRanksByRankType', 'ownership'];
+function slimRosterWeek(data, w) {
+  (data && data.teams || []).forEach(t => (t && t.roster && t.roster.entries || []).forEach(e => {
+    const p = e && e.playerPoolEntry && e.playerPoolEntry.player;
+    if (!p) return;
+    ROSTERWEEK_PLAYER_DROP.forEach(k => { delete p[k]; });
+    if (Array.isArray(p.stats)) p.stats = p.stats.filter(x => x && Number(x.scoringPeriodId) === Number(w));
+  }));
+  return data;
+}
 function passthroughCache(live, scoringPeriodId, data) {
   const asked = parseInt(scoringPeriodId, 10) || 0;
   const now = Number(data && data.status && data.status.latestScoringPeriod) || 0;

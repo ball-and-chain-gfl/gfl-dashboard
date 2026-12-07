@@ -21,6 +21,10 @@ jobs:
       # polls faster than the edge cache.
       - name: the live data budget
         run: node scripts/test-data-budget.mjs
+      # the seven season views read one shared, cut-down copy of each week of
+      # rosters instead of 84 MB of ESPN each (Active CPU pause, 7 Dec 2026)
+      - name: the shared week of rosters
+        run: node scripts/test-rosterweek.mjs
       - name: invites and bucks
         run: node scripts/test-invites.mjs
       - name: bank and easter egg

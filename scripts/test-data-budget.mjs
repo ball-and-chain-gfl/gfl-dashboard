@@ -302,7 +302,10 @@ ok('the passthrough hands slimEspn and slimLive the views it was asked for',
    it in slimEspn first, then let this pass. */
 head('nothing in the repo reads a dropped field');
 const SOURCES = { 'public/app.js': APP };
-fs.readdirSync(new URL('./', import.meta.url)).filter(f => f.endsWith('.mjs') && f !== 'test-data-budget.mjs')
+/* test-rosterweek.mjs is left out for the reason this file is: it builds ESPN's raw
+   reply, every field named, to test the server's own trimming -- it reads nothing. */
+const NOT_READERS = ['test-data-budget.mjs', 'test-rosterweek.mjs'];
+fs.readdirSync(new URL('./', import.meta.url)).filter(f => f.endsWith('.mjs') && !NOT_READERS.includes(f))
   .forEach(f => { SOURCES['scripts/' + f] = read('./' + f); });
 const DROPPED = [...S.ESPN_TEAM_DROP, ...S.ESPN_ENTRY_DROP, ...S.ESPN_POOL_DROP, ...S.ESPN_PLAYER_DROP, ...S.ESPN_ROW_DROP,
   'scoreByStat', 'statBySlot', 'rosterForMatchupPeriod'];
