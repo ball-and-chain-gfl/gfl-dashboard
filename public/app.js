@@ -23543,7 +23543,7 @@ function ntGflInvites(out){
   const T=_gsInv.tour, TFOR=3*24*3600*1000;
   if(T&&T.id&&Date.now()-(Number(T.at)||0)<TFOR){
     if(T.st==='open') out.push({kind:'gstour', day:ntDayOf(Number(T.at)||Date.now()), id:'gstour:'+T.id, title:'Tournament started',
-      art:ntStat('','GFL Seasons',esc(String(T.size||''))+' teams',T.invite==='direct'?'invite only':'open to join',0), body:'A GFL Seasons tournament is under way.', go:'gftour'});
+      art:ntStat('','GFL Seasons',T.auto?'Auto':esc(String(T.size||''))+' teams',T.invite==='direct'?'invite only':'open to join',0), body:'A GFL Seasons tournament is under way.', go:'gftour'});
     if(T.st==='done'&&T.champ){ const f=T.final;
       out.push({kind:'gschamp', day:ntDayOf(Number(T.at)||Date.now()), id:'gschamp:'+T.id, title:'Tournament champion',
         art:ntStat((_ownerMap||{})[Number(T.champ.tid)]||'',esc(T.champ.name||'A manager'),f?(f.ff?'W':f.m+'–'+f.t):'',f?'won the final':'champion',0),

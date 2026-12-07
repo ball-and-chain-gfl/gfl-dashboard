@@ -232,5 +232,18 @@ console.log(NL + 'the whole league hears when one starts and ends');
   ok('the winnings are in the balance, the board and the replay, from the moment they were won', [app.includes("bamAchPaid(bamAchMine()).concat(_me&&typeof tourWinsFor==='function'?tourWinsFor(_me.teamId):[])"), app.includes("ach=ach.concat(typeof tourWinsFor==='function'?tourWinsFor(tid):[])"), app.includes('try{ tourWinsPoll(); }catch(e){}')], [true, true, true]);
   ok('the BFT sets the winnings; the bracket shows them', [src.includes('id="tr-prize"'), src.includes('prize:tPrize(R.prize)'), src.includes("Winner gets"), src.includes('Winner takes the title and <b>${tPrizeTxt(T)}</b>'), src.includes(',prize:tPrize(T.prize)}; }')], [true, true, true, true, true]);
   ok('start, end and cancel each send it', [src.includes('tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null;'), src.split("if(N&&N.status==='done') await tourNotify(N);").length - 1, src.includes('if(N) await tourNotify(N);')], [true, 2, true]); }
+console.log(NL + 'auto (12-06): open to all, the BFT starts it when the count fits a bracket');
+{ const c = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Date, URLSearchParams, location: { search: '' }, addEventListener: () => {} });
+  vm.runInContext(src + NL + 'this.Y={tSizeOk,tAutoJoin,tSizeTxt,tBegin,T_AUTO_MAX};', c); const Y = c.Y;
+  ok('only 4, 6, 8, 10 and 12 can start', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter(n => Y.tSizeOk(n)), [4, 6, 8, 10, 12]);
+  const T = { ...mkT(6, 'random'), auto: true, size: Y.T_AUTO_MAX, order: ids(6) };
+  ok('while joining it has no size and reads Auto; it takes up to 12', [Y.tAutoJoin(T), Y.tSizeTxt(T), T.size], [true, 'Auto', 12]);
+  T.size = 6; const made = Y.tBegin(T, 1);
+  ok('starting with 6 makes the 6-team bracket and its first games', [T.status, made.length, Y.tAutoJoin(T), Y.tSizeTxt(T)], ['ko', 2, false, '6 teams']);
+  const G = { ...mkT(10, 'group'), auto: true }; Y.tBegin(G, 1);
+  ok('...and group seeding still works with the count it started with (10 = two groups of 5)', [G.status, G.groups.map(g => g.length)], ['groups', [5, 5]]);
+  ok('joining never starts an Auto one; Start rechecks the count fresh and refuses one that does not fit', [src.includes('if(F.order.length>=F.size&&!F.auto) made=tBegin'), src.includes("if(!tSizeOk(n)) throw new Error('size'); if(n!==n0) throw new Error('moved'); F.size=n; made=tBegin(F,Date.now());")], [true, true]);
+  ok('only the BFT sees Start, greyed out until the count fits', [src.includes('adm&&T.auto?'), src.includes('id="tr-start"'), src.includes("'Start · needs 4, 6, 8, 10 or 12'")], [true, true, true]);
+  ok('Auto hides the invite choice and is always open', [src.includes("['12','12'],['auto','Auto']"), src.includes("invite:auto?'open':R.invite")], [true, true]); }
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
