@@ -366,7 +366,7 @@ function makeMatch(){
     bar.querySelector('#rp-sk').onclick=()=>{ skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
     const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length;
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i];
-      if(!skip){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+' · play '+(i+1)+' of '+N; $('#dd').innerHTML='<span><b class="dn">'+(P.spec?esc(ini(nm))+' ball':'Their ball')+'</b> '+esc(p.call||'')+'</span>';
+      if(!skip){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+' · play '+(i+1)+' of '+N; $('#dd').innerHTML='<span><b class="dn">'+(P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
         if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); });
         else if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
