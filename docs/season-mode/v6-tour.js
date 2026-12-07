@@ -257,7 +257,7 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
       ${!auto&&R.invite==='direct'?`<div class="pv-opps">${all.map(o=>`<button type="button" class="pv-o${R.invited.includes(o.tid)?' on':''}" data-i="${o.tid}">${crest(o)}<b>${esc(o.name)}</b></button>`).join('')}</div><small class="tr-cnt${inv?'':' bad'}">${R.invited.length} of ${n}</small>`:''}
       <span class="qs-l">Seeding</span>${seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])}
       <span class="qs-l">Winnings</span><label class="tr-prize-in"><span>$</span><input type="number" id="tr-prize" min="0" max="10000" step="5" inputmode="numeric" value="${esc(R.prize)}"><em>GFL Bucks</em></label>
-      <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['900','15 min']])}
+      <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['720','12 min'],['900','15 min']])}
       <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['gabe','Gabe game']])}
       ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
       ${R.mode==='pack'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
