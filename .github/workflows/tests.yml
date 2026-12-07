@@ -105,6 +105,8 @@ jobs:
         run: node scripts/test-comeback.mjs
       - name: player data stays current
         run: node scripts/test-tenure-live.mjs
+      - name: player data counts a week only when he was projected to play
+        run: node scripts/test-tenure-rule.mjs
       - name: all matchups extremes
         run: node scripts/test-extremes.mjs
       - name: the settler parses

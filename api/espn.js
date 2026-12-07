@@ -1104,14 +1104,9 @@ export default async function handler(req, res) {
             const stats = e.playerPoolEntry?.player?.stats || [];
             const wk = stats.find(s => s.statSourceId === 0 && s.scoringPeriodId === wr.week);
             const pts = wk?.appliedTotal ?? 0;
-            // Exclude bye weeks (no game that week → no statSourceId 0 line) and
-            // weeks the player was injured/out (IR lineup slot, or an OUT-type
-            // injury status). Those weeks don't count toward tenure.
-            const onBye = !wk;
-            const st = String(e.injuryStatus || e.playerPoolEntry?.player?.injuryStatus || '').toUpperCase();
-            const outStatuses = ['OUT', 'INJURY_RESERVE', 'IR', 'SUSPENSION', 'PUP', 'NON_FOOTBALL_INJURY'];
-            const injuredOut = e.lineupSlotId === 21 || outStatuses.includes(st);
-            const available = !onBye && !injuredOut;
+            // Byes, games not yet kicked off, the IR slot and (2026 on) a
+            // projection of 0 don't count toward tenure -- see tenureAvailable.
+            const available = tenureAvailable(e, wr.week, Number(season) >= 2026);
             const rec = bucket[pid] || (bucket[pid] = { n: null, pos: null, w: 0, s: 0, p: 0, sp: 0, pw: 0, pg: 0 });
             rec.n = e.playerPoolEntry?.player?.fullName || rec.n;
             if (rec.pos == null) rec.pos = e.playerPoolEntry?.player?.defaultPositionId ?? null;
@@ -2448,6 +2443,25 @@ function slimRosterWeek(data, w) {
     if (Array.isArray(p.stats)) p.stats = p.stats.filter(x => x && Number(x.scoringPeriodId) === Number(w));
   }));
   return data;
+}
+/* Does a roster week count toward tenure (roster weeks, starts)?
+   Never before the player's game has kicked off (no stat line yet -- and a bye
+   has none at all), never from the IR slot.
+   2026 on: the player was out if he was projected 0 that week, the same rule
+   Lineup IQ uses. A player can play and record nothing, so an empty stat line
+   is not "out"; and ESPN's injury status is today's, not that week's.
+   Before 2026: the old rule, kept so past seasons keep their numbers. */
+const TENURE_OUT_STATUSES = ['OUT', 'INJURY_RESERVE', 'IR', 'SUSPENSION', 'PUP', 'NON_FOOTBALL_INJURY'];
+function tenureAvailable(e, week, rules26) {
+  const stats = e.playerPoolEntry?.player?.stats || [];
+  const wk = stats.find(s => s.statSourceId === 0 && s.scoringPeriodId === week);
+  if (!wk || e.lineupSlotId === 21) return false;
+  if (rules26) {
+    const proj = stats.find(s => s.statSourceId === 1 && s.scoringPeriodId === week);
+    return !!proj && Number(proj.appliedTotal) > 0;
+  }
+  const st = String(e.injuryStatus || e.playerPoolEntry?.player?.injuryStatus || '').toUpperCase();
+  return !TENURE_OUT_STATUSES.includes(st);
 }
 function passthroughCache(live, scoringPeriodId, data) {
   const asked = parseInt(scoringPeriodId, 10) || 0;
