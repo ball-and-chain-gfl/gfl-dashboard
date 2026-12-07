@@ -2,8 +2,8 @@
    One tournament at a time for the whole league, in its place on the menu where the quick game was.
 
    WHO DOES WHAT. Only the BFT can start one (and, while teams are joining or the bracket is being set, cancel it). The
-   BFT picks the size (4, 6, 8, 10 or 12), open or invite-only joining (the BFT picks the teams), the seeding (a group
-   stage for 6, 10 and 12, random, or the BFT's own order) and how every team is built, as in head to head. Nobody else
+   BFT picks the size (4, 5, 6, 7, 8, 10 or 12), open or invite-only joining (the BFT picks the teams), the seeding (a group
+   stage at every size, random, or the BFT's own order) and how every team is built, as in head to head. Nobody else
    sees any of that: they see "No tournament in progress", or "View tournament".
 
    EVERY GAME is head to head under the hood (live/pvp_<id>): 15-minute quarters, Legend defenses only, the time of day
@@ -19,23 +19,24 @@
    finishing games at once can't wipe each other out.
 
    SEEDING. Random and manual set seeds 1 to N. A group stage deals the teams at random into groups (one of four for 4,
-   two of three for 6, two of four for 8, two of five for 10, four of three for 12) where everyone plays everyone; the group finish sets the seeds: group
+   one of five for 5, two of three for 6, one of seven for 7, two of four for 8, two of five for 10, four of three for 12) where everyone plays everyone; the group finish sets the seeds: group
    winners first, then runners-up, and so on (within a place: record, point differential, points scored, coin flip).
-   The top places get the byes. Ties inside a group: head to head, point differential, points scored, coin flip. A
+   The top places get the byes. BYES (user 12-07): 5 gives seeds 1, 2 and 3 a bye and 4 plays 5 first; 7 gives only
+   the 1 seed a bye. 5 and 7 are ONE pool (user 12-07): everyone plays everyone, and the pool's finish is the seeds. Ties inside a group: head to head, point differential, points scored, coin flip. A
    forfeit counts as a win and a loss, never as points. Groupmates are kept apart in the first game each team plays.
 
    AUTO (user 12-06): the BFT can pick Auto instead of a size. It's open to everyone, up to 12, and doesn't start itself:
-   the BFT starts it, and only with a number a bracket is made for (4, 6, 8, 10 or 12). Starting sets the size to the teams
+   the BFT starts it, and only with a number a bracket is made for (4 to 8, 10 or 12). Starting sets the size to the teams
    in, and it goes on as one of that size. */
 const TOUR_QLEN=900, TOUR_DUE=2*864e5;
 /* the champion's GFL Bucks (user 12-03): set by the BFT at setup, whole bucks, 0 to 10,000 */
 const tPrize=v=>Math.max(0,Math.min(10000,Math.round(Number(v)||0)));
 const tPrizeTxt=T=>'$'+tPrize(T&&T.prize).toLocaleString();
 const T_POS={4:[1,4,2,3],8:[1,8,4,5,3,6,2,7],16:[1,16,8,9,4,13,5,12,2,15,7,10,3,14,6,11]};
-const tGroupsFor=n=>({4:1,6:2,8:2,10:2,12:4})[n]||0;   /* 4: one group of four; 8: two of four (user 12-01: group play at every size) */
-const tByesFor=n=>({6:1,10:3,12:1})[n]||0;
+const tGroupsFor=n=>({4:1,5:1,6:2,7:1,8:2,10:2,12:4})[n]||0;   /* 4: one group of four; 8: two of four (user 12-01: group play at every size) */
+const tByesFor=n=>({5:3,6:1,7:1,10:3,12:1})[n]||0;   /* byes per group */
 const tBracketP=n=>n<=4?4:n<=8?8:16;
-const T_SIZES=[4,6,8,10,12], tSizeOk=n=>T_SIZES.includes(n), T_AUTO_MAX=12;
+const T_SIZES=[4,5,6,7,8,10,12], tSizeOk=n=>T_SIZES.includes(n), T_AUTO_MAX=12, T_SIZES_TXT='4 to 8, 10 or 12';
 const tAutoJoin=T=>!!(T&&T.auto&&T.status==='join');   /* an Auto one still taking teams: no size yet */
 const tSizeTxt=T=>tAutoJoin(T)?'Auto':T.size+' teams';
 function tHash(s){ let h=2166136261; for(const c of String(s)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return (h>>>0)/4294967296; }
@@ -252,7 +253,7 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
     const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), inv=auto||R.invite==='open'||R.invited.length===n, ok=inv&&(R.mode!=='pack'||tot===5);
     const sc0=$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0;
     $('#scr-match').innerHTML=`<div class="mu pv tr-new"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Tournament</b><span></span></div>
-      <span class="qs-l">Participants</span>${seg('size',[['4','4'],['6','6'],['8','8'],['10','10'],['12','12'],['auto','Auto']])}
+      <span class="qs-l">Participants</span>${seg('size',[['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['10','10'],['12','12'],['auto','Auto']])}
       ${auto?'':`<span class="qs-l">Invites</span>${seg('invite',[['open','Open'],['direct','Invite only']])}`}
       ${!auto&&R.invite==='direct'?`<div class="pv-opps">${all.map(o=>`<button type="button" class="pv-o${R.invited.includes(o.tid)?' on':''}" data-i="${o.tid}">${crest(o)}<b>${esc(o.name)}</b></button>`).join('')}</div><small class="tr-cnt${inv?'':' bad'}">${R.invited.length} of ${n}</small>`:''}
       <span class="qs-l">Seeding</span>${seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])}
@@ -297,7 +298,7 @@ async function tourStart(){ const n0=(TOUR&&TOUR.order||[]).length; if(!confirm(
   try{ const N=await tourWrite(F=>{ made=[]; if(!F||!F.auto||F.status!=='join') throw new Error('closed'); const n=F.order.length;
       if(!tSizeOk(n)) throw new Error('size'); if(n!==n0) throw new Error('moved'); F.size=n; made=tBegin(F,Date.now()); return F; });
     if(N&&made.length) await tMakeAll(N,made); }
-  catch(e){ toastS(e.message==='size'?'It needs 4, 6, 8, 10 or 12 teams':e.message==='moved'?'Someone just joined · check the count':e.message==='closed'?'It has already started':'Couldn’t start it'); }
+  catch(e){ toastS(e.message==='size'?'It needs '+T_SIZES_TXT+' teams':e.message==='moved'?'Someone just joined · check the count':e.message==='closed'?'It has already started':'Couldn’t start it'); }
   tourOpen(); }
 async function tourLock(){ const order=(TOUR_ORDER||[]).slice(); let made=[];
   try{ const N=await tourWrite(F=>{ made=[]; if(!F||F.status!=='seeding') return null; const s=order.filter(t=>F.teams[t]); if(s.length!==F.size) return null; F.seeds=s; F.status='ko'; made=tAdvance(F,Date.now()); return F; });
@@ -361,7 +362,7 @@ function tPrizeHTML(T){ return tPrize(T.prize)?`<div class="tr-prize"><span clas
 function tBracketTab(T){ const adm=tourAdmin();
   if(T.status==='join'){ const n=T.order.length, fit=tSizeOk(n);
     return `${tPrizeHTML(T)}<div class="sh">Teams <b>· ${n}${T.auto?'':' of '+T.size}</b></div>${n||T.invite==='direct'?tTeamsList(T,false):'<div class="lg-empty">Nobody yet</div>'}
-    ${tourCanJoin(T)?'<button class="btn w tr-act" id="tr-join">Join · build my team</button>':''}${adm&&T.auto?`<button class="btn${fit?' w':''} tr-act" id="tr-start"${fit?'':' disabled'}>${fit?'Start · '+n+' teams':'Start · needs 4, 6, 8, 10 or 12'}</button>`:''}${adm?'<button class="btn tr-act" id="tr-cancel">Cancel tournament</button>':''}`; }
+    ${tourCanJoin(T)?'<button class="btn w tr-act" id="tr-join">Join · build my team</button>':''}${adm&&T.auto?`<button class="btn${fit?' w':''} tr-act" id="tr-start"${fit?'':' disabled'}>${fit?'Start · '+n+' teams':'Start · needs '+T_SIZES_TXT}</button>`:''}${adm?'<button class="btn tr-act" id="tr-cancel">Cancel tournament</button>':''}`; }
   if(T.status==='seeding'){ if(!adm) return `<div class="sh">Teams <b>· ${T.size}</b></div>${tTeamsList(Object.assign({},T,{invite:'open'}),false)}`;
     if(!TOUR_ORDER||TOUR_ORDER.length!==T.size) TOUR_ORDER=(T.seeds||T.order).slice(0,T.size);
     return `<div class="sh">Seeds</div>${tTeamsList(T,true)}<button class="btn w tr-act" id="tr-lock">Lock the bracket</button><button class="btn tr-act" id="tr-cancel">Cancel tournament</button>`; }

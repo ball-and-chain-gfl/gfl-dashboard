@@ -1,9 +1,10 @@
 /* GFL SEASONS TOURNAMENTS (user 12-01): the bracket for every size, the group stage, the seeds it makes, tie-breaks,
  * forfeits, the stats, and where the tournament sits on the menu.
  *
- *   SHAPES          4 and 8 have no byes; 6, 10 and 12 give the top 2, 6 and 4 seeds a bye
+ *   SHAPES          4 and 8 have no byes; 6, 10 and 12 give the top 2, 6 and 4 seeds a bye; 5 gives 1, 2 and 3 a bye
+ *                   (4 plays 5), 7 gives only the 1 seed a bye (user 12-07)
  *   PLAYED OUT      every size runs from the first game to a champion in N-1 games, nobody plays after losing
- *   GROUP STAGE     4 = one group of 4, 6 = two of 3, 8 = two of 4, 10 = two of 5, 12 = four of 3, everyone plays everyone; the finish sets the
+ *   GROUP STAGE     4 = one group of 4, 5 = one of 5, 6 = two of 3, 7 = one of 7, 8 = two of 4, 10 = two of 5, 12 = four of 3, everyone plays everyone; the finish sets the
  *                   seeds (winners first), the top places get the byes, groupmates don't meet in their first game
  *   TIES            head to head, then point differential, points scored, coin flip; a forfeit is a win and a loss
  *                   but no points
@@ -35,6 +36,10 @@ const shape = n => { const T = mkT(n, 'random'); T.seeds = ids(n); const R = X.t
   return { byes: R[0].filter(m => m.bye).map(m => sn(T, m.w)), games: R[0].filter(m => !m.bye).map(m => [sn(T, m.a), sn(T, m.b)]), names: R.map((_, r) => X.tRoundName(R, r)) }; };
 ok('4 teams: semifinals 1v4, 2v3, then the final', shape(4), { byes: [], games: [[1, 4], [2, 3]], names: ['Semifinals', 'Final'] });
 ok('6 teams: 1 and 2 have byes, 4v5 and 3v6 first', shape(6), { byes: [1, 2], games: [[4, 5], [3, 6]], names: ['First round', 'Semifinals', 'Final'] });
+ok('5 teams: 1, 2 and 3 have byes, 4v5 first', shape(5), { byes: [1, 3, 2], games: [[4, 5]], names: ['First round', 'Semifinals', 'Final'] });
+ok('7 teams: only 1 has a bye, 4v5, 3v6 and 2v7 first', shape(7), { byes: [1], games: [[4, 5], [3, 6], [2, 7]], names: ['First round', 'Semifinals', 'Final'] });
+{ const T = mkT(5, 'random'); T.seeds = ids(5); const R = X.tTree(T); ok('5 teams: seed 1 meets the 4v5 winner, seed 2 meets seed 3', [[sn(T, R[1][0].a), R[1][0].b], [sn(T, R[1][1].a), sn(T, R[1][1].b)]], [[1, null], [3, 2]]); }
+{ const T = mkT(7, 'random'); T.seeds = ids(7); const R = X.tTree(T); ok('7 teams: seed 1 meets the 4v5 winner', [sn(T, R[1][0].a), R[1][0].b], [1, null]); }
 ok('8 teams: quarterfinals 1v8, 4v5, 3v6, 2v7', shape(8), { byes: [], games: [[1, 8], [4, 5], [3, 6], [2, 7]], names: ['Quarterfinals', 'Semifinals', 'Final'] });
 ok('10 teams: 1 to 6 have byes, 8v9 and 7v10 first', shape(10), { byes: [1, 4, 5, 2, 3, 6], games: [[8, 9], [7, 10]], names: ['First round', 'Quarterfinals', 'Semifinals', 'Final'] });
 ok('12 teams: 1 to 4 have byes, 8v9, 5v12, 7v10, 6v11 first', shape(12), { byes: [1, 4, 2, 3], games: [[8, 9], [5, 12], [7, 10], [6, 11]], names: ['First round', 'Quarterfinals', 'Semifinals', 'Final'] });
@@ -47,7 +52,7 @@ const play = (T, pick) => { let guard = 0, now = 1e12; const out = [];
     open.forEach(g => { const aw = pick ? pick(T, g) : true; X.tApply(T, g.k, { a: aw ? 21 : 10, b: aw ? 14 : 24, box: { a: null, b: null } }); out.push(g); });
     X.tAdvance(T, now += 1000); }
   return out; };
-for (const n of [4, 6, 8, 10, 12]) {
+for (const n of [4, 5, 6, 7, 8, 10, 12]) {
   const T = mkT(n, 'random'); const first = X.tBegin(T, 1e12); const before = T.games.length; play(T);
   const ko = T.games.filter(g => g.grp == null), out = new Set(); let late = 0;
   ko.slice().sort((a, b) => a.r - b.r).forEach(g => { if (out.has(g.a) || out.has(g.b)) late++; out.add(g.res.w === g.a ? g.b : g.a); });
@@ -60,9 +65,9 @@ for (const n of [4, 6, 8, 10, 12]) {
 { const T = mkT(8, 'manual'); X.tBegin(T, 1e12); ok('manual seeding waits for the BFT with no games made', { st: T.status, games: T.games.length }, { st: 'seeding', games: 0 }); }
 
 console.log(NL + 'the group stage');
-for (const [n, ng, per, games] of [[4, 1, 4, 6], [6, 2, 3, 6], [8, 2, 4, 12], [10, 2, 5, 20], [12, 4, 3, 12]]) {
+for (const [n, ng, per, games] of [[4, 1, 4, 6], [5, 1, 5, 10], [6, 2, 3, 6], [7, 1, 7, 21], [8, 2, 4, 12], [10, 2, 5, 20], [12, 4, 3, 12]]) {
   const T = mkT(n, 'group'); X.tBegin(T, 1e12);
-  ok(n + ' teams: ' + ng + ' groups of ' + per + ', ' + games + ' group games', { st: T.status, groups: T.groups.map(g => g.length), games: T.games.length, all: T.games.every(g => g.grp != null) }, { st: 'groups', groups: Array(ng).fill(per), games, all: true });
+  ok(n + ' teams: ' + ng + ' groups of ' + per + ', ' + games + ' group games', { st: T.status, groups: T.groups.map(g => g.length), games: T.games.length, all: T.games.every(g => g.grp != null) }, { st: 'groups', groups: Array.isArray(per) ? per : Array(ng).fill(per), games, all: true });
   const pairs = new Set(T.games.map(g => [g.a, g.b].sort().join('|'))); ok(n + ' teams: everyone plays everyone in their group once', pairs.size === games && T.groups.every(G => G.every((a, i) => G.every((b, j) => i === j || pairs.has([a, b].sort().join('|'))))), true);
   /* the group results: the lower team number wins every group game, so in each group the order is by number */
   play(T, (T2, g) => +g.a.slice(1) < +g.b.slice(1));
@@ -76,6 +81,11 @@ for (const [n, ng, per, games] of [[4, 1, 4, 6], [6, 2, 3, 6], [8, 2, 4, 12], [1
   ok(n + ' teams: then the bracket plays out', { st: T.status, ko: T.games.filter(g => g.grp == null).length }, { st: 'done', ko: n - 1 });
 }
 ok('group play at every size: 4 in one group, 8 in two', [X.tGroupsFor(4), X.tGroupsFor(8)], [1, 2]);
+ok('5 and 7 are one pool: the top 3 of 5 and the top 1 of 7 get byes', [X.tGroupsFor(5), X.tByesFor(5), X.tGroupsFor(7), X.tByesFor(7)], [1, 3, 1, 1]);
+{ /* 7 in one pool: the finish 1 to 7 is the seeds, the pool winner has the only bye */
+  const T = { ...mkT(7, 'group') }; X.tBegin(T, 1); play(T, (T2, g) => +g.a.slice(1) < +g.b.slice(1));
+  ok('7: one pool of 7, the seeds are the pool finish 1 to 7, and the winner (6-0) has the only bye',
+    [T.groups.length, T.seeds, X.tTree(T)[0].filter(m => m.bye).map(m => m.w)], [1, ids(7), ['t1']]); }
 ok('the setup screen always offers all three seedings', src.includes("seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])"), true);
 
 console.log(NL + 'tie-breaks and forfeits');
@@ -235,15 +245,20 @@ console.log(NL + 'the whole league hears when one starts and ends');
 console.log(NL + 'auto (12-06): open to all, the BFT starts it when the count fits a bracket');
 { const c = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Date, URLSearchParams, location: { search: '' }, addEventListener: () => {} });
   vm.runInContext(src + NL + 'this.Y={tSizeOk,tAutoJoin,tSizeTxt,tBegin,T_AUTO_MAX};', c); const Y = c.Y;
-  ok('only 4, 6, 8, 10 and 12 can start', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter(n => Y.tSizeOk(n)), [4, 6, 8, 10, 12]);
+  ok('only 4, 5, 6, 7, 8, 10 and 12 can start', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter(n => Y.tSizeOk(n)), [4, 5, 6, 7, 8, 10, 12]);
   const T = { ...mkT(6, 'random'), auto: true, size: Y.T_AUTO_MAX, order: ids(6) };
   ok('while joining it has no size and reads Auto; it takes up to 12', [Y.tAutoJoin(T), Y.tSizeTxt(T), T.size], [true, 'Auto', 12]);
   T.size = 6; const made = Y.tBegin(T, 1);
   ok('starting with 6 makes the 6-team bracket and its first games', [T.status, made.length, Y.tAutoJoin(T), Y.tSizeTxt(T)], ['ko', 2, false, '6 teams']);
   const G = { ...mkT(10, 'group'), auto: true }; Y.tBegin(G, 1);
   ok('...and group seeding still works with the count it started with (10 = two groups of 5)', [G.status, G.groups.map(g => g.length)], ['groups', [5, 5]]);
+  { const G7 = { ...mkT(7, 'group'), auto: true, size: Y.T_AUTO_MAX }; G7.size = G7.order.length; const m7 = Y.tBegin(G7, 1);
+    ok('an Auto one started with 7 on group seeding (the open one on 12-07): one pool of 7, 21 games', [G7.status, G7.groups.map(g => g.length), m7.length], ['groups', [7], 21]); }
+  { const F5 = { ...mkT(5, 'random'), auto: true }; const m5 = Y.tBegin(F5, 1);
+    ok('an Auto one started with 5 on random seeding: 4v5, and 2v3 (two bye teams) ready at once', [F5.status, m5.map(g => [F5.seeds.indexOf(g.a) + 1, F5.seeds.indexOf(g.b) + 1])], ['ko', [[4, 5], [2, 3]]]); }
   ok('joining never starts an Auto one; Start rechecks the count fresh and refuses one that does not fit', [src.includes('if(F.order.length>=F.size&&!F.auto) made=tBegin'), src.includes("if(!tSizeOk(n)) throw new Error('size'); if(n!==n0) throw new Error('moved'); F.size=n; made=tBegin(F,Date.now());")], [true, true]);
-  ok('only the BFT sees Start, greyed out until the count fits', [src.includes('adm&&T.auto?'), src.includes('id="tr-start"'), src.includes("'Start · needs 4, 6, 8, 10 or 12'")], [true, true, true]);
+  ok('only the BFT sees Start, greyed out until the count fits', [src.includes('adm&&T.auto?'), src.includes('id="tr-start"'), src.includes("'Start · needs '+T_SIZES_TXT") && src.includes("T_SIZES_TXT='4 to 8, 10 or 12'")], [true, true, true]);
+  ok('the setup offers 5 and 7, as a 4x2 grid', [src.includes("seg('size',[['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['10','10'],['12','12'],['auto','Auto']])"), page.includes('.mu.pv .qs-seg[data-k=size]{grid-template-columns:repeat(4,minmax(0,1fr));}')], [true, true]);
   ok('Auto hides the invite choice and is always open', [src.includes("['12','12'],['auto','Auto']"), src.includes("invite:auto?'open':R.invite")], [true, true]); }
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
