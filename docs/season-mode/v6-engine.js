@@ -545,6 +545,13 @@ function makeGame(){
     S.ball={holder:QB,air:null}; S.hold=null; S.qThrow=null; S.selR=null; S.drawR=null; S.slow=0; S.parts=[]; S.fx=null; S.stretch=null; S.bigHit=null; S.seq=null; S.pops=[]; S.loose=null; S.bobble=null; S.catcher=null; S.secure=0; S.ps=null; S.plastered=false; S.jamDone=false; S.injury=null; S.qbSafe=0; S.picker=null; S.dove=false; S.flashT=null; S.pitchV=null; S.slipEnd=null; S.tgt=null; S.carrier=null; S.cut=null; S.cam={x:0,y:4}; S.t=0; S.over=false; S.msg=null; S.thrown=false; S.scram=false; S.qbDash=null;
   }
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  /* BANJO (user 12-07: checkdowns to a back left open, the backer on him coming from the far side): the two second-level
+     men in man on the tight end and the back trade them once they've read where each is going -- sooner the better they
+     cover -- when that leaves each of them clearly closer to his man half a second on */
+  function banjo(p,seen){ if(p.banjo||p.pos==='CB'||!p.man||!/^(TE|RB)$/.test(p.man.pos)||seen<.3+.4*(1-Df(p,'cov'))||seen>1.4) return;
+    const q=S.P.find(o=>o!==p&&o.side==='d'&&!o.down&&!o.banjo&&o.role==='man'&&o.pos!=='CB'&&o.man&&o.man!==p.man&&/^(TE|RB)$/.test(o.man.pos)); if(!q) return;
+    const at=m=>({x:m.x+m.vx*.5,y:m.y+m.vy*.5}), a=at(p.man), b=at(q.man);
+    if(dist(p,b)+dist(q,a)<dist(p,a)+dist(q,b)-3){ const m=p.man, c=p.cush; p.man=q.man; p.cush=q.cush; q.man=m; q.cush=c; p._tk=q._tk=null; p.banjo=q.banjo=true; } }
   function track(p,m,dt){ if(p._tk!==m){ p._tk=m; p.mvx=m.vx; p.mvy=m.vy; } const k=Math.min(1,dt*1.6*Math.exp(2.4*Df(p,'cov')));   /* reads a break in about .3 s at 70 coverage, .12 s at 85, .06 s at 97 */ p.mvx+=(m.vx-p.mvx)*k; p.mvy+=(m.vy-p.mvy)*k; }
   function steer(p,tx,ty,dt,vmax){ const dx=tx-p.x, dy=ty-p.y, d=Math.hypot(dx,dy); const want=d<.2?0:Math.min(vmax||p.vmax,d*6.5);
     const wx=d>0?dx/d*want:0, wy=d>0?dy/d*want:0; let ax=wx-p.vx, ay=wy-p.vy; const am=Math.hypot(ax,ay); let lim=p.acc*dt;
@@ -766,7 +773,11 @@ function makeGame(){
         /* IN PHASE (user 11-25: covered men had the defender a yard in front, so a ball thrown behind both was the receiver's
            alone): once he has closed on his man he runs hip to hip with him, on his inside, level with him. A cut still wins a
            step on him by his read and his turn; he gets it back by his speed. */
-        else if(p.role==='man'){ const m=p.man, late=seen>1.7, ph=seen>1.1&&dist(p,m)<1.8, c=ph?.1:late?.4:Math.max(.9,(p.cush||3)*(1-Math.min(1,seen/1.1))); track(p,m,dt); tx=m.x+p.mvx*.25+(m.x<0?.55:-.55)*(late&&!ph?0:1); ty=m.y+Math.max(0,p.mvy)*(ph?.12:.3)+c; p.inPhase=ph?m:null; }
+        /* a backer or safety on a man well off him (a back swinging out) takes an angle to where he's going, as a zone man
+           carrying one does, instead of trailing him (user 12-07) */
+        else if(p.role==='man'){ banjo(p,seen); const m=p.man, late=seen>1.7, ph=seen>1.1&&dist(p,m)<1.8, c=ph?.1:late?.4:Math.max(.9,(p.cush||3)*(1-Math.min(1,seen/1.1))); track(p,m,dt);
+          const gap=dist(p,m), lead=p.pos!=='CB'&&gap>3?Math.min(1.1,gap/Math.max(4,p.vmax)):0;
+          tx=m.x+p.mvx*(lead||.25)+(m.x<0?.55:-.55)*(late&&!ph?0:1); ty=m.y+Math.max(0,p.mvy)*(ph?.12:lead?Math.max(.3,lead*.6):.3)+c; p.inPhase=ph?m:null; }
         else if(p.plaster&&!p.plaster.down){ const m=p.plaster, ph=dist(p,m)<1.8; tx=m.x+m.vx*.3+(m.x<p.x?(ph?.55:.35):(ph?-.55:-.35)); ty=m.y+Math.max(0,m.vy)*(ph?.12:.35)+(ph?.1:.7); p.inPhase=ph?m:null; }
         else if(p.role==='zone'){ const cov=r=>S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===r||q.carry===r||q.plaster===r)&&dist(q,r)<dist(p,r));
           const isRB=r=>r&&r.pos==='RB', rbOut=r=>r.y>-2.5||(Math.abs(r.x)>5&&r.y>-4.5);   /* a back swinging out wide is a threat behind the line too (user 12-06) */
