@@ -17839,7 +17839,7 @@ async function sbPlaceBet(){
   /* A slip built before kickoff can still be sitting on screen once the games
      are running — the buttons go dead, the slip does not. Without this a ticket
      could be struck on a week whose football had already started. */
-  if(_slip.some(x=>{const w=betLegWeek(x.mk); return w!=null&&sbWeekLocked(w,x.mk);})){
+  if(_slip.some(x=>sbMkShut(x.mk,x.pick))){
     _betErr='locked'; _betBusy=false; sbRenderSlip(); return;
   }
   _betBusy=true; _betErr=null; sbRenderSlip();
@@ -26074,8 +26074,8 @@ function sbSel(mk,pick){ return _slip.some(x=>x.k===mk+'|'+pick); }
 
    Once a week's football is under way its prices are stale: the result is
    partly known and the number no longer reflects it. Books take a board down at
-   kickoff for exactly that reason. Season futures stay open, the way they do at
-   a real book — they settle months out and a single Sunday does not decide one.
+   kickoff for exactly that reason. Season futures shut for the week too (user 12-07,
+   see sbMkShut): a Sunday moves every one of their prices.
 
    Whose week it is matters, because sbWeekData already rolls the board forward:
    a week counts as played the moment it holds a single point, so from Thursday
@@ -26170,7 +26170,25 @@ function sbWeekLocked(wk,mk){
   if(betWeekStarted(season,wk)) return true;
   return nflWeekBegun(wk,season)===true;
 }
-function sbBtn(mk,mkLabel,pick,pickLabel,odds,extra,btnLabel){
+/* ── SEASON BETS SHUT WHILE A WEEK IS PLAYED, AND A DECIDED LINE COMES OFF (user 12-07) ──
+   Season futures used to stay open all year. They shut now from a week's first kickoff until that week is over and
+   settled -- the window the weekly board and the share market already keep (invLocked) -- and open again with the
+   board on the Tuesday.
+
+   And a price of -1000 or shorter is a result that is already in: between slates a fixture line reprices off the
+   points banked, and BFT went -1900 to beat the Miners with Sunday played. Such a selection is shown locked. On a
+   two-way (a moneyline, a yes/no, an over/under) both sides lock, since the game is the thing that is over; on an
+   outright only that team does, so a market with seats left to fill stays up for the rest. */
+const SB_SHORT_MAX=-1000;
+const sbTooShort=prices=>(prices||[]).some(o=>o!=null&&Number(o)<=SB_SHORT_MAX);
+const _sbShortOff=new Set();   /* mk|pick of every selection last drawn locked for its price */
+function sbMkShut(mk,pick){
+  const wk=betLegWeek(mk);
+  if(wk!=null){ if(sbWeekLocked(wk,mk)) return 'week'; }
+  else if(invLocked()) return 'week';
+  return pick!=null&&_sbShortOff.has(mk+'|'+pick)?'short':null;
+}
+function sbBtn(mk,mkLabel,pick,pickLabel,odds,extra,btnLabel,pair){
   if(odds==null) return `<span class="sb-odds sb-odds-off">—</span>`;
   /* A WEEKLY MARKET WITH THE FOOTBALL ALREADY RUNNING IS SHOWN BUT DEAD.
 
@@ -26185,9 +26203,10 @@ function sbBtn(mk,mkLabel,pick,pickLabel,odds,extra,btnLabel){
      Thursday, Sunday and Monday, so from the first kickoff to the last whistle
      there is no moment when nothing is in play — which is why the whole weekly
      board closes together and only the season futures stay up. */
-  const mkWk=betLegWeek(mk);
-  if(mkWk!=null&&sbWeekLocked(mkWk,mk))
-    return `<span class="sb-odds sb-odds-lock" title="Closed — the week is under way, or last week is still settling">
+  if(sbTooShort(pair||[odds])) _sbShortOff.add(mk+'|'+pick); else _sbShortOff.delete(mk+'|'+pick);
+  const shut=sbMkShut(mk,pick);
+  if(shut)
+    return `<span class="sb-odds sb-odds-lock" title="${shut==='short'?'Off the board — too one-sided to bet':'Closed — the week is under way, or last week is still settling'}">
       ${btnLabel?`<span class="sb-o-lbl">${btnLabel}</span>`:''}
       <span class="sb-o-val"><i class="fa fa-lock"></i></span></span>`;
   const on=sbSel(mk,pick)?' on':'';
@@ -26224,15 +26243,15 @@ function sbMarketHTML(m){
       /* one column: the header already says Yes, so the button carries the
          price alone rather than repeating the word on every row */
       if(m.yesOnly) return `<div class="sb-row sb-row1">${nm}
-        ${sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes)}</div>`;
+        ${sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'','',[p.yes,p.no])}</div>`;
       return `<div class="sb-row sb-row2">${nm}
-        ${sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'sb-two','Yes')}
-        ${sbBtn(m.key,m.title,p.owner+':no',p.name+' — No',p.no,'sb-two','No')}</div>`;
+        ${sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'sb-two','Yes',[p.yes,p.no])}
+        ${sbBtn(m.key,m.title,p.owner+':no',p.name+' — No',p.no,'sb-two','No',[p.yes,p.no])}</div>`;
     }
     const ln=m.key==='wins'?p.line.toFixed(1):p.line.toFixed(1);
     return `<div class="sb-row sb-row2">${nm}
-      ${sbBtn(m.key,m.title,p.owner+':o',`${p.name} — Over ${ln}`,p.over,'sb-two','O '+ln)}
-      ${sbBtn(m.key,m.title,p.owner+':u',`${p.name} — Under ${ln}`,p.under,'sb-two','U '+ln)}</div>`;
+      ${sbBtn(m.key,m.title,p.owner+':o',`${p.name} — Over ${ln}`,p.over,'sb-two','O '+ln,[p.over,p.under])}
+      ${sbBtn(m.key,m.title,p.owner+':u',`${p.name} — Under ${ln}`,p.under,'sb-two','U '+ln,[p.over,p.under])}</div>`;
   }).join('');
   const el=m.entLabel||'Team';
   const head=m.type==='outright'
@@ -26623,8 +26642,7 @@ async function sbPvpSend(){
   if(!sh||sh.mine<=0){ _pvpErr='stake'; sbRenderSlip(); return; }
   if(!sh.min){ _pvpErr='tiny'; sbRenderSlip(); return; }
   if(sh.mine>bucks2(bucksBalance())+0.005){ _pvpErr='funds'; sbRenderSlip(); return; }
-  const wk=betLegWeek(leg.mk);
-  if(wk!=null&&sbWeekLocked(wk,leg.mk)){ _pvpErr='locked'; sbRenderSlip(); return; }
+  if(sbMkShut(leg.mk,leg.pick)){ _pvpErr='locked'; sbRenderSlip(); return; }
   _betBusy=true; _pvpErr=null; sbRenderSlip();
   const ts=Date.now();
   const mineId=`pvp-${ts}-${_me.k1}`.replace(/[^a-zA-Z0-9-]/g,'').slice(0,74);
@@ -27287,7 +27305,7 @@ function sbSlipHTML(){
               :`<i class="fa fa-check"></i>Place bet · ${bucksFmt(stake)}`}</button>`}
       ${sbPvpPanelHTML()}
       ${_betErr?`<div class="sb-slip-err">${
-        _betErr==='locked'?'Those markets are closed — the week is under way, or last week is still settling and the new lines are not final yet. Season futures stay open.'
+        _betErr==='locked'?'Those markets are closed — the week is under way, last week is still settling, or the line is too one-sided to bet.'
         :_betErr==='funds'?`That is more than your ${bucksFmt(bal)} balance.`
         :_betErr==='stake'?'Enter a stake first.'
         :_betErr==='mlsp'?'One team\'s moneyline and spread cannot share a ticket — take one of them off.'
@@ -27478,9 +27496,11 @@ function sbPick(mk,mkLabel,pick,pickLabel,odds){
   if(i>=0){ _slip.splice(i,1); sbSyncButtons(); sbRenderSlip(); return; }
   /* The board is repainted dead at kickoff, but a price tapped a second before
      it would otherwise still land on the slip. */
-  const mkWeek=betLegWeek(mk);
-  if(mkWeek!=null&&sbWeekLocked(mkWeek,mk)){
-    _sbNote='Week '+mkWeek+' is under way — those markets are closed. The week ahead is open.';
+  const mkWeek=betLegWeek(mk), shut=sbMkShut(mk,pick);
+  if(shut){
+    _sbNote=shut==='short'?'That one is off the board — too one-sided to bet.'
+      :mkWeek!=null?'Week '+mkWeek+' is under way — those markets are closed. The week ahead is open.'
+      :'The week is under way — season bets are closed until it is over.';
     sbSyncButtons(); sbRenderSlip(); return;
   }
   const c=sbConflict(mk,pick);
@@ -27995,10 +28015,10 @@ function sbWeekHTML(){
         <span class="wk-h wk-c2">Win</span>
         <span class="wk-h wk-c3">Spread</span>
         <span class="wk-team wk-c1 wk-ra">${nm(g.a)}${mark(g.winA===true)}</span>
-        <span class="wk-cell wk-c2 wk-ra">${sbBtn(key+'-ml',`Week ${g.week} · ${g.a.name} vs ${g.b.name}`,g.a.owner+':ml',`${g.a.name} moneyline`,g.mlA,'sb-two')}</span>
+        <span class="wk-cell wk-c2 wk-ra">${sbBtn(key+'-ml',`Week ${g.week} · ${g.a.name} vs ${g.b.name}`,g.a.owner+':ml',`${g.a.name} moneyline`,g.mlA,'sb-two','',[g.mlA,g.mlB])}</span>
         <span class="wk-cell wk-c3 wk-ra">${spBtn(g.a,g.favA)}</span>
         <span class="wk-team wk-c1 wk-rb">${nm(g.b)}${mark(g.winA===false)}</span>
-        <span class="wk-cell wk-c2 wk-rb">${sbBtn(key+'-ml',`Week ${g.week} · ${g.a.name} vs ${g.b.name}`,g.b.owner+':ml',`${g.b.name} moneyline`,g.mlB,'sb-two')}</span>
+        <span class="wk-cell wk-c2 wk-rb">${sbBtn(key+'-ml',`Week ${g.week} · ${g.a.name} vs ${g.b.name}`,g.b.owner+':ml',`${g.b.name} moneyline`,g.mlB,'sb-two','',[g.mlA,g.mlB])}</span>
         <span class="wk-cell wk-c3 wk-rb">${spBtn(g.b,!g.favA)}</span>
       </div>
       ${res}
@@ -28995,7 +29015,7 @@ function sbRideHTML(p){
     <div class="sb-ride-tm">${sbAvatar(t.owner,22)}<span class="sb-ride-nm">${t.name}</span></div>
     <div class="sb-ride-sub">to beat ${sbTeamAb(opp.owner,opp.name)} · Matchup of the Week</div>
     ${sbBtn('wk'+g.week+'-'+g.a.tid+'-'+g.b.tid+'-ml',`Week ${g.week} · ${g.a.name} vs ${g.b.name}`,
-      t.owner+':ml',`${t.name} moneyline`,r.odds,'sb-ride-odds','Moneyline')}
+      t.owner+':ml',`${t.name} moneyline`,r.odds,'sb-ride-odds','Moneyline',[g.mlA,g.mlB])}
   </div>`;
 }
 /* Never allowed to take the book down with it: a promotion that cannot be

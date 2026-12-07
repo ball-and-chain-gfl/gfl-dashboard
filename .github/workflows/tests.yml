@@ -208,6 +208,9 @@ jobs:
       # worth asking about again in the gap between slates.
       - name: the book opens when its lines are final
         run: node scripts/test-sbwindow.mjs
+      # Season bets shut while a week is played, and a line of -1000 or shorter comes off the board (user 12-07).
+      - name: what takes a price off the board
+        run: node scripts/test-sbshut.mjs
       # Both ends of the sell path round half UP, so a holding could print as a
       # number larger than itself -- and the check refused the exact figure the
       # card had just said you owned.
