@@ -117,6 +117,29 @@ console.log(NL + 'results and stats');
   ok('record in the tournament', [X.tRecord(T, 'x'), X.tRecord(T, 'y')], ['1–1', '1–1']); }
 ok('a game nobody started is a forfeit by the home side', (() => { const r = X.tResOf(null, 'a'); return [r.ff, r.a, r.b]; })(), ['a', 0, 0]);
 
+console.log(NL + 'a starter who got hurt (12-07)');
+{ const five = ['QB', 'RB', 'WR', 'WR', 'TE'].map((pos, i) => ({ id: 200 + i, n: 'Man ' + i, pos, season: 2025, r: 80 }));
+  const ln = o => Object.assign({ att: 0, comp: 0, py: 0, ptd: 0, int: 0, sk: 0, car: 0, ry: 0, rushtd: 0, tgt: 0, rec: 0, recy: 0, rtd: 0, long: 0, fum: 0 }, o);
+  /* the back (slot 1) had 40 yards and a fumble, got hurt; the backup in his slot then ran for 6 */
+  const g = { a: { team: { five } }, b: { team: { five } }, drives: [
+    { by: 'a', ps: [ln({ att: 5, comp: 3, py: 30 }), ln({ car: 2, ry: 6 }), ln({}), ln({ rec: 3, recy: 30, tgt: 4, long: 15 }), ln({})], sub: [{ i: 1, id: 201, season: 2025, n: 'Man 1', pos: 'RB', s: ln({ car: 8, ry: 40, fum: 1, long: 0 }) }],
+      after: { score: { a: 7, b: 0 }, out: { a: ['201-2025'], b: [] } } }] };
+  const r = X.tResOf(g, null);
+  ok('his own 40 yards stay his, not the backup\'s 6', [r.box.a[1][7], r.box.a[1][6], r.box.a[1][14]], [40, 8, 1]);
+  ok('a man who never left keeps his slot', r.box.a[0][2], 30);
+  ok('the defense took the fumble, whoever had the ball', r.take.a, { sk: 0, int: 0, fum: 1 });
+  const legacy = X.tResOf({ drives: [{ by: 'a', ps: [ln({}), ln({ car: 2, ry: 6 })], after: { score: { a: 0, b: 0 }, out: { a: ['201-2025'] } } }] }, null);
+  ok('an older game with no sub reads its slot as before', [legacy.box.a[1][7], legacy.take], [6, undefined]);
+  const T = { teams: { x: { tid: 'x', name: 'X', team: { five, dst: { n: 'Bills' } } }, y: { tid: 'y', name: 'Y', team: { five, dst: { n: 'Jets' } } } },
+    games: [{ k: 'k0-0', a: 'x', b: 'y', res: Object.assign(legacy, { w: 'x' }), hurt: { a: { 1: X.tResOf(g, null).box.a[1] } } }] };
+  const L = X.tLeaders(T), rb = L.P.find(p => p.key === 'x:1'), dy = L.D.find(d => d.tid === 'y');
+  ok('a line rebuilt for an older game is the one the leaders use', [rb.ry, rb.car, rb.g], [40, 8, 1]);
+  ok('...and his fumble counts for the defense that forced it', dy.fum, 1);
+  const m = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
+  ok('the drive and the checkpoint carry sub, and a drive\'s lines are a copy', [m.includes('ps:JSON.parse(JSON.stringify(M.ps)),sub:subRec(),done:'), m.includes('ps:M.ps,sub:subRec(),out:M.out'), m.includes('if(s.sub) linesFrom({sub:s.sub});')], [true, true, true]);
+  ok('putting the backup back in only changes the man', /function benchHurt\(\)\{[^\n]*M\.lineup\[i\]=p; GAME\.sub\(i,p\);/.test(m) && !/function benchHurt\(\)\{[^\n]*subSlot/.test(m), true);
+  ok('the box score lists a starter who left, after the five', m.includes("(M.out||[]).includes(keyOf(g.p))?'hurt':'subbed out'"), true); }
+
 console.log(NL + 'the menu and the BFT');
 const season = fs.readFileSync(new URL('../public/season/season.js', import.meta.url), 'utf8'), page = fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8');
 ok('the tournament has the quick game\'s spot on the menu', [season.includes('<section class="bt bt-quick bt-tour">'), season.includes('id="qg">Play</button>')], [true, false]);

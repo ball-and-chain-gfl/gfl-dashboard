@@ -109,8 +109,18 @@ function tApply(T,k,res){ const G=(T.games||[]).find(x=>x.k===k); if(!G||G.res) 
 const T_PK=['att','comp','py','ptd','int','sk','car','ry','rushtd','tgt','rec','recy','rtd','long','fum'];
 function tResOf(g,ff){ if(!g) return {a:0,b:0,ff:ff||'a',box:{a:null,b:null},at:Date.now()};
   const D=g.drives||[], L=D[D.length-1], sc=(L&&L.after&&L.after.score)||g.score||{a:0,b:0};
-  const box=role=>{ for(let i=D.length-1;i>=0;i--) if(D[i].by===role&&D[i].ps) return D[i].ps.map(s=>T_PK.map(k=>(s&&s[k])||0)); return null; };
-  return {a:sc.a||0,b:sc.b||0,ot:!!(L&&L.after&&L.after.ot),ff:ff||null,box:{a:box('a'),b:box('b')},at:Date.now()}; }
+  /* each slot is the starter's own line (user 12-07). A drive that carries sub (the lines of men who left the game) is read
+     by man: a starter who went out gets his stints from it, not the backup's line in his slot. An older drive has no sub,
+     and its slot is read as it was. */
+  const box=role=>{ for(let i=D.length-1;i>=0;i--){ const d=D[i]; if(d.by!==role||!d.ps) continue;
+      const five=(g[role]&&g[role].team&&g[role].team.five)||[], out=(d.after&&d.after.out&&d.after.out[role])||[];
+      return d.ps.map((s,j)=>{ const p=five[j], gone=!!(p&&d.sub&&out.includes(p.id+'-'+p.season)), mine=p&&d.sub?d.sub.filter(x=>x.id===p.id&&x.season===p.season).map(x=>x.s):[];
+        const L=(gone?[]:[s]).concat(mine); return T_PK.map(k=>k==='long'?Math.max(0,...L.map(l=>(l&&l[k])||0)):L.reduce((a,l)=>a+((l&&l[k])||0),0)); }); }
+    return null; };
+  const take=role=>{ for(let i=D.length-1;i>=0;i--){ const d=D[i]; if(d.by!==role||!d.ps) continue; if(!d.sub) return null;
+      const L=d.ps.concat(d.sub.map(x=>x.s)), n=k=>L.reduce((a,l)=>a+((l&&l[k])||0),0); return {sk:n('sk'),int:n('int'),fum:n('fum')}; } return null; };
+  const ta=take('a'), tb=take('b');
+  return Object.assign({a:sc.a||0,b:sc.b||0,ot:!!(L&&L.after&&L.after.ot),ff:ff||null,box:{a:box('a'),b:box('b')},at:Date.now()},ta||tb?{take:{a:ta,b:tb}}:{}); }
 function tRecord(T,tid){ let w=0,l=0; (T.games||[]).forEach(g=>{ if(!g.res||(g.a!==tid&&g.b!==tid)) return; if(g.res.w===tid) w++; else l++; }); return w+'–'+l; }
 /* a finished tournament, short: what the history and the trophy case keep */
 function tSummary(T){ if(!T||T.status!=='done') return null; const R=tTree(T), f=R[R.length-1][0], G=f.game, w=T.champ, lo=f.a===w?f.b:f.a, tm=T.teams[w]||{}, ot=T.teams[lo]||{};
@@ -126,8 +136,12 @@ function tLeaders(T){ const P={}, D={};
   (T.games||[]).forEach(g=>{ const r=g.res; if(!r||!r.box) return;
     ['a','b'].forEach(side=>{ const tid=g[side], B=r.box[side], O=r.box[side==='a'?'b':'a'], tm=T.teams[tid]; if(!tm) return;
       const d=D[tid]||(D[tid]={tid,name:tm.name,logo:tm.logo||null,dst:tm.team&&tm.team.dst,g:0,sk:0,int:0,fum:0,pa:0,pg:0});
-      d.g++; (O||[]).forEach(a=>{ d.sk+=a[5]||0; d.int+=a[4]||0; d.fum+=a[14]||0; }); if(!r.ff){ d.pa+=side==='a'?r.b:r.a; d.pg++; }
-      (B||[]).forEach((a,i)=>{ const p=tm.team&&tm.team.five&&tm.team.five[i]; if(!p) return; const key=tid+':'+i;
+      /* what the defense took: the other side's every man, backups included (r.take), or on an older result its box plus
+         any starter's line rebuilt for it */
+      const tk=r.take&&r.take[side==='a'?'b':'a'], OH=Object.values((g.hurt&&g.hurt[side==='a'?'b':'a'])||{});
+      d.g++; if(tk){ d.sk+=tk.sk||0; d.int+=tk.int||0; d.fum+=tk.fum||0; } else (O||[]).concat(OH).forEach(a=>{ d.sk+=a[5]||0; d.int+=a[4]||0; d.fum+=a[14]||0; }); if(!r.ff){ d.pa+=side==='a'?r.b:r.a; d.pg++; }
+      const H=(g.hurt&&g.hurt[side])||{};   /* a starter's line rebuilt from the films where the game lost it (12-07: games before the fix) */
+      (B||[]).forEach((a,i)=>{ const p=tm.team&&tm.team.five&&tm.team.five[i]; if(!p) return; const key=tid+':'+i; if(H[i]) a=H[i];
         const s=P[key]||(P[key]=Object.assign({key,tid,id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,g:0},Object.fromEntries(T_PK.map(k=>[k,0]))));
         s.g++; T_PK.forEach((k,j)=>{ if(k==='long') s.long=Math.max(s.long,a[j]||0); else s[k]+=a[j]||0; }); }); }); });
   return {P:Object.values(P),D:Object.values(D)}; }
