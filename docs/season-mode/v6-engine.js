@@ -550,8 +550,12 @@ function makeGame(){
      cover -- when that leaves each of them clearly closer to his man half a second on */
   function banjo(p,seen){ if(p.banjo||p.pos==='CB'||!p.man||!/^(TE|RB)$/.test(p.man.pos)||seen<.3+.4*(1-Df(p,'cov'))||seen>1.4) return;
     const q=S.P.find(o=>o!==p&&o.side==='d'&&!o.down&&!o.banjo&&o.role==='man'&&o.pos!=='CB'&&o.man&&o.man!==p.man&&/^(TE|RB)$/.test(o.man.pos)); if(!q) return;
-    const at=m=>({x:m.x+m.vx*.5,y:m.y+m.vy*.5}), a=at(p.man), b=at(q.man);
-    if(dist(p,b)+dist(q,a)<dist(p,a)+dist(q,b)-3){ const m=p.man, c=p.cush; p.man=q.man; p.cush=q.cush; q.man=m; q.cush=c; p._tk=q._tk=null; p.banjo=q.banjo=true; } }
+    /* by the side each man is heading to, not by who is nearer (user 12-07: a back still deep in the backfield always looked
+       further off than the tight end right in front of the near backer, so the near backer took the tight end and the far one
+       chased the back across the field). The two are paired left with left at the snap; once it is clear which way each is heading (a second ahead), the
+       backer on the side the back is going to takes him. */
+    const ax=p.man.x+p.man.vx*1.2, bx=q.man.x+q.man.vx*1.2;
+    if(Math.abs(ax-bx)>1.5&&(p.x<q.x)!==(ax<bx)){ const m=p.man, c=p.cush; p.man=q.man; p.cush=q.cush; q.man=m; q.cush=c; p._tk=q._tk=null; p.banjo=q.banjo=true; } }
   function track(p,m,dt){ if(p._tk!==m){ p._tk=m; p.mvx=m.vx; p.mvy=m.vy; } const k=Math.min(1,dt*1.6*Math.exp(2.4*Df(p,'cov')));   /* reads a break in about .3 s at 70 coverage, .12 s at 85, .06 s at 97 */ p.mvx+=(m.vx-p.mvx)*k; p.mvy+=(m.vy-p.mvy)*k; }
   function steer(p,tx,ty,dt,vmax){ const dx=tx-p.x, dy=ty-p.y, d=Math.hypot(dx,dy); const want=d<.2?0:Math.min(vmax||p.vmax,d*6.5);
     const wx=d>0?dx/d*want:0, wy=d>0?dy/d*want:0; let ax=wx-p.vx, ay=wy-p.vy; const am=Math.hypot(ax,ay); let lim=p.acc*dt;
@@ -588,7 +592,7 @@ function makeGame(){
     const rr=RR(p);
     { const pts=[[0,0],...p.route], a=pts[k-1], b=pts[k], c=pts[k+1]; if(a&&b&&c){ const ux=b[0]-a[0], uy=b[1]-a[1], vx=c[0]-b[0], vy=c[1]-b[1], lu=Math.hypot(ux,uy)||1, lv=Math.hypot(vx,vy)||1, cos=(ux*vx+uy*vy)/(lu*lv);
       if(cos<.95){ p.cutUntil=S.t+.16+(1-rr)*.14; p.cutK=1.6+5.4*rr; if(rr>.4){ p.plantUntil=S.t+.1+rr*.06; p.plantDir=Math.sign(ux*vy-uy*vx)||1; } } } }
-    S.P.forEach(d=>{ if(d.side==='d'&&!d.down&&(d.man===p||Math.hypot(d.x-p.x,d.y-p.y)<4.5)) d.stall=S.t+.12+rr*.8; }); }
+    /* (user 12-07) no more freezing the defenders at every corner: a cut costs the man on him his read and his turn, both by his coverage */ }
   function carrierAim(c){
     if(S.cut&&S.t<S.cut.until) return [c.x+S.cut.dir*3.2,c.y+.8];
     const D=S.P.filter(p=>p.side==='d'&&!p.down&&!p.seqd), free=p=>!((p.blocked&&!p.shed)||(p.lockedBy&&dist(p,p.lockedBy)<1.4));
@@ -789,7 +793,14 @@ function makeGame(){
               if(d2<lim&&d2<bd&&!cov(r)&&!handed(r)){ bd=d2; p.carry=r; } });
             if(!p.carry&&p.rbKey){ const b=S.rec.find(r=>isRB(r)&&r.route&&!r.down&&rbOut(r)&&!cov(r)&&dist(r,p)<14); if(b) p.carry=b; } }
           if(LAB_ON()&&(window.LAB||{}).rbk!==false&&p.rbKey&&(p.rbAware==null?(p.rbAware=Math.random()<.15+.45*Df(p,'cov')):p.rbAware)){   /* only a backer who reads it: likelier the better he covers */ const b=S.rec.find(q=>isRB(q)&&q.route&&!q.down&&rbOut(q)&&dist(q,p)<14);
-            if(b&&p.carry!==b&&!S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===b||q.carry===b))){ const me=S.P.filter(q=>q.side==='d'&&q.rbKey&&q.role==='zone'&&!q.down).sort((a,c)=>dist(a,b)-dist(c,b))[0]; if(me===p) p.carry=b; } }
+            if(b&&p.carry!==b&&!S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===b||q.carry===b)&&dist(q,b)<=dist(p,b))){   /* someone further off than him doesn't count (user 12-07: an end dropped from the far side kept the near backer off the back) */ const me=S.P.filter(q=>q.side==='d'&&q.rbKey&&q.role==='zone'&&!q.down).sort((a,c)=>dist(a,b)-dist(c,b))[0]; if(me===p) p.carry=b; } }
+          /* THE FLAT HAS AN OWNER (user 12-07: a back swinging to the flat behind the line was nobody's in zone, open almost every
+             time). Once he has read it, the underneath man whose zone the flat is takes a back heading out wide to it: the corner
+             squatting in Cover 2, the curl-flat man in Cover 3, the hook backer where there is no one else. He leaves the man he
+             had if that man has gone on deep past him, is breaking inside to a hook man already on him, or the back is the nearer threat to the flat. */
+          if(S.look!=='prevent'&&p.spot&&seen>.3+.4*(1-Df(p,'cov'))){ const fb=S.rec.find(r=>isRB(r)&&r.route&&!r.down&&Math.abs(r.x+r.vx*.6)>5&&Math.abs(r.vx)>1.5&&r.y>-4.8&&r.y<p.spot[1]+1);   /* heading out wide, read from where he is going */
+            if(fb&&p.carry!==fb&&Math.sign(fb.x+fb.vx*.6)===Math.sign(p.spot[0]||p.x)){ const F={x:Math.sign(fb.x+fb.vx*.6)*10,y:2}, fd=r=>Math.hypot(r.x-F.x,r.y-F.y), own=S.P.filter(q=>q.side==='d'&&!q.down&&q.role==='zone'&&q.spot&&Math.sign(q.spot[0]||q.x)===Math.sign(F.x)).sort((a,c)=>Math.hypot(a.spot[0]-F.x,a.spot[1]-F.y)-Math.hypot(c.spot[0]-F.x,c.spot[1]-F.y))[0];   /* whose zone the flat is: the spot nearest it */
+              if(own===p&&!S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===fb||q.carry===fb||q.plaster===fb)&&dist(q,fb)<=dist(p,fb))&&(!p.carry||p.carry.y>p.spot[1]+3||(p.carry.vx*Math.sign(F.x)<-1&&S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&q.role==='zone'&&dist(q,p.carry)<3))||fd(fb)<fd(p.carry))) p.carry=fb; } }
           /* from a way off he takes an angle to where his man is going, not where he is (user 12-06: backers trailed a back
              swinging out to the flat and never got there) */
           if(p.carry){ track(p,p.carry,dt); const front=p.carry.y<p.y-1, gap=dist(p,p.carry), lead=gap>3?Math.min(1.1,gap/Math.max(4,p.vmax)):.25; tx=p.carry.x+p.mvx*lead; ty=p.carry.y+(front?.55:1)+Math.max(0,p.mvy)*Math.max(.3,lead*.6); } else { tx=p.spot[0]; ty=p.spot[1]; } }
@@ -1501,7 +1512,14 @@ function makeGame(){
   function hike(){ if(FP||document.querySelector('.subs.show')) return; if(S.phase==='done') return MATCH.next(); if(S.phase!=='pre') return; if(FILMON) recStart();
     if(S.jet||S.mot){ S.phase='motion'; S.mt=0; buttons(); hint('Motion'); return; }
     snap(); }
-  function snap(){ S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); }
+  /* MAN COVERAGE SET AT THE SNAP (user 12-07): the backers and safeties in man on the tight end and the back are paired by
+     where those two line up when the ball is snapped, left with left and right with right, not by the routes the play was
+     going to run. A route drawn before the snap is covered like any other, and so is a back the play kept in to block who
+     was given a route: in the blitz look the backer nearest him drops onto him. */
+  function manAtSnap(){ if(S.runCall) return; const D=S.P.filter(d=>d.side==='d'&&!d.down&&d.role==='man'&&d.pos!=='CB'&&d.man&&/^(TE|RB)$/.test(d.man.pos));
+    if(D.length===2){ const [a,b]=D.slice().sort((p,q)=>p.x-q.x), lo=a.man.x<=b.man.x?a.man:b.man; if(a.man!==lo){ const m=a.man, c=a.cush; a.man=b.man; a.cush=b.cush; b.man=m; b.cush=c; } }
+    const RB=S.RB; if(S.look==='blitz'&&RB&&RB.route&&!S.P.some(d=>d.side==='d'&&d.man===RB)){ const l=S.LB.filter(d=>!d.down).sort((a,b)=>Math.abs(a.x-RB.x)-Math.abs(b.x-RB.x))[0]; if(l){ l.role='man'; l.man=RB; l.cush=1.6; l.gap=null; } } }
+  function snap(){ manAtSnap(); S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); }
   /* HOW A MAN IN MOTION GETS GOING (user 12-06: they took too long to get going): he steps off at a fifth of his pace and
      is up to it in under half a second, easing in, then holds it. (v1028 eased him up over the whole motion from half his
      average speed: on the long ones that was three seconds of jogging.) motPace: the play's pace, never faster than he can
