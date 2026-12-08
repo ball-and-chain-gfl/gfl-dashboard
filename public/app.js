@@ -12729,7 +12729,10 @@ function poGameP(g,rowOf){
    and playoffOutlook passes none now). Replayed on the SAME draws, so
    the only thing that differs between the three answers is that one result:
    Win can never come out below Now, nor Loss above it. */
-function poSimulate(list,base,games,spots,focus){
+/* tally: optional, called once at the end of every run with (w, pf, pa, hi) -- the
+   sportsbook's season markets read all of them off these same runs (sbFuturesOdds).
+   It draws nothing, so the Outlook's numbers are the same with or without it. */
+function poSimulate(list,base,games,spots,focus,tally){
   const N=list.length, idx={}; list.forEach((o,i)=>{ idx[o]=i; });
   const G=games.map(g=>({a:idx[g.a],b:idx[g.b],
     z:schedInvNorm(Math.min(0.999,Math.max(0.001,g.p))),mu:((g.muA||0)+(g.muB||0))/2}));
@@ -12752,6 +12755,9 @@ function poSimulate(list,base,games,spots,focus){
   let fWin=0,fLoss=0;
   const w=new Float64Array(N), pf=new Float64Array(N);
   const w0=list.map(o=>base[o].w+base[o].t*0.5), pf0=list.map(o=>base[o].pf);
+  /* points against and the best single week, kept only when somebody asks for them */
+  const pa=tally?new Float64Array(N):null, hi=tally?new Float64Array(N):null;
+  const pa0=list.map(o=>base[o].pa||0), hi0=list.map(o=>base[o].hi||0);
   /* every run kept: who won each game (1 = the team listed first) and who made the field.
      Playoff Outcomes reads its scenarios straight off these, so they are the same runs
      the percentages are counted from. */
@@ -12768,6 +12774,7 @@ function poSimulate(list,base,games,spots,focus){
   };
   for(let n=0;n<PO_RUNS;n++){
     for(let i=0;i<N;i++){ w[i]=w0[i]; pf[i]=pf0[i]; off[i]=gauss()*tsd; }
+    if(pa) for(let i=0;i<N;i++){ pa[i]=pa0[i]; hi[i]=hi0[i]; }
     let fm=0,fu=0;
     for(let k=0;k<G.length;k++){
       const g=G[k];
@@ -12779,13 +12786,16 @@ function poSimulate(list,base,games,spots,focus){
       const u=r*Math.sin(2*Math.PI*u2)*sd/2;
       if(k===fi){ fm=m; fu=u; }
       if(m>0){ w[g.a]++; gw[n*GL+k]=1; } else w[g.b]++;
-      pf[g.a]+=g.mu+m/2+u; pf[g.b]+=g.mu-m/2+u;
+      const sA=g.mu+m/2+u, sB=g.mu-m/2+u;
+      pf[g.a]+=sA; pf[g.b]+=sB;
+      if(pa){ pa[g.a]+=sB; pa[g.b]+=sA; if(sA>hi[g.a]) hi[g.a]=sA; if(sB>hi[g.b]) hi[g.b]=sB; }
     }
     for(let i=0;i<N;i++){
       if(inField(i)){ made[i]++; mk[n*N+i]=1; }
       sumW[i]+=w[i];
       const h=hist[i], key=Math.round(w[i]*2); h[key]=(h[key]||0)+1;
     }
+    if(tally) tally(w,pf,pa,hi);
     if(fi>=0&&fo>=0){
       const g=G[fi], mine=fo===g.a?1:-1, mag=Math.abs(fm)||0.01;
       if(replay(g,fm,fu,mine*mag)) fWin++;
@@ -13860,6 +13870,8 @@ function sbStakeOn(mk,pick){
 let _slip=[];                // [{k,mk,mkLabel,pick,pickLabel,odds}]
 let _sbStake=10;
 let _sbCache=null,_sbLiveWeight=0,_sbLivePlayed=0;
+/* the board while its season markets are still being built -- see sbBuild */
+let _sbBuilding=null;
 let _sbSlipOpen=false;
 
 // The futures season is the one being played next: if the newest season has a
@@ -13995,11 +14007,19 @@ function sbYesNoAny(key,title,sub,ents,probs,icon,opt){
      when the yes side is a hundred-to-one shot the no side is a formality that
      lays the league's whole bankroll to win pocket change, and it is on the
      board only because the shape of a two-way market says it has to be. */
+  /* o.sim: this market's answer off the played-out season, by entrant, mixed in
+     at o.fw (sbFuturesSim). A decided entrant is shown and not sold. */
   return {key,title,sub,type:'yesno',entLabel:o.entLabel||'Team',
     yesOnly:!!o.yesOnly,
     icon:icon||'fa-check-double',
     picks:ents.map((e,i)=>{
-      const p=Math.min(hi,Math.max(lo,probs[i]));
+      const s=o.sim?o.sim[e.k]:null, d=sbDoneOf(s);
+      if(d) return {owner:e.k,name:e.name,av:e.av==null?null:e.av,ab:e.ab||'',
+        yes:null,no:null,openYes:null,openNo:null,fair:d==='won'?1:0,done:d==='won'?'yes':'no',
+        handleYes:sbStakeOn(key,e.k+':yes'), handleNo:sbStakeOn(key,e.k+':no')};
+      const f=s==null?0:(o.fw||0);
+      const p0=Math.min(hi,Math.max(lo,probs[i]));
+      const p=s==null?p0:Math.min(sbOpen(hi,0.995,f),Math.max(sbOpen(lo,0.005,f),(1-f)*p0+f*s));
       const [py]=sbBlend(key,[e.k+':yes',e.k+':no'],[p,1-p]);
       const q=Math.min(0.98,Math.max(0.002,py));
       const yes=o.mul?sbPrice(q*(1+SB_HOLD*4)):sbPrice(Math.min(0.96,q+SB_TWOWAY));
@@ -14831,6 +14851,115 @@ function footballStamp(season){
   let lw=null; try{ lw=(ntLastWeek(season)||{}).week; }catch(e){}
   return 'w'+(lw??'-')+'s'+scored;
 }
+/* ── THE SEASON BETS KNOW THE STANDINGS (user 12-08) ─────────────────────────
+   Every season market used to be priced off the rating alone -- how good a
+   franchise is -- and never asked where it actually stood. With one week left
+   the board had BFT +200 to win a West it had already clinched, an over on a
+   wins line it had already cleared, and teams that could no longer make the
+   playoffs still on offer.
+
+   So the rest of the regular season is played out, on the same runs and at the
+   same game prices as the Playoff Outlook (poSimulate), and each market is read
+   off the finishes: who wins each conference, who makes the field, the top and
+   bottom two seeds, the most and fewest points, the most points against, the
+   best single week, and every team's final win total. Ties on record go to
+   points for, the way sbFinals settles them.
+
+   The rating still opens the season: the simulation's share grows with the
+   board's own evidence (sbEvidence, all of it after four weeks), and before a
+   week is over there are no standings to read at all.
+
+   A selection that every simulated finish produced is decided and shown as
+   such; one that none of them produced is off. Neither is sold. */
+const sbDoneOf=p=>p==null?null:p>=1?'won':p<=0?'out':null;
+/* a clamp written for a model guessing at a season, opened up as the standings take over */
+const sbOpen=(a,b,f)=>a+(b-a)*f;
+function sbFuturesOdds(list,confOf,base,games,spots){
+  const N=list.length;
+  const zero=()=>new Array(N).fill(0);
+  const conf={}, confWin=zero(), top2=zero(), bot2=zero(),
+        mostPf=zero(), fewPf=zero(), mostPa=zero(), highWeek=zero();
+  list.forEach((o,i)=>{ const c=confOf[o]||'League'; (conf[c]||(conf[c]=[])).push(i); });
+  const groups=Object.values(conf), order=list.map((_,i)=>i);
+  /* each team's final win total, in half-wins */
+  const wins=list.map(()=>({}));
+  const tally=(w,pf,pa,hi)=>{
+    for(let i=0;i<N;i++){ const k=Math.round(w[i]*2); wins[i][k]=(wins[i][k]||0)+1; }
+    order.sort((a,b)=>(w[b]-w[a])||(pf[b]-pf[a]));
+    top2[order[0]]++; if(N>1) top2[order[1]]++;
+    bot2[order[N-1]]++; if(N>1) bot2[order[N-2]]++;
+    groups.forEach(ix=>{ let b=ix[0];
+      ix.forEach(i=>{ if(w[i]>w[b]||(w[i]===w[b]&&pf[i]>pf[b])) b=i; }); confWin[b]++; });
+    let a=0,f=0,p=0,h=0;
+    for(let i=1;i<N;i++){ if(pf[i]>pf[a]) a=i; if(pf[i]<pf[f]) f=i; if(pa[i]>pa[p]) p=i; if(hi[i]>hi[h]) h=i; }
+    mostPf[a]++; fewPf[f]++; mostPa[p]++; highWeek[h]++;
+  };
+  const sim=poSimulate(list,base,games,spots,null,tally);
+  const per=arr=>{ const o={}; list.forEach((x,i)=>{ o[x]=arr[i]/sim.runs; }); return o; };
+  const at={}; list.forEach((o,i)=>{ at[o]=i; });
+  return {runs:sim.runs, playoffs:sim.made, mean:sim.mean,
+    conf:per(confWin), top2:per(top2), bot2:per(bot2),
+    mostPf:per(mostPf), fewPf:per(fewPf), mostPa:per(mostPa), highWeek:per(highWeek),
+    /* the share of finishes that clear a wins line */
+    winsOver:(o,line)=>{ const h=wins[at[o]]; if(!h) return null;
+      let c=0; Object.keys(h).forEach(k=>{ if(Number(k)/2>line) c+=h[k]; }); return c/sim.runs; }};
+}
+/* The model's shares and the simulation's, mixed by how much of the season is
+   already fact. A market somebody has already won is that team at one and the
+   rest at nothing. */
+function sbFoldOutright(base,sim,fw){
+  const done=sim.map(sbDoneOf);
+  if(done.includes('won')) return {fair:done.map(d=>d==='won'?1:0),done:done.map(d=>d==='won'?'won':'out')};
+  const mix=base.map((p,i)=>sim[i]==null?p:done[i]==='out'?0:(1-fw)*p+fw*sim[i]);
+  const t=mix.reduce((a,b)=>a+b,0)||1;
+  return {fair:mix.map(p=>p/t),done};
+}
+/* What the futures board reads: the season being bet, its finished weeks, and
+   the regular-season games still to play, priced the way the Outlook prices
+   them. Null until a week of that season is over. Memoised on what goes in, so
+   money moving on the board does not run it again. */
+let _sbFut=null,_sbFutKey='';
+function sbFuturesSim(rows,spots){
+  const season=String(sbBoardSeason());
+  if(season!==String(sbSeason())) return null;            // the futures are on a season not begun
+  const meta=_seasonMeta[season]; if(!meta||!meta.owners) return null;
+  const owners=meta.owners, regEnd=regEndOf(season);
+  const inSeason=new Set(Object.values(owners));
+  const list=rows.map(r=>r.owner).filter(o=>inSeason.has(o));
+  if(list.length<2) return null;
+  const has=new Set(list);
+  const byWeek=weeksOf(meta.schedule);
+  const done=w=>w>0&&w<=regEnd&&weekOver(byWeek,w);
+  const base={}; list.forEach(o=>{ base[o]={w:0,l:0,t:0,pf:0,pa:0,hi:0}; });
+  let any=false;
+  (meta.schedule||[]).forEach(m=>{
+    if(!m.home||!m.away||!done(Number(m.matchupPeriodId)||0)) return;
+    const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;
+    if(hp===0&&ap===0) return;
+    const ho=owners[m.home.teamId], ao=owners[m.away.teamId];
+    if(!has.has(ho)||!has.has(ao)||ho===ao) return;
+    any=true;
+    const H=base[ho], A=base[ao];
+    H.pf+=hp; A.pf+=ap; H.pa+=ap; A.pa+=hp;
+    if(hp>H.hi) H.hi=hp; if(ap>A.hi) A.hi=ap;
+    if(hp>ap){H.w++;A.l++;} else if(ap>hp){A.w++;H.l++;} else {H.t++;A.t++;}
+  });
+  if(!any) return null;
+  const left=(meta.schedule||[]).filter(m=>m.home&&m.away
+    &&(m.matchupPeriodId||0)>0&&(m.matchupPeriodId||0)<=regEnd&&!done(Number(m.matchupPeriodId)||0))
+    .map(m=>({a:owners[m.home.teamId],b:owners[m.away.teamId],w:Number(m.matchupPeriodId)||0}))
+    .filter(g=>g.a&&g.b&&g.a!==g.b&&has.has(g.a)&&has.has(g.b));
+  const rowOf=o=>rows.find(r=>r.owner===o);
+  const priced=left.map(g=>{ const q=poGameP(g,rowOf); return q?{...g,...q}:null; });
+  if(!priced.every(Boolean)) return null;
+  const confOf={}; rows.forEach(r=>{ confOf[r.owner]=r.conf||'League'; });
+  const key=season+'|'+spots+'|'+list.map(o=>{ const b=base[o];
+      return o+':'+b.w+'-'+b.l+'-'+b.t+':'+b.pf.toFixed(1)+':'+b.pa.toFixed(1)+':'+b.hi.toFixed(1)+':'+confOf[o]; }).join(',')
+    +'|'+priced.map(g=>g.w+g.a+g.b+':'+g.p.toFixed(3)+':'+Math.round(g.muA||0)+':'+Math.round(g.muB||0)).join(',');
+  if(_sbFut&&_sbFutKey===key) return _sbFut;
+  _sbFut=sbFuturesOdds(list,confOf,base,priced,spots); _sbFutKey=key;
+  return _sbFut;
+}
 function sbBuild(){
   /* The board is a function of the season, of the money on it, AND of the
      football behind it — a rating is mostly form and roster, both of which move
@@ -14838,6 +14967,7 @@ function sbBuild(){
      ratings it computed the first time anybody opened it. */
   const stamp=String(sbSeason())+'|'+sbMoneyKey()+'|'+footballStamp(sbBoardSeason());
   if(_sbCache&&_sbCache.stamp===stamp) return _sbCache;
+  if(_sbBuilding&&_sbBuilding.stamp===stamp) return _sbBuilding;
   if(!_franchises.length||!Object.keys(_seasonMeta).length) return null;
   const latest=ALL_SEASONS[ALL_SEASONS.length-1];
   const meta=_seasonMeta[latest]||{teams:{},owners:{},divisions:{}};
@@ -14951,6 +15081,18 @@ function sbBuild(){
   const ratings=rows.map(r=>r.rating);
   const lgPpg=rows.reduce((a,r)=>a+r.ppg,0)/rows.length;
   const GAMES=regEndOf(latest)||14;
+  const spots=Math.min(6,Math.round(rows.length/2));
+  /* THE STANDINGS, BEFORE ANY SEASON MARKET IS PRICED. Playing the rest of the
+     season out prices its games, and pricing a game asks sbBuild for these
+     ratings (schedPower). So the ratings are handed out from _sbBuilding while
+     that runs, rather than a second build starting inside this one. */
+  _sbBuilding={rows,groups:{season:[]},season:sbSeason(),games:GAMES,spots,stamp};
+  let fut=null;
+  try{ fut=sbFuturesSim(rows,spots); }catch(e){ fut=null; }
+  finally{ _sbBuilding=null; }
+  /* how much of each season price the standings get: none until a week is
+     over, all of it once the board has its full evidence (four weeks) */
+  const fw=fut?sbEvidence():0;
 
   // ── helpers that build market objects ──
   /* Each builder prices twice: once off the model alone, which is the opening
@@ -14962,14 +15104,24 @@ function sbBuild(){
      by hand for exactly that reason. Building them here instead is what puts
      them on the same money blend as everything else; hand-rolled, they were the
      one board a bet could never move. */
-  const outright=(key,title,sub,probs,badge,icon,only,holdMul)=>{
+  /* `sim` on any of these is that market's answer off the played-out season
+     (sbFuturesOdds), by owner. Without one the market is the rating alone. */
+  const outright=(key,title,sub,probs,badge,icon,only,holdMul,sim)=>{
     const rs=only||rows;
     const tot=probs.reduce((a,b)=>a+b,0)||1;
-    const base=rs.map((_,i)=>probs[i]/tot);
+    let base=rs.map((_,i)=>probs[i]/tot), done=rs.map(()=>null);
+    if(sim){ const f=sbFoldOutright(base,rs.map(r=>sim[r.owner]),fw); base=f.fair; done=f.done; }
     const keys=rs.map(r=>r.owner);
-    const moved=sbBlend(key,keys,base);
+    /* money moves a price that is still live, and never one already decided */
+    const settled=done.includes('won');
+    let moved=settled?base.slice():sbBlend(key,keys,base);
+    if(done.includes('out')){ moved=moved.map((p,i)=>done[i]==='out'?0:p);
+      const t=moved.reduce((a,b)=>a+b,0)||1; moved=moved.map(p=>p/t); }
     const h=1+HOLD*(holdMul==null?1:holdMul);
     const picks=rs.map((r,i)=>{
+      /* decided: shown, never sold */
+      if(done[i]) return {owner:r.owner,name:r.name,tid:r.tid,odds:null,open:null,
+        prob:done[i]==='won'?1:0,fair:base[i],done:done[i],handle:sbStakeOn(key,r.owner)};
       const open=priced(Math.max(0.008,base[i])*h);
       const o=priced(Math.max(0.008,moved[i])*h);
       return {owner:r.owner,name:r.name,tid:r.tid,odds:o,open,prob:probFromAm(o),
@@ -14977,33 +15129,48 @@ function sbBuild(){
     }).sort((a,b)=>b.fair-a.fair);
     return {key,title,sub,type:'outright',icon:icon||'fa-trophy',picks};
   };
-  const yesno=(key,title,sub,probs,badge,icon)=>({key,title,sub,type:'yesno',
+  const yesno=(key,title,sub,probs,badge,icon,sim)=>({key,title,sub,type:'yesno',
     icon:icon||'fa-check-double',
     picks:rows.map((r,i)=>{
-      const p=Math.min(0.86,Math.max(0.14,probs[i]));
+      const s=sim?sim[r.owner]:null, d=sbDoneOf(s);
+      const hy=sbStakeOn(key,r.owner+':yes'), hn=sbStakeOn(key,r.owner+':no');
+      if(d) return {owner:r.owner,name:r.name,tid:r.tid,yes:null,no:null,openYes:null,openNo:null,
+        fair:d==='won'?1:0,done:d==='won'?'yes':'no',handleYes:hy,handleNo:hn};
+      const f=s==null?0:fw;
+      const p0=Math.min(0.86,Math.max(0.14,probs[i]));
+      const p=Math.min(sbOpen(0.86,0.995,f),Math.max(sbOpen(0.14,0.005,f),(1-f)*p0+f*(s==null?p0:s)));
       /* two-way, so the shares are between this team's own yes and no */
       const [py]=sbBlend(key,[r.owner+':yes',r.owner+':no'],[p,1-p]);
-      const q=Math.min(0.92,Math.max(0.08,py));
+      const q=Math.min(sbOpen(0.92,0.995,f),Math.max(sbOpen(0.08,0.005,f),py));
       return {owner:r.owner,name:r.name,tid:r.tid,
         yes:priced(Math.min(0.96,q+TWOWAY)), no:priced(Math.min(0.96,(1-q)+TWOWAY)),
         openYes:priced(Math.min(0.96,p+TWOWAY)), openNo:priced(Math.min(0.96,(1-p)+TWOWAY)),
-        fair:p, handleYes:sbStakeOn(key,r.owner+':yes'), handleNo:sbStakeOn(key,r.owner+':no')};
+        fair:p, handleYes:hy, handleNo:hn};
     }).sort((a,b)=>b.fair-a.fair)});
-  const overunder=(key,title,sub,vals,slope,round,badge,icon)=>({key,title,sub,type:'ou',
+  const overunder=(key,title,sub,vals,slope,round,badge,icon,sim)=>({key,title,sub,type:'ou',
     icon:icon||'fa-arrows-up-down',
     picks:rows.map((r,i)=>{
-      const exp=vals[i];
-      const line=round===0.5?Math.round(exp*2)/2:Math.round(exp/round)*round+(round>=5?0.5:0);
-      const pOver=Math.min(0.70,Math.max(0.30,0.5+(exp-line)*slope));
+      const sm=sim&&sim.mean[r.owner]!=null?sim:null, f=sm?fw:0;
+      const exp=sm?(1-f)*vals[i]+f*sm.mean[r.owner]:vals[i];
+      /* With the standings in, the line is a half point off where the season
+         is heading: a whole number can push, and with a week to go it would. */
+      const line=sm?Math.floor(exp)+0.5
+        :round===0.5?Math.round(exp*2)/2:Math.round(exp/round)*round+(round>=5?0.5:0);
+      const p0=Math.min(0.70,Math.max(0.30,0.5+(vals[i]-line)*slope));
+      const so=sm?sm.winsOver(r.owner,line):null, d=sbDoneOf(so);
+      const ho=sbStakeOn(key,r.owner+':o'), hu=sbStakeOn(key,r.owner+':u');
+      if(d) return {owner:r.owner,name:r.name,tid:r.tid,line,exp,over:null,under:null,
+        openOver:null,openUnder:null,fair:exp,done:d==='won'?'o':'u',handleO:ho,handleU:hu};
+      const pOver=so==null?p0:Math.min(sbOpen(0.70,0.995,f),Math.max(sbOpen(0.30,0.005,f),(1-f)*p0+f*so));
       /* the line itself is left where the model put it and the price moves
          around it — a line that walked as well would make an old slip hard to
          read back against the board */
       const [po]=sbBlend(key,[r.owner+':o',r.owner+':u'],[pOver,1-pOver]);
-      const q=Math.min(0.88,Math.max(0.12,po));
+      const q=Math.min(sbOpen(0.88,0.995,f),Math.max(sbOpen(0.12,0.005,f),po));
       return {owner:r.owner,name:r.name,tid:r.tid,line,exp,
         over:priced(Math.min(0.95,q+TWOWAY)), under:priced(Math.min(0.95,(1-q)+TWOWAY)),
         openOver:priced(Math.min(0.95,pOver+TWOWAY)), openUnder:priced(Math.min(0.95,(1-pOver)+TWOWAY)),
-        fair:exp, handleO:sbStakeOn(key,r.owner+':o'), handleU:sbStakeOn(key,r.owner+':u')};
+        fair:exp, handleO:ho, handleU:hu};
     }).sort((a,b)=>b.fair-a.fair)});
 
   /* ── FUTURES ──
@@ -15016,9 +15183,8 @@ function sbBuild(){
   rows.forEach(r=>{ (confs[r.conf||'League']||(confs[r.conf||'League']=[])).push(r); });
   const confMarkets=Object.entries(confs).filter(([,arr])=>arr.length>1).map(([cname,arr])=>
     outright('conf-'+cname,`${cname} Conference Winner`,'Best record in the conference',
-      sbProbs(arr.map(r=>r.rating),0.80,0.30),null,'fa-star',arr,0.8));
+      sbProbs(arr.map(r=>r.rating),0.80,0.30),null,'fa-star',arr,0.8,fut&&fut.conf));
   // make the playoffs: logistic on rating, solved so the field sums to 6 of 12
-  const spots=Math.min(6,Math.round(rows.length/2));
   const zr=sbZ(ratings);
   let lo=-6,hiC=6,c=0;
   const poSlope=sbDamp(1.05);
@@ -15027,16 +15193,16 @@ function sbBuild(){
     if(s>spots) hiC=c; else lo=c; }
   const pPlayoffs=zr.map(v=>1/(1+Math.exp(-(poSlope*v+c))));
   const playoffs=yesno('playoffs',`${sbSeason()} Playoff Berth`,`Top ${spots} of ${rows.length} make the bracket`,
-    pPlayoffs,'Yes / No','fa-calendar-check');
+    pPlayoffs,'Yes / No','fa-calendar-check',fut&&fut.playoffs);
 
   // ── TEAM PROPS ──
   const wins=overunder('wins',`Regular Season Wins`,`${GAMES}-game regular season`,
     zr.map(v=>Math.min(GAMES-2,Math.max(2,GAMES*Math.min(0.70,Math.max(0.30,1/(1+Math.exp(-sbDamp(0.62)*v))))))),
-    0.30,0.5,'Over / Under','fa-arrows-up-down');
+    0.30,0.5,'Over / Under','fa-arrows-up-down',fut);
   const mostPf=outright('mostpf','Most Points Scored','League leader in points for',
-    sbProbs(rows.map(r=>r.z.ppg+0.55*(r.z.form||0)+0.60*(r.z.roster||0)),0.80,0.40),'Outright','fa-fire');
+    sbProbs(rows.map(r=>r.z.ppg+0.55*(r.z.form||0)+0.60*(r.z.roster||0)),0.80,0.40),'Outright','fa-fire',null,null,fut&&fut.mostPf);
   const fewestPf=outright('fewpf','Fewest Points Scored','League low in points for',
-    sbProbs(rows.map(r=>-r.z.ppg-0.55*(r.z.form||0)-0.60*(r.z.roster||0)),0.80,0.40),'Outright','fa-battery-empty');
+    sbProbs(rows.map(r=>-r.z.ppg-0.55*(r.z.form||0)-0.60*(r.z.roster||0)),0.80,0.40),'Outright','fa-battery-empty',null,null,fut&&fut.fewPf);
   const mostPa=outright('mostpa','Most Points Against','Takes the most incoming fire',
     /* Nothing a manager does decides this — it is whoever happens to be
        drawn against them having a good week. So it opens at close to a
@@ -15049,13 +15215,13 @@ function sbBuild(){
     /* And the flattening itself relaxes. A constant 0.90 would hold the
        market near even all year no matter what actually happened; it eases to
        0.55 as the season fills in, so real points-against earns a real shape. */
-    }),0.40,0.90-0.35*(_sbLiveWeight||0)/SB_LIVE_MAX),'Outright','fa-shield-halved');
+    }),0.40,0.90-0.35*(_sbLiveWeight||0)/SB_LIVE_MAX),'Outright','fa-shield-halved',null,null,fut&&fut.mostPa);
 
   // ── ACHIEVEMENTS ──
   /* a big week needs a good offence and a wide spread — a steady team almost
      never posts the league's best score even when it is the best team */
   const highWeek=outright('highweek','Highest Single Week','Top regular-season score by any team in any week',
-    sbProbs(rows.map(r=>0.60*r.z.ppg+0.40*r.z.hi+0.45*(r.z.vol||0)+0.35*(r.z.form||0)+0.35*(r.z.roster||0)),0.70,0.42),'Outright','fa-bolt');
+    sbProbs(rows.map(r=>0.60*r.z.ppg+0.40*r.z.hi+0.45*(r.z.vol||0)+0.35*(r.z.form||0)+0.35*(r.z.roster||0)),0.70,0.42),'Outright','fa-bolt',null,null,fut&&fut.highWeek);
   /* ── WHERE THE SEASON LEAVES YOU ──
      Two markets on the ends of the final table. Both are all-or-nothing on a
      fixed number of places, so they are solved to sum to two rather than left
@@ -15066,16 +15232,16 @@ function sbBuild(){
   const pTop2=sbSolveK(zr,2,sbDamp(1.35));
   const topSeed=sbYesNoAny('topseed',`${sbSeason()} Top Two Seed`,
     'Finishes the regular season as the 1 or 2 seed — a first-round bye',
-    rows.map(r=>({k:r.owner,name:r.name})),pTop2,'fa-crown',{lo:0.02,hi:0.62});
+    rows.map(r=>({k:r.owner,name:r.name})),pTop2,'fa-crown',{lo:0.02,hi:0.62,sim:fut&&fut.top2,fw});
   const pBot2=sbSolveK(zr.map(v=>-v),2,sbDamp(1.35));
   const botSeed=sbYesNoAny('botseed',`${sbSeason()} Bottom Two Seed`,
     'Finishes 11th or 12th — the losers bracket',
-    rows.map(r=>({k:r.owner,name:r.name})),pBot2,'fa-trash-can',{lo:0.02,hi:0.62});
+    rows.map(r=>({k:r.owner,name:r.name})),pBot2,'fa-trash-can',{lo:0.02,hi:0.62,sim:fut&&fut.bot2,fw});
   const groups={
     season:[...confMarkets,playoffs,wins,mostPf,fewestPf,mostPa,highWeek,
       topSeed,botSeed],
   };
-  _sbCache={rows,groups,season:sbSeason(),games:GAMES,spots,stamp};
+  _sbCache={rows,groups,season:sbSeason(),games:GAMES,spots,stamp,futures:fut};
   return _sbCache;
 }
 
@@ -25831,6 +25997,20 @@ function betLegProb(leg){
     if(m){
       const bits=String(leg.pick).split(':'), ent=bits[0], side=bits[1];
       const pk=(m.picks||[]).find(x=>String(x.owner)===ent);
+      /* A season line the standings have settled (sbFuturesSim) is worth all of
+         it or none of it. A wins ticket is read against its OWN line, which need
+         not be the one on the board now; one still live keeps the board's price. */
+      if(leg.mk==='wins'){
+        const fut=(sbBuild()||{}).futures;
+        const ln=/(?:Over|Under)\s+([\d.]+)/.exec(leg.pickLabel||'');
+        const L=ln?Number(ln[1]):null;
+        const ov=fut&&L!=null?fut.winsOver(ent,side==='o'?L:L-0.25):null;
+        if(ov!=null){ const pw=side==='o'?ov:1-ov; if(pw===0||pw===1) return pw; }
+      }
+      if(pk&&pk.done){
+        if(m.type==='outright') return pk.done==='won'?1:0;
+        if(m.type==='yesno') return (side==='no')===(pk.done==='no')?1:0;
+      }
       if(pk){
         if(m.type==='yesno'&&pk.yes!=null) return probFromAm(side==='no'?pk.no:pk.yes);
         if(pk.over!=null&&pk.under!=null)  return probFromAm(side==='u'?pk.under:pk.over);
@@ -26226,6 +26406,12 @@ function sbDrift(open,now){
   return `<span class="sb-drift ${shorter?'dn':'up'}" title="Opened at ${amFmt(open)}">
     <i class="fa fa-caret-${shorter?'down':'up'}"></i></span>`;
 }
+/* A selection the standings have already settled (sbFuturesSim): shown with a
+   tick and not sold. The side that can no longer come in is the plain dash. */
+function sbDoneCell(label){
+  return `<span class="sb-odds sb-odds-done" title="Decided — the standings have already settled this">
+    ${label?`<span class="sb-o-lbl">${label}</span>`:''}<span class="sb-o-val"><i class="fa fa-check"></i></span></span>`;
+}
 function sbMarketHTML(m){
   const rows=m.picks.map(p=>{
     /* A pick carries its own graphic when it is not a franchise — a headshot
@@ -26235,23 +26421,23 @@ function sbMarketHTML(m){
           p.ab?`<span class="sb-ab">${p.ab}</span>`:''}</span></span>`
       : `<span class="sb-tm">${sbAvatar(p.owner,22)}${pollBadgeFor(p.owner)}<span class="sb-nm">${p.name}</span><span class="sb-ab">${sbTeamAb(p.owner,p.name)}</span></span>`;
     if(m.type==='outright'){
-      return `<div class="sb-row">${nm}
-        <span class="sb-imp">${sbDrift(p.open,p.odds)}<span class="sb-imp-v">${(p.prob*100).toFixed(1)}%</span></span>
-        ${sbBtn(m.key,m.title,p.owner,p.name,p.odds)}</div>`;
+      return `<div class="sb-row${p.done==='out'?' sb-row-out':''}">${nm}
+        <span class="sb-imp">${sbDrift(p.open,p.odds)}<span class="sb-imp-v">${p.done?(p.done==='won'?'100%':'0%'):(p.prob*100).toFixed(1)+'%'}</span></span>
+        ${p.done==='won'?sbDoneCell('Clinched'):sbBtn(m.key,m.title,p.owner,p.name,p.odds)}</div>`;
     }
     if(m.type==='yesno'){
       /* one column: the header already says Yes, so the button carries the
          price alone rather than repeating the word on every row */
       if(m.yesOnly) return `<div class="sb-row sb-row1">${nm}
-        ${sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'','',[p.yes,p.no])}</div>`;
+        ${p.done==='yes'?sbDoneCell(''):sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'','',[p.yes,p.no])}</div>`;
       return `<div class="sb-row sb-row2">${nm}
-        ${sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'sb-two','Yes',[p.yes,p.no])}
-        ${sbBtn(m.key,m.title,p.owner+':no',p.name+' — No',p.no,'sb-two','No',[p.yes,p.no])}</div>`;
+        ${p.done==='yes'?sbDoneCell('Yes'):sbBtn(m.key,m.title,p.owner+':yes',p.name+' — Yes',p.yes,'sb-two','Yes',[p.yes,p.no])}
+        ${p.done==='no'?sbDoneCell('No'):sbBtn(m.key,m.title,p.owner+':no',p.name+' — No',p.no,'sb-two','No',[p.yes,p.no])}</div>`;
     }
     const ln=m.key==='wins'?p.line.toFixed(1):p.line.toFixed(1);
     return `<div class="sb-row sb-row2">${nm}
-      ${sbBtn(m.key,m.title,p.owner+':o',`${p.name} — Over ${ln}`,p.over,'sb-two','O '+ln,[p.over,p.under])}
-      ${sbBtn(m.key,m.title,p.owner+':u',`${p.name} — Under ${ln}`,p.under,'sb-two','U '+ln,[p.over,p.under])}</div>`;
+      ${p.done==='o'?sbDoneCell('O '+ln):sbBtn(m.key,m.title,p.owner+':o',`${p.name} — Over ${ln}`,p.over,'sb-two','O '+ln,[p.over,p.under])}
+      ${p.done==='u'?sbDoneCell('U '+ln):sbBtn(m.key,m.title,p.owner+':u',`${p.name} — Under ${ln}`,p.under,'sb-two','U '+ln,[p.over,p.under])}</div>`;
   }).join('');
   const el=m.entLabel||'Team';
   const head=m.type==='outright'

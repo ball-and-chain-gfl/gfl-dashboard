@@ -69,7 +69,7 @@ ok('the button records a one-sided pair and draws it locked', [btn.includes("if(
 ok('two-ways pass both prices: moneylines, the ride card, yes/no, over/under', [
   src.split("'',[g.mlA,g.mlB])}").length - 1, src.includes("'Moneyline',[g.mlA,g.mlB])}"),
   src.split(',[p.yes,p.no])}').length - 1, src.split(',[p.over,p.under])}').length - 1], [2, true, 3, 2]);
-ok('an outright passes only its own price', src.includes('${sbBtn(m.key,m.title,p.owner,p.name,p.odds)}'), true);
+ok('an outright passes only its own price', src.includes("sbDoneCell('Clinched'):sbBtn(m.key,m.title,p.owner,p.name,p.odds)}"), true);
 ok('a tap, the slip and a challenge all ask sbMkShut', [
   src.includes('const mkWeek=betLegWeek(mk), shut=sbMkShut(mk,pick);'),
   src.includes('if(_slip.some(x=>sbMkShut(x.mk,x.pick))){'),

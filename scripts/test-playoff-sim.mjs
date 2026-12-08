@@ -20,7 +20,7 @@ import { lifter, assemble } from './lib/lift.mjs';
 const grab = lifter(new URL('../public/app.js', import.meta.url));
 const M = assemble(grab, [
   'function schedNormCdf(z){', 'function schedInvNorm(p){',
-  'const PO_RUNS=', 'const PO_TEAM_SD=', 'function poRng(seed){', 'function poSimulate(list,base,games,spots,focus){',
+  'const PO_RUNS=', 'const PO_TEAM_SD=', 'function poRng(seed){', 'function poSimulate(list,base,games,spots,focus,tally){',
 ], ['poSimulate', 'poRng', 'PO_RUNS'], 'const schedWkSd=()=>35;');
 
 let pass = 0, fail = 0;

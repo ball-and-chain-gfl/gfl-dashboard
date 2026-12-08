@@ -6210,7 +6210,14 @@
     .sb-odds.on .sb-o-lbl{color:rgba(0,0,0,0.62);}
     .sb-o-val{font-size:14px;font-weight:700;letter-spacing:.3px;}
     .sb-o-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600;}
-    .sb-odds-off{display:block;text-align:center;color:var(--text3);font-size:13px;}
+    .sb-odds-off{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--text3);font-size:13px;}
+    /* a season line the standings have already settled: a fact, not a button (sbDoneCell) */
+    .sb-odds.sb-odds-done{cursor:default;background:rgba(var(--accent-rgb),0.08);}
+    .sb-odds.sb-odds-done .sb-o-val{color:var(--accent);}
+    @media (hover:hover){ .sb-odds.sb-odds-done:hover{border-color:transparent;background:rgba(var(--accent-rgb),0.08);} }
+    .sb-odds.sb-odds-done:active{transform:none;}
+    /* a team that can no longer win that market */
+    .sb-row-out .sb-tm{opacity:.5;}
     /* team card view */
     .sb-tcard{border:1px solid transparent;border-radius:8px;padding:12px 13px;margin:0 14px 12px;
       background:rgba(0,0,0,0.3);}
