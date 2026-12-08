@@ -227,14 +227,14 @@ function makeGame(){
   const pickS=(pos,lo,hi,skip)=>POOL.find(p=>p.pos===pos&&p.r>=lo&&p.r<=hi&&p.id!==skip)||POOL.find(p=>p.pos===pos);
   const w1=pickS('WR',88,95); const SAMPLE=[pickS('QB',84,90),pickS('RB',82,90),w1,pickS('WR',76,87,w1.id),pickS('TE',72,82)];
   let roster=null; const who=i=>(roster&&roster[i])||SAMPLE[i];
-  let STA=[100,100,100,100,100], HYPE=0, STA_ON=true;   /* stamina is off in tournaments (user 12-01): no wear, no bars, injuries at the fresh rate */
+  let STA=[100,100,100,100,100], HYPE=0, STA_ON=true, HURT_ON=true;   /* stamina is off in tournaments (user 12-01): no wear, no bars; and no injuries (user 12-07, from then on) */
   /* WEAR AND INJURY. Every time one of your five is brought down he loses stamina: a big hit most, a sling or a gang
      tackle more than a plain tackle, a shoestring trip least. And every hit carries a small chance he's hurt, which grows
      as his stamina falls: about four times as likely when he's spent as when he's fresh. */
   const WEAR={hit:11.5,sling:6.8,tackle:3.5,wrap:3.5,shoe:2.6,drag:2.6,truck:2.2,stiff:1.4}, HURT={hit:.02,sling:.011,tackle:.007,wrap:.0055,shoe:.0045,drag:.0045,truck:.003,stiff:.0018};
   /* a back is built to take it: he wears 45% slower and gets hurt 20% less often than a receiver (user 12-05: 10% slower wore them out) */
   function wear(c,kind,gang){ const i=c.ri, s0=STA_ON?STA[i]:100, tough=c.pos==='RB'; if(STA_ON) STA[i]=Math.max(0,s0-((WEAR[kind]||4)*(.75+Math.random()*.5)+(gang?2:0))*(tough?.55:1));
-    if(!S.injury&&Math.random()<(HURT[kind]||.004)*(1+3*Math.pow(1-s0/100,1.5))*(gang?1.3:1)*(tough?.8:1)){ S.injury={ri:i,big:kind==='hit'||kind==='sling'}; pop('Hurt','#D9325E',c); } }
+    if(HURT_ON&&!S.injury&&Math.random()<(HURT[kind]||.004)*(1+3*Math.pow(1-s0/100,1.5))*(gang?1.3:1)*(tough?.8:1)){ S.injury={ri:i,big:kind==='hit'||kind==='sling'}; pop('Hurt','#D9325E',c); } }
   const S={phase:'pre',call:'slants',kind:'pass',hand:{pass:['slants','verts','mesh','smash'],run:['inside','outside','powerR','draw']},look:'cover2',t:0,P:[],ball:null,carrier:null,cam:{x:0,y:4},eng:[],cut:null,yd:25,down:1,togo:10,goal:75,fourth:false,on:false};
   function size(){ const r=cv.getBoundingClientRect(); if(!r.width) return; W=r.width; H=r.height; K=W/VIEW; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); ctx.setTransform(DPR,0,0,DPR,0,0); }
   const toS=(x,y)=>[W/2+(x-S.cam.x)*K, H*.71-(y-S.cam.y)*K];
@@ -1604,7 +1604,7 @@ function makeGame(){
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
-  return { men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, setHome(h){ S.home=h; if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); }, regroup, refresh(){ buttons(); },
+  return { men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, setHome(h){ S.home=h; if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); }, regroup, refresh(){ buttons(); },
     filmOn(b){ FILMON=!!b; if(!b) REC=null; },
     /* clips: the shelf, finishing the play still recording, and putting the field back as it was after a clip plays on it */
     clips(){ if(REC&&S.phase==='done') recEnd(); return CLIPS.slice(); }, filmDone(){ return !!(FP&&FP.shown); },
