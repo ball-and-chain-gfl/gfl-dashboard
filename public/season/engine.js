@@ -1139,8 +1139,14 @@ function makeGame(){
       if(S.home&&S.home.event) [-1,1].forEach(sd=>{ burst(FC+sd*(SIDE+12),cc.y+6,60,{cols:['#F0CE26','#FDFEFC','#FF8E1C','#4C9EFF'],sp:5,vz:4,z:9,g:1.4,life:1.8,s:3}); }); }
     const col={td:'#4ade80',gain:'#4ade80',loss:'#D9325E',to:'#D9325E',safety:'#D9325E',inc:'#F0CE26'}[kind]||'#FDFEFC';
     if(kind==='td'||(yards>=15&&kind==='gain')) HYPE=performance.now()/1000+3.5;
-    if(MATCH) MATCH.played(S.result); const R0=S.result;
-    setTimeout(()=>{ $('#res').innerHTML=`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}${S.disg?' · '+S.disg:''}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>${typeof CLIP!=='undefined'?CLIP.btn():''}`; $('#res').className='result show'; buttons(); },650);
+    /* THE FILM CARRIES ITS OWN RESULT (user 12-07): the result's words go on the film as the play ends. The film used to
+       copy them off the screen, where they land 0.65s later, so a quick Next (or the save made right after the play) kept
+       the play before's words, and a replay showed "Touchdown" on a 5-yard catch. Set before MATCH.played (it saves the
+       film) and again after it (it can add an injury to the words). */
+    const R0=S.result, resOf=()=>`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}${S.disg?' · '+S.disg:''}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>`;
+    if(REC) REC.res=resOf(); if(MATCH) MATCH.played(S.result); const resH=resOf(), rec=REC; if(rec) rec.res=resH;
+    setTimeout(()=>{ if(S.result!==R0) return;   /* Next was tapped first: this play's words don't go up on the next one */
+      $('#res').innerHTML=resH+(typeof CLIP!=='undefined'?CLIP.btn():''); $('#res').className='result show'; buttons(); },650);
     hint('');
   }
   function hint(s){ $('#hint').textContent=s; $('#hint').style.display=s?'':'none'; }
@@ -1407,7 +1413,7 @@ function makeGame(){
   function recTick(rdt){ const R=REC; R.r+=rdt; if(S.phase==='regroup'||S.phase==='pre'){ recEnd(); return; }
     if(R.r>=R.nx){ recFrame(); R.nx=R.r+1/FHZ; }
     if(S.phase==='done'){ if(R.tail==null) R.tail=R.r; else if(R.r-R.tail>1.3){ recFrame(); recEnd(); } } }
-  const filmOf=R=>({m:R.m,fr:R.fr.slice(),ev:R.ev.slice(),res:((document.querySelector('#res')||{}).innerHTML||'').replace(/<span class="clipw">[\s\S]*$/,'')});
+  const filmOf=R=>({m:R.m,fr:R.fr.slice(),ev:R.ev.slice(),res:R.res||''});   /* set by end() as the play ends, never read off the screen */
   let CLIPS=[]; const shelf=c=>{ CLIPS.push(c); if(CLIPS.length>5) CLIPS.shift(); };
   function recEnd(){ if(!REC) return; const f=filmOf(REC); FILMS.push(f); shelf({F:f,swap:false}); REC=null; }
   /* playing one back: spots smoothed between frames, everything else as of the last frame passed */
