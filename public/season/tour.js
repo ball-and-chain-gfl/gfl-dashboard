@@ -185,6 +185,31 @@ async function tourSweep(){ const T=TOUR; if(!tourOn(T)||!T.games) return; const
   const N=await tourWrite(F=>{ made=[]; if(!F||F.id!==T.id) return null; let ch=0; Object.entries(res).forEach(([k,r])=>{ if(tApply(F,k,r)) ch++; }); if(!ch) return null; made=tAdvance(F,Date.now()); return F; });
   if(N&&made.length) await tMakeAll(N,made); if(N&&N.status==='done') await tourNotify(N); }
 
+/* ═══ ENDING A GAME (user 12-08) ═══ the BFT can end any game still going, after a confirm screen. It goes final at the score
+   it has: the drives already in are the whole game, so every stat stops there (a drive still being played never counts),
+   and the tournament moves on as if it had been played out. Level, or not kicked off, it goes to the first team on the
+   card: the higher seed in the knockout rounds. The confirm reads the game fresh and the end is saved against that read, so
+   a drive that lands in between brings the confirm back with the new score. */
+async function tourEndAsk(k){ if(!tourAdmin()) return; const T=TOUR, G=T&&(T.games||[]).find(x=>x.k===k); if(!G||G.res) return tourView();
+  let g=null; try{ g=await pvpLoad(G.id); }catch(e){ return toastS('Couldn’t load that game'); }
+  if(!g) return toastS('That game hasn’t been made yet');
+  if(g.status==='done'){ try{ await tourReportGame(g); }catch(e){} return tourView(); }
+  const R=$('#tr-root'); if(!R) return;
+  const res=tResOf(g,null), D=g.drives||[], A=D.length&&D[D.length-1].after, nm=t=>T.teams[t]||{name:'?'}, w=res.b>res.a?G.b:G.a, ko=G.grp==null, fin=ko&&tGameLabel(T,G)==='Final';
+  const row=t=>`<div class="br-t${t===w?' w':' l'}"><i></i>${crest(nm(t))}<b>${esc(nm(t).name)}</b><em>${G.a===t?res.a:res.b}</em></div>`;
+  const when=A?(A.q>4?'Overtime':'Q'+A.q+' '+tClock(A.clock)):'Not kicked off', then=fin?' and the title':ko?' and go through':'';
+  R.innerHTML=`<div class="tr-end"><div class="sh">End <b>this game?</b></div>
+    <div class="br-m tg-g"><div class="br-h"><span>${esc(tGameLabel(T,G))}</span><span class="br-st live">${esc(when)}</span></div>${row(G.a)}${row(G.b)}</div>
+    <p class="gm-p">It goes final at ${res.a}–${res.b} right now. Nobody plays on, and every stat stops where it is.</p>
+    <p class="gm-p">${res.a===res.b?`It’s level, so <b>${esc(nm(w).name)}</b> get the win${ko?' as the higher seed':''}${then}.`:`<b>${esc(nm(w).name)}</b> get the win${then}.`}</p>
+    <button class="btn gm-ff tr-act" id="te-yes">End game</button><button class="btn tr-act" id="te-no">Keep it going</button></div>`;
+  R.scrollTop=0; $('#te-no').onclick=()=>tourView();
+  $('#te-yes').onclick=()=>{ const b=$('#te-yes'); b.disabled=true; b.textContent='Ending'; tourEndGo(k,g); }; }
+async function tourEndGo(k,g0){ const g=JSON.parse(JSON.stringify(g0)); g.status='done'; g.end={at:Date.now()};
+  try{ await pvpSave(g,true); }catch(e){ if(e.message==='stale'){ toastS('A drive just came in · here’s the new score'); return tourEndAsk(k); } toastS('Couldn’t end it'); return tourView(); }
+  const F=pvpFollow(g); try{ await F.lists; }catch(e){} if(!(await F.tour)) try{ await tourGet(); }catch(e){}
+  if($('#tr-root')) tourView(); }
+
 /* ═══ THE LEAGUE HEARS ABOUT IT (user 12-01) ═══ when a tournament opens, ends or is called off, a short note goes into
    every manager's head-to-head list (live/<ns>box_<tid>, its own field "tour"). The homepage already reads that list on
    arriving, so the "Tournament started" and "Tournament champion" cards cost no read of their own. One write a manager. */
@@ -224,7 +249,7 @@ const tGameLeft=(L,qlen)=>!L?'':L.q>4?'Overtime':tClock((4-(L.q||1))*(Number(qle
 const tLeftTxt=G=>{ const h=Math.max(0,Math.ceil(((G&&G.due)||0)-Date.now())/36e5|0); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };
 let TOUR_POLL=null, TOUR_POLLN=0;
 function tourLivePoll(T){ clearTimeout(TOUR_POLL); if(!(T&&(T.games||[]).some(g=>!g.res&&g.live))||TOUR_POLLN>=20) return;
-  TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++; if(!$('#scr-hub.on')||!$('#tr-root')) return; try{ await tourGet(); }catch(e){ return; } if($('#scr-hub.on')&&$('#tr-root')&&tourLive(TOUR)) tourView(); },60000); }
+  TOUR_POLL=setTimeout(async()=>{ TOUR_POLLN++; if(!$('#scr-hub.on')||!$('#tr-root')) return; try{ await tourGet(); }catch(e){ return; } if($('#scr-hub.on')&&$('#tr-root')&&!$('.tr-end')&&tourLive(TOUR)) tourView(); },60000); }
 
 /* ═══ THE TROPHY CASE ═══ a tournament you won goes in with your season titles */
 function tourTrophySync(){ const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s) all.push(s); }
@@ -352,6 +377,7 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
   document.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:TOUR_SORT.tab,k:+b.dataset.ts}; tourView(); });
   document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>tourPlay(b.dataset.play));
   document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>pvpWatch(b.dataset.watch));
+  document.querySelectorAll('[data-end]').forEach(b=>b.onclick=()=>tourEndAsk(b.dataset.end));
   document.querySelectorAll('[data-grp]').forEach(b=>b.onclick=()=>{ TOUR_GRP=+b.dataset.grp; tourView(); });
   { const W=$('.kt-wrap'); if(W){ if(TOUR_BTX!=null) W.scrollLeft=TOUR_BTX; else if(W.scrollWidth>W.clientWidth){ const c=W.querySelectorAll('.kt-col')[TOUR_RND||0]; if(c) W.scrollLeft=Math.max(0,c.offsetLeft-W.offsetLeft-(W.clientWidth-c.offsetWidth)/2); } W.onscroll=()=>{ TOUR_BTX=W.scrollLeft; }; } }
   document.querySelectorAll('[data-rnd]').forEach(b=>b.onclick=()=>{ TOUR_RND=+b.dataset.rnd; const mi=b.dataset.mi, fromTree=!!b.closest('.kt'); tourView();
@@ -421,7 +447,8 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev
   const card=(m,r,i)=>{ const s=st(m), G=m.game, mine=m.a===me||m.b===me, done=m.w!=null&&!proj;
     /* your own game is played from Your games, not from under the scoreboard (user 12-03: a Play there on their move confused) */
     const btn=!proj&&G&&!mine&&!(G.res&&G.res.ff)?`<button type="button" class="${tWatchCls(G)}" data-watch="${G.id}">${G.res?'Watch it':'Watch'}</button>`:'';
-    return `<div class="br-m${mine?' mine':''}${s.c==='live'?' live':''}" id="brm-${r}-${i}"><div class="br-h"><span>${label(r,i)}</span><span class="br-st ${s.c}">${s.c==='live'?'<span class="br-live">Live</span>'+esc(tLiveTxt(G.live))+'<span class="br-left">'+esc(tGameLeft(G.live,T.rules&&T.rules.qlen))+'</span>':s.t}</span></div>${row(m,r,i,'a')}${row(m,r,i,'b')}<div class="br-f"><span>${done&&r<nR-1?esc(nm(m.w).name)+' go through':next(r,i)}</span>${btn}</div></div>`; };
+    const end=!proj&&G&&!G.res&&tourAdmin()?tEndBtn(G):'';
+    return `<div class="br-m${mine?' mine':''}${s.c==='live'?' live':''}" id="brm-${r}-${i}"><div class="br-h"><span>${label(r,i)}</span><span class="br-st ${s.c}">${s.c==='live'?'<span class="br-live">Live</span>'+esc(tLiveTxt(G.live))+'<span class="br-left">'+esc(tGameLeft(G.live,T.rules&&T.rules.qlen))+'</span>':s.t}</span></div>${row(m,r,i,'a')}${row(m,r,i,'b')}<div class="br-f"><span>${done&&r<nR-1?esc(nm(m.w).name)+' go through':next(r,i)}</span>${tBtns(btn,end)}</div></div>`; };
   const pills=`<div class="br-rd${R.length<=4?' eq':''}">${R.map((_,r)=>`<button type="button" data-rnd="${r}" class="${r===TOUR_RND?'on':''}${doneR(r)&&!proj?' done':''}">${liveR(r)?'<i class="br-dot"></i>':''}${tShortRd(names[r])}</button>`).join('')}</div>`;
   const rd=R[TOUR_RND], byes=rd.filter(m=>m.bye);
   const list=`<div class="br-list">${byes.length?`<div class="br-byes"><span class="tag">Byes</span><div>${byes.map(m=>`<span class="br-bye${m.w===me?' me':''}"><i>${sn(m.w)}</i>${crest(nm(m.w))}<b>${esc(nm(m.w).name)}</b></span>`).join('')}</div></div>`:''}${rd.map((m,i)=>m.bye?'':card(m,TOUR_RND,i)).join('')}</div>`;
@@ -446,6 +473,9 @@ function tColorize(T){ document.querySelectorAll('[data-tcol]').forEach(el=>{ co
   const tm=T.teams[t]; if(!tm) return; logoColors(tm).then(cs=>{ TCOLS[t]=cs[0]; document.querySelectorAll('[data-tcol="'+t+'"]').forEach(x=>x.style.setProperty('--p',cs[0])); }).catch(()=>{}); }); }
 const tFilmNew=G=>{ const s=typeof pvpSeenGet==='function'?pvpSeenGet(G.id):0; return G.res?s<PVP_SEEN_ALL:((G.live&&G.live.n)||0)>s; };
 const tWatchCls=G=>'br-b br-wt'+(tFilmNew(G)?' new':' seen');
+/* the BFT's End on a game still going (user 12-08), beside Watch */
+const tEndBtn=G=>`<button type="button" class="br-b br-end" data-end="${G.k}">End</button>`;
+const tBtns=(a,b)=>b?'<span class="br-bs">'+a+b+'</span>':a;
 const T_GL='ABCD';
 const tAbOf=(T,t)=>((T.teams[t]||{}).abbrev)||(typeof pvpAbbr==='function'&&pvpAbbr(t))||((T.teams[t]||{}).name)||'';
 function tGroupsHero(T){ const G=(T.games||[]).filter(g=>g.grp!=null), done=G.filter(g=>g.res).length, live=G.filter(g=>!g.res&&g.live).length;
@@ -459,7 +489,7 @@ function tGameCard(T,x,lab){ const me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, r=
   const say=()=>{ if(r&&r.ff) return `<b>${esc(nm(r.w).name)}</b> win by forfeit`; const a=r?r.a:L?L.a:0, b=r?r.b:L?L.b:0, d=Math.abs(a-b), w=a>b?x.a:x.b;
     if(r) return `<b>${esc(nm(r.w).name)}</b> win by ${d}`; if(L) return d?`<b>${esc(nm(w).name)}</b> lead by ${d}`:'All square'; return 'Yet to kick off'; };
   const btn=!mine&&(L||(r&&!r.ff))?`<button type="button" class="${tWatchCls(x)}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
-  return `<div class="br-m tg-g${mine?' mine':''}${L?' live':''}"><div class="br-h"><span>${lab}</span>${st}</div>${row(x.a)}${row(x.b)}<div class="br-f"><span>${say()}</span>${btn}</div></div>`; }
+  return `<div class="br-m tg-g${mine?' mine':''}${L?' live':''}"><div class="br-h"><span>${lab}</span>${st}</div>${row(x.a)}${row(x.b)}<div class="br-f"><span>${say()}</span>${tBtns(btn,!r&&tourAdmin()?tEndBtn(x):'')}</div></div>`; }
 function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size)||0, nm=t=>T.teams[t]||{name:'?'}, sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0';
   if(TOUR_GRP_ID!==T.id){ TOUR_GRP_ID=T.id; TOUR_GRP=null; }
   if(TOUR_GRP==null||TOUR_GRP>=T.groups.length){ const m=T.groups.findIndex(g=>g.includes(me)); TOUR_GRP=m>=0?m:0; }

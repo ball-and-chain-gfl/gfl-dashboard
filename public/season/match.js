@@ -437,11 +437,11 @@ function makeMatch(){
       if(a.out){ if(a.out[P.role]) M.out=a.out[P.role].slice(); if(a.out[oppR(P.role)]) M.oout=a.out[oppR(P.role)].slice(); } } M.stop=false; M.shown=null; bug(); }
   function pvpSend(next,nextYd,flags){ const P=M.pvp; if(!P||!P.mine) return Promise.resolve(); P.mine=false; GAME.filmStop(); pvpFilmSave(null); try{ localStorage.removeItem(ckKey(P.id)); }catch(e){}
     const rec={k:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:P.role,fk:P.fk||null,start:P.start,plays:P.plays,next,nextYd,after:{score:{[P.role]:M.score[0],[oppR(P.role)]:M.score[1]},q:M.q,clock:M.clock,ot:M.otS?{n:M.otS.n,had:Object.assign({},M.otS.had),...(M.otS.college?{c:1,f:M.otS.first}:{})}:null,tos:{[P.role]:M.tos,[oppR(P.role)]:M.otos},out:{[P.role]:(M.out||[]).slice(),[oppR(P.role)]:(M.oout||[]).slice()}},st:M.st,ps:JSON.parse(JSON.stringify(M.ps)),sub:subRec(),done:!!(flags&&flags.done),otStart:!!(flags&&flags.ot),tr:!!(flags&&flags.tr)};
-    const go=()=>pvpAppend(P.id,rec,P.doc).then(doc=>{ P.doc=doc; P.idx=doc.drives.length; pvpSeen(P.id,P.idx); }).catch(e=>{ if(e&&(e.message==='superseded'||e.message==='over')){ if(e.message==='superseded') toast('That drive was already played on another device'); return pvpLoad(P.id).then(d=>{ if(d){ P.doc=d; pvpPump(); } }); }
+    const go=()=>pvpAppend(P.id,rec,P.doc).then(doc=>{ P.doc=doc; P.idx=doc.drives.length; pvpSeen(P.id,P.idx); }).catch(e=>{ if(e&&(e.message==='superseded'||e.message==='over')){ if(e.message==='superseded') toast('That drive was already played on another device'); return pvpLoad(P.id).then(d=>{ if(d){ P.doc=d; if(d.status==='done') P.over=true; pvpPump(); } }); }
       toast('Couldn\u2019t send your drive · trying again'); return new Promise(res=>setTimeout(res,5000)).then(go); });
     return P.sending=go(); }
   function pvpTheirs(yd){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd).then(()=>pvpWait()); else pvpWait(); }
-  function pvpWait(){ const P=M.pvp; if(!P) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
+  function pvpWait(){ const P=M.pvp; if(!P||P.over) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
     const onB=P.spec&&P.doc&&P.doc[P.doc.next]; if(onB){ M.poss=P.doc.next===P.role?'me':'cpu'; bug(); }
     $('#drive').innerHTML=`<span class="tb">${crest(onB||CPU)}<span>${P.spec?'Live':'Their move'}</span></span><button class="btn" id="pv-leave">Leave</button>`;
     $('#pv-leave').onclick=()=>{ P.left=true; clearTimeout(P.pollT); pvpLeave(P.doc); };
@@ -623,13 +623,19 @@ function makeMatch(){
       if(P.doc.tour&&typeof tourReportGame==='function') tourReportGame(P.doc).catch(()=>{}); } }).catch(()=>{}); }
     /* a playoff game can't end level: overtime, and a field goal wins it */
     if(M.mustWin&&M.score[0]===M.score[1]&&!M.otS){ const w=Math.random()<.5+((DR.got.slice(0,5).reduce((s,p)=>s+p.r,0)/5)-M.oppO)/60?0:1; M.score[w]+=3; M.ot=true; bug(); }
+    /* the BFT ended it (12-08): final at the score saved, every stat as of the last drive in; a drive this phone was still
+       playing never counted. Level, it goes to side a (the higher seed). */
+    const EN=!!(M.pvp&&M.pvp.doc&&M.pvp.doc.status==='done'&&M.pvp.doc.end);
+    if(EN){ const P=M.pvp, D=P.doc.drives||[], L=D[D.length-1]; if(L&&L.after) pvpState(L.after); else M.score=[0,0];
+      if(!P.spec) for(let i=D.length-1;i>=0;i--) if(D[i].by===P.role){ if(D[i].st) M.st=D[i].st; linesFrom(D[i]); break; } }
     const SP=!!(M.pvp&&M.pvp.spec), [a,b]=M.score, FD=M.pvp&&M.pvp.doc, FF=FD&&FD.status==='done'&&FD.ff, ffMe=FF&&FF===M.pvp.role;
+    const up=a>b||(EN&&a===b&&M.pvp.role==='a'), dn=a<b||(EN&&a===b&&M.pvp.role!=='a');
     /* a forfeit (12-04): a loss for whoever forfeited, whatever the score */
-    const res=FF?(SP?esc((FD[FF]&&FD[FF].name)||'They')+' forfeited':ffMe?'You forfeited':esc(CPU.name)+' forfeited'):(SP?(a>b?ME.name+' win':a<b?CPU.name+' win':'A tie'):(a>b?'You win':a<b?'You lose':'A tie'))+(M.ot?' in overtime':''),
-      col=FF?(SP?'var(--text2)':ffMe?'var(--red)':'var(--gold)'):a>b?'var(--gold)':a<b?'var(--red)':'var(--text2)', s=M.st;
+    const res=FF?(SP?esc((FD[FF]&&FD[FF].name)||'They')+' forfeited':ffMe?'You forfeited':esc(CPU.name)+' forfeited'):(SP?(up?ME.name+' win':dn?CPU.name+' win':'A tie'):(up?'You win':dn?'You lose':'A tie'))+(M.ot?' in overtime':''),
+      col=FF?(SP?'var(--text2)':ffMe?'var(--red)':'var(--gold)'):up?'var(--gold)':dn?'var(--red)':'var(--text2)', s=M.st;
     screen('final');
     $('#scr-final').innerHTML=`<div class="champ" style="--fc:${col}"><div class="fade"><div class="dots"></div></div>
-      <span class="tag" style="position:relative;color:${col}">${FF?'Forfeit':'Final'}</span><h3>${res}</h3>
+      <span class="tag" style="position:relative;color:${col}">${FF?'Forfeit':EN?'Final · ended early':'Final'}</span><h3>${res}</h3>
       <div class="fs"><div>${crest(ME)}<b>${a}</b><span>${esc(ME.name)}</span></div><div>${crest(CPU)}<b>${b}</b><span>${esc(CPU.name)}</span></div></div>
       <div class="box">
         <div><span class="tag">Passing</span><b>${s.comp}/${s.att}, ${s.py} yds</b><span>${s.ptd} TD · ${s.int} INT · ${s.sk} sacked</span></div>
