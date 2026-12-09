@@ -227,7 +227,7 @@ function makeGame(){
   const pickS=(pos,lo,hi,skip)=>POOL.find(p=>p.pos===pos&&p.r>=lo&&p.r<=hi&&p.id!==skip)||POOL.find(p=>p.pos===pos);
   const w1=pickS('WR',88,95); const SAMPLE=[pickS('QB',84,90),pickS('RB',82,90),w1,pickS('WR',76,87,w1.id),pickS('TE',72,82)];
   let roster=null; const who=i=>(roster&&roster[i])||SAMPLE[i];
-  let STA=[100,100,100,100,100], HYPE=0, STA_ON=true, HURT_ON=true;   /* stamina is off in tournaments (user 12-01): no wear, no bars; and no injuries (user 12-07, from then on) */
+  let STA=[100,100,100,100,100], HYPE=0, STA_ON=true, HURT_ON=true;   /* stamina is off in every head-to-head game (tournaments 12-01, all h2h 12-09): no wear, no bars; no injuries in tournaments (user 12-07, from then on) */
   /* WEAR AND INJURY. Every time one of your five is brought down he loses stamina: a big hit most, a sling or a gang
      tackle more than a plain tackle, a shoestring trip least. And every hit carries a small chance he's hurt, which grows
      as his stamina falls: about four times as likely when he's spent as when he's fresh. */

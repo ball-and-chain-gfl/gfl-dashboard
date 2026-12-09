@@ -174,7 +174,7 @@ ok('the bracket shows during the group stage, projected from the tables', src.in
 ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PVP_NS+'tour_cur';"), true);
 
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
-ok('stamina and injuries are off in tournament games (no injuries from 12-07 on)', [mat.includes('GAME.staOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), mat.includes('GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(HURT_ON&&!S.injury&&Math.random()<(HURT[kind]||.004)'), eng.includes('hurtOn(v){ HURT_ON=v!==false; }')], [true, true, true, true, true]);
+ok('stamina is off in every head-to-head game (12-09) and injuries in tournament games (12-07 on)', [mat.includes('GAME.staOn(!(o&&o.pvp))'), mat.includes('GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(HURT_ON&&!S.injury&&Math.random()<(HURT[kind]||.004)'), eng.includes('hurtOn(v){ HURT_ON=v!==false; }')], [true, true, true, true, true]);
 { const a = mat.indexOf('function pvpOppSync(){'), b = mat.indexOf('function pvpPump(){', a), c = vm.createContext({ Math });
   vm.runInContext('const oppR=r=>r===\'a\'?\'b\':\'a\'; let M; ' + mat.slice(a, b) + ' this.run=(m)=>{ M=m; pvpOppSync(); return M; };', c);
   const st = (py, ry, att, ra, sk, int) => ({ py, ry, att, ra, sk, int, ptd: 0, rtd: 0 }), fum = n => [{ fum: n }, { fum: 0 }];
