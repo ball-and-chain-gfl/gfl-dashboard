@@ -107,7 +107,7 @@ function raster(S,z){ const W=z&&z.W||SW, H=z&&z.H||SH, X=z&&z.X!=null?z.X:GX, Y
     for(let j=0;j<SS;j++) for(let i=0;i<SS;i++){ const px=x+(i+.5)/SS-X, py=y+(j+.5)/SS-Y-DROP;
       for(let k=S.length-1;k>=0;k--){ const s=S[k]; if(px<s.x0||px>s.x1||py<s.y0||py>s.y1) continue; const c=s.hit(px,py); if(c>=0){ cnt.set(c,(cnt.get(c)||0)+1); n++; break; } } }
     if(n*2<SS*SS) continue; let bc=0,bn=-1; for(const [c,v] of cnt) if(v>bn){ bn=v; bc=c; } out[y*W+x]=bc; }
-  out.W=W; out.H=H; return out; }
+  out.W=W; out.H=H; out.Y=Y; return out; }
 /* colour a picture for a kit and a skin tone, and run the dark line round the outside */
 const BALLC=["#552710","#7a3a16","#a3592a"];
 const DBG=[null,"#2e6bd6","#e8e8e8","#7a3fd0","#d9a066","#18a0a0","#ffe14d","#b0b000","#333333","#ff4fa3","#9aa0a6","#ff3b30","#34c759","#ff9500","#000000","#5a0000","#8f4a1e","#f3eadb"];
@@ -119,7 +119,14 @@ function color(pic,c,sk,cv){ const SW=pic.W||72, SH=pic.H||72; cv=cv||document.c
   const col=(m,t)=>m===J?c.jersey[t]:m===PA?c.pants[t]:m===HE?c.helmet[t]:m===SK?sk[t]:m===SO?c.sock[t]:m===BA?c.band:m===GB?'#9a9da3':m===SH_?shoe[Math.min(1,t)]
     :m===GL?c.glove[Math.min(1,t)]:m===MA?c.mask:m===ST?c.stripe:m===AC?c.acc:m===PS?c.pstripe:m===HO?'#111111':m===BL?BALLC[t]:m===LC?'#f3eadb':outc;
   const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)], memo=new Map();
-  for(let i=0;i<SW*SH;i++){ const v=pic[i]; if(!v) continue; let k=memo.get(v); if(!k){ k=rgb(col(v>>2,v&3)); memo.set(v,k); } d[i*4]=k[0]; d[i*4+1]=k[1]; d[i*4+2]=k[2]; d[i*4+3]=255; }
+  /* (12-08) MUD: a kit that has been to the ground in the rain or snow (c.mud 1 to 3) is browned from the ground up, the shins
+     and knees most and the shirt least, with clods in it (snow in a snow game); a man lying down is muddy all over */
+  const mud=c.mud||0, MA_=[0,.34,.56,.74][mud]||0, mc=mud?rgb(c.mudc||'#4a3a28'):null, clod=mud?rgb(c.clod||'#2e2418'):null, GYr=pic.Y!=null?pic.Y:GY;
+  for(let i=0;i<SW*SH;i++){ const v=pic[i]; if(!v) continue; let k=memo.get(v); if(!k){ k=rgb(col(v>>2,v&3)); memo.set(v,k); }
+    const m=v>>2; if(mud&&(m===J||m===PA||m===PS||m===SO||m===ST)){ const y=(i/SW)|0, xx=i-y*SW, h=GYr-y, w=Math.max(0,Math.min(1,(24-h)/16))*(m===J||m===ST?.55:1)+(m===J?.1*mud:0);
+      const hs=((xx*73856093)^(y*19349663)^((xx>>1)*83492791))>>>0, g=(hs%1000)/1000, a=Math.min(.92,MA_*w*(g<.3?1.45:1));
+      if(a>.02){ const src=g<.07*mud*w?clod:mc; d[i*4]=k[0]+(src[0]-k[0])*a; d[i*4+1]=k[1]+(src[1]-k[1])*a; d[i*4+2]=k[2]+(src[2]-k[2])*a; d[i*4+3]=255; continue; } }
+    d[i*4]=k[0]; d[i*4+1]=k[1]; d[i*4+2]=k[2]; d[i*4+3]=255; }
   const oc=rgb(outc);
   for(let y=0;y<SH;y++) for(let xx=0;xx<SW;xx++){ const i=y*SW+xx; if(pic[i]) continue;
     if((xx>0&&pic[i-1])||(xx<SW-1&&pic[i+1])||(y>0&&pic[i-SW])||(y<SH-1&&pic[i+SW])){ d[i*4]=oc[0]; d[i*4+1]=oc[1]; d[i*4+2]=oc[2]; d[i*4+3]=255; } }
@@ -627,21 +634,36 @@ function path(ts,vs,hits){ const n=ts.length; if(n===1) return ()=>vs[0];
 const LZ={R:[2.5,2.6,2.6],L:[-2.5,-2.6,-2.6]}, AZ={aR:[5.6,4.2],aL:[-5.6,-4.2]};
 function channels(keys){ const C={}, put=(k,v)=>{ (C[k]=C[k]||[]).push(v); };
   let prev={};
-  keys.forEach((K,j)=>{ put('hx',K.hip[0]); put('hy',K.hip[1]); put('lean',K.lean||0); put('roll',K.roll||0); put('tw',K.tw||0);
+  keys.forEach((K,j)=>{ put('hx',K.hip[0]); put('hy',K.hip[1]); put('lean',K.lean||0); put('roll',K.roll||0); put('tw',K.tw||0); put('yaw',K.yaw||0);
     const hd=K.head||[0,0]; put('hdx',hd[0]); put('hdy',hd[1]);
     for(const s of ['R','L']){ const L=K[s], th=Math.atan2(L.a[0],L.a[1]), ft=L.toe||[2.1,1.3], ph=Math.atan2(ft[1],ft[0]), z=L.z||LZ[s];
       const thu=j?unwrap(prev[s+'th'],th):th, phu=j?unwrap(prev[s+'ph'],ph):ph; prev[s+'th']=thu; prev[s+'ph']=phu;
       put(s+'th',thu); put(s+'r',Math.min(LEGMAX,Math.hypot(L.a[0],L.a[1]))); put(s+'ph',phu); put(s+'zk',z[0]); put(s+'za',z[1]); put(s+'zt',z[2]); }
-    for(const s of ['aR','aL']){ const A=K[s], th=Math.atan2(A.h[0],A.h[1]), z=A.z||AZ[s];
+    for(const s of ['aR','aL']){ const A=K[s];
+      /* (12-08) an arm placed in the round: the hand from his shoulder (forward, down, to his right) and the way the elbow points */
+      if(A.h3){ put(s+'x',A.h3[0]); put(s+'y',A.h3[1]); put(s+'z',A.h3[2]); const p=A.p||[-1,0,s==='aR'?.4:-.4]; put(s+'px',p[0]); put(s+'py',p[1]); put(s+'pz',p[2]); continue; }
+      const th=Math.atan2(A.h[0],A.h[1]), z=A.z||AZ[s];
       const thu=j?unwrap(prev[s+'th'],th):th; prev[s+'th']=thu;
       put(s+'th',thu); put(s+'r',Math.min(ARMMAX,Math.hypot(A.h[0],A.h[1]))); put(s+'ze',z[0]); put(s+'zh',z[1]); } });
   return C; }
+/* (12-08) his shoulder in the round, worked out exactly as body3.js draws it (lean, roll and the shoulders' twist), and an
+   arm from it to a hand placed in the round, the elbow bent the way p points, upper arm and forearm their own lengths */
+function sh3(F,s){ const l=F.lean||0, r=F.roll||0, cr=Math.cos(r), sr=Math.sin(r), fw=[Math.cos(l),Math.sin(l)], up=[Math.sin(l)*cr,-Math.cos(l)*cr], H=F.hip;
+  const Sc=[H[0]+fw[0]*.18+up[0]*10.8,H[1]+fw[1]*.18+up[1]*10.8,sr*10.8], th=Math.asin(Math.max(-.95,Math.min(.95,(F.tw||0)/5.5))), w=5.5;
+  return [Sc[0]+s*fw[0]*w*Math.sin(th),Sc[1]+s*fw[1]*w*Math.sin(th)+s*sr*w*Math.cos(th),Sc[2]+s*cr*w*Math.cos(th)]; }
+function arm3(F,s,h,p){ const S=sh3(F,s); let n=Math.hypot(h[0],h[1],h[2]); const k=n>ARMMAX?ARMMAX/n:1; n=Math.max(.01,Math.min(n,ARMMAX));
+  const d=[h[0]*k,h[1]*k,h[2]*k], u=d.map(v=>v/n), H=[S[0]+d[0],S[1]+d[1],S[2]+d[2]];
+  const a=(UPPER*UPPER-FORE*FORE+n*n)/(2*n), ht=Math.sqrt(Math.max(0,UPPER*UPPER-a*a));
+  const dp=p[0]*u[0]+p[1]*u[1]+p[2]*u[2]; let q=[p[0]-dp*u[0],p[1]-dp*u[1],p[2]-dp*u[2]], qn=Math.hypot(q[0],q[1],q[2]);
+  if(qn<1e-3){ q=[-u[1]*u[0],1-u[1]*u[1],-u[1]*u[2]]; qn=Math.hypot(q[0],q[1],q[2])||1; }
+  return {elbow:[S[0]+u[0]*a+q[0]/qn*ht,S[1]+u[1]*a+q[1]/qn*ht,S[2]+u[2]*a+q[2]/qn*ht],hand:H}; }
 /* the marks for one moment: the trunk from hip and lean, each limb's far end on its arc, the middle joint solved */
-function marks(c,bend,o){ const F={hip:[c.hx,c.hy],lean:c.lean,roll:c.roll,tw:c.tw};
+function marks(c,bend,o){ const F={hip:[c.hx,c.hy],lean:c.lean,roll:c.roll,tw:c.tw}; if(c.yaw) F.yaw=c.yaw;
   for(const s of ['R','L']){ const H=F.hip, A=[H[0]+c[s+'r']*Math.sin(c[s+'th']),H[1]+c[s+'r']*Math.cos(c[s+'th'])], K=ik(H,A,THIGH,SHIN,bend[s]);
     F['leg'+s]={knee:[K[0],K[1],c[s+'zk']],ankle:[A[0],A[1],c[s+'za']],toe:[A[0]+FOOT*Math.cos(c[s+'ph']),A[1]+FOOT*Math.sin(c[s+'ph']),c[s+'zt']]}; }
   const Sh=shoulder(F);
-  for(const s of ['aR','aL']){ const h=[Sh[0]+c[s+'r']*Math.sin(c[s+'th']),Sh[1]+c[s+'r']*Math.cos(c[s+'th'])], e=ik(Sh,h,UPPER,FORE,bend[s]);
+  for(const s of ['aR','aL']){ if(c[s+'x']!=null){ F['arm'+s.slice(1)]=arm3(F,s==='aR'?1:-1,[c[s+'x'],c[s+'y'],c[s+'z']],[c[s+'px'],c[s+'py'],c[s+'pz']]); continue; }
+    const h=[Sh[0]+c[s+'r']*Math.sin(c[s+'th']),Sh[1]+c[s+'r']*Math.cos(c[s+'th'])], e=ik(Sh,h,UPPER,FORE,bend[s]);
     F['arm'+s.slice(1)]={elbow:[e[0],e[1],c[s+'ze']],hand:[h[0],h[1],c[s+'zh']]}; }
   if(c.hdx||c.hdy){ const T=on(F,.79,15.3,0); F.head=[T[0]+c.hdx,T[1]+c.hdy]; }
   /* laid out low on the grass: seen from behind or in front he lies at a slant (body3.js) */
@@ -776,7 +798,29 @@ const ONE=[{aR:{h:[6.0,-4.0],z:[5.0,4.0]},aL:{h:[1.6,7.4],z:[-5.6,-4.6]}},
   {aR:{h:[3.0,-10.4],z:[4.6,4.4]},aL:{h:[4.0,7.0],z:[-6.2,-4.8]}},
   {aR:{h:[1.4,-11.0],z:[4.2,3.8]},aL:{h:[4.6,6.4],z:[-6.4,-5.0]},lean:-.05},
   {aR:{h:[5.0,-6.0],z:[4.6,3.4]},aL:{h:[5.6,4.4],z:[-5.6,-3.6]},lean:-.02}];
-const STAGE_T={reach:[.05,.1,.16],catchLow:[.05,.11,.2],oneHand:[.05,.11,.19]};
+/* ── MORE CATCHES (12-08) ── each stands in for a catch the game already had, over the same time, so nothing about the
+   play changes: only how it looks. */
+/* over the shoulder on a deep ball: he runs under it with both arms out ahead and up, it drops in, and he pulls it down */
+const BASKET=[{aR:{h:[5.4,-.6],z:[5.0,2.2]},aL:{h:[5.0,-.2],z:[-5.0,-2.2]},lean:-.04},
+  {aR:{h:[7.4,-7.0],z:[4.2,1.4]},aL:{h:[7.2,-6.6],z:[-4.2,-1.4]},lean:-.1,roll:.04},
+  {aR:{h:[7.2,-3.0],z:[4.4,1.0]},aL:{h:[7.0,-2.6],z:[-4.4,-1.0]},lean:-.06},
+  {aR:{h:[4.8,2.6],z:[5.2,1.4]},aL:{h:[4.6,3.0],z:[-5.2,-1.4]},lean:0}];
+/* the back shoulder: the ball is thrown behind him, so he turns his shoulders back and goes up over his right shoulder for it */
+const BACKSH=[{aR:{h:[1.0,-6.0],z:[6.4,5.6]},aL:{h:[3.0,-4.0],z:[-1.0,2.4]},lean:-.06,tw:.25},
+  {aR:{h:[-2.4,-9.6],z:[6.8,6.4]},aL:{h:[-.6,-9.2],z:[.8,4.6]},lean:-.18,roll:.12,tw:.4},
+  {aR:{h:[-1.2,-9.0],z:[6.4,5.8]},aL:{h:[.4,-8.6],z:[1.4,4.4]},lean:-.14,roll:.1,tw:.35},
+  {aR:{h:[4.0,2.8],z:[5.2,1.6]},aL:{h:[3.8,3.2],z:[-5.0,-1.2]},lean:.02,tw:.1}];
+/* a bullet at his chest: hands out, it hits him, he folds over it and wraps it up */
+const CRADLE=[{aR:{h:[6.6,1.4],z:[5.0,2.4]},aL:{h:[6.4,1.8],z:[-5.0,-2.4]},lean:0},
+  {aR:{h:[4.2,3.6],z:[5.6,.4]},aL:{h:[4.0,4.0],z:[-5.6,-.4]},lean:.16},
+  {aR:{h:[2.8,4.6],z:[5.8,-1.0]},aL:{h:[2.6,4.8],z:[-5.8,1.0]},lean:.24},
+  {aR:{h:[3.0,4.6],z:[5.8,-1.0]},aL:{h:[2.8,4.8],z:[-5.8,1.0]},lean:.12}];
+/* tipped to himself: it pops off his hands, he follows it up with his hands high, and takes it on the way down */
+const JUGGLE=[{aR:{h:[5.2,1.6],z:[5.0,1.8]},aL:{h:[5.0,2.0],z:[-5.0,-1.8]},lean:.02},
+  {aR:{h:[6.0,-3.4],z:[4.8,2.2]},aL:{h:[5.8,-3.0],z:[-4.8,-2.2]},lean:-.04},
+  {aR:{h:[4.0,-8.4],z:[4.4,2.6]},aL:{h:[3.8,-8.0],z:[-4.4,-2.6]},lean:-.12,roll:.05},
+  {aR:{h:[4.6,2.4],z:[5.2,1.2]},aL:{h:[4.4,2.8],z:[-5.2,-1.2]},lean:.04}];
+const STAGE_T={reach:[.05,.1,.16],catchLow:[.05,.11,.2],oneHand:[.05,.11,.19],basket:[.06,.15,.24],backShoulder:[.06,.15,.24],cradle:[.04,.1,.18],juggle:[.07,.16,.36]};
 const stageAt=(st,age)=>{ const T=STAGE_T[st]; let s=0; while(s<T.length&&age>=T[s]) s++; return s; };
 
 /* the leap: crouch, push, rising with the arms swinging up, at the top with the knees up and the hands high, the ball
@@ -792,6 +836,148 @@ const LEAP=seq([
   {t:.38,hit:1,hip:[0,-14.4],lean:.42,R:{a:[2.6,13.4],toe:[2.4,.6]},L:{a:[-2.8,13.4],toe:[2.4,.6]},aR:{h:[5.6,3.0],z:[5.4,2.0]},aL:{h:[5.2,3.4],z:[-5.4,-2.0]},head:[.5,.3]},
   {t:.46,hip:[0,-16.6],lean:.36,R:{a:[2.4,15.6],toe:[2.4,.6]},L:{a:[-3.6,15.2],toe:[2.2,1.0]},aR:{h:[5.2,3.6],z:[5.4,2.0]},aL:{h:[5.0,4.0],z:[-5.4,-2.0]}}]);
 
+/* the knee slide on a low ball: down on both knees, sliding on the wet grass, it goes into his chest, and he's back up
+   and running (the game gives the low catch .28 s; the slide plays on through its own end, .42 s, as he gets up) */
+const SLIDE=seq([
+  {t:0,hip:[0,-17.0],lean:.35,R:{a:[4.0,15.8],toe:[2.4,.6]},L:{a:[-5.0,15.2],toe:[1.4,2.0]},aR:{h:[5.0,3.0],z:[5.2,2.4]},aL:{h:[4.6,3.4],z:[-5.2,-2.4]},head:[.4,-.2]},
+  {t:.07,hip:[0,-12.6],lean:.12,R:{a:[5.0,11.6],toe:[2.4,.6]},L:{a:[-7.6,8.6],toe:[-2.2,1.0]},aR:{h:[7.0,4.0],z:[4.8,1.8]},aL:{h:[6.8,4.4],z:[-4.8,-1.8]},head:[.3,-.3]},
+  {t:.13,hit:1,hip:[0,-9.4],lean:-.12,R:{a:[-6.4,8.0],toe:[-2.4,.4]},L:{a:[-7.2,8.2],toe:[-2.4,.4]},aR:{h:[7.4,5.6],z:[4.6,1.4]},aL:{h:[7.2,6.0],z:[-4.6,-1.4]},head:[.2,-.4]},
+  {t:.22,hip:[0,-9.2],lean:-.18,R:{a:[-6.6,8.0],toe:[-2.4,.4]},L:{a:[-7.4,8.2],toe:[-2.4,.4]},aR:{h:[3.6,4.4],z:[5.4,0]},aL:{h:[3.4,4.8],z:[-5.4,0]},head:[0,-.2]},
+  {t:.32,hip:[0,-12.0],lean:.4,R:{a:[4.0,11.8],toe:[2.4,.6]},L:{a:[-7.0,8.8],toe:[-2.2,1.0]},aR:{h:[3.4,5.0],z:[5.4,0]},aL:{h:[3.2,5.4],z:[-5.4,0]},head:[.4,-.4]},
+  {t:.42,hip:[0,-16.6],lean:.4,R:{a:[3.0,15.8],toe:[2.4,.6]},L:{a:[-5.0,15.0],toe:[1.4,2.0]},aR:{h:[3.6,5.2]},aL:{h:[5.0,2.4]}}]);
+/* the end-zone grab: up high for it, it's in, he falls back onto the grass and sits there holding it up for everyone */
+const TDFALL=seq([
+  {t:0,hip:[0,-17.6],lean:.05,R:{a:[2.6,16.6],toe:[2.4,.6]},L:{a:[-3.0,16.4],toe:[1.6,1.9]},aR:{h:[4.0,-9.6],z:[4.6,3.4]},aL:{h:[4.4,-9.2],z:[-4.6,-3.4]},head:[.2,-.8]},
+  {t:.1,hip:[0,-15.6],lean:-.35,R:{a:[5.6,14.6],toe:[2.4,-.4]},L:{a:[-1.0,15.4],toe:[2.0,1.4]},aR:{h:[3.0,-8.6],z:[4.8,3.0]},aL:{h:[3.4,-8.0],z:[-4.8,-3.0]},head:[-.3,-.4]},
+  {t:.2,hit:1,hip:[0,-6.0],lean:-.55,R:{a:[10.6,4.6],toe:[2.3,-.8]},L:{a:[9.4,5.2],toe:[2.3,-.6]},aR:{h:[1.4,-9.8],z:[5.6,4.4]},aL:{h:[-4.0,6.4],z:[-6.0,-5.6],bend:1},head:[-.3,-.2]},
+  {t:.32,hip:[0,-4.2],lean:-.5,R:{a:[12.0,3.4],toe:[1.6,-1.9]},L:{a:[11.0,3.8],toe:[1.8,-1.6]},aR:{h:[1.0,-10.6],z:[5.6,4.6]},aL:{h:[-5.0,6.0],z:[-6.0,-5.8],bend:1},head:[-.2,-.3]},
+  {t:.8,hip:[0,-4.2],lean:-.46,R:{a:[11.6,3.6],toe:[1.6,-1.9]},L:{a:[11.2,3.8],toe:[1.8,-1.6]},aR:{h:[1.6,-10.8],z:[5.4,4.6]},aL:{h:[-5.2,6.0],z:[-6.0,-5.8],bend:1},head:[-.1,-.4]},
+  {t:.9,hip:[0,-5.4],lean:-.1,R:{a:[5.4,5.0],toe:[2.4,0]},L:{a:[5.6,5.2],toe:[2.4,0]},aR:{h:[2.4,-8.0],z:[5.6,4.6]},aL:{h:[2.2,8.8],z:[-6.2,-5.6]},head:[.2,-.3]},
+  {t:.98,hip:[0,-7.6],lean:.62,R:{a:[2.6,6.6],toe:[2.4,.6]},L:{a:[-1.0,6.6],toe:[2.4,.6]},aR:{h:[4.0,-4.0],z:[6.0,5.0]},aL:{h:[5.6,3.2],z:[-6.0,-5.0]},head:[.5,0]},
+  {t:1.1,hip:[0,-13.6],lean:.4,R:{a:[3.0,12.6],toe:[2.4,.6]},L:{a:[-2.6,12.6],toe:[1.6,1.9]},aR:{h:[3.0,-2.0]},aL:{h:[6.0,3.0]}},
+  {t:1.22,hip:[0,-17.3],lean:.2,R:{a:[2.6,16.4],toe:[2.4,.7]},L:{a:[-4.6,15.6],toe:[1.6,1.9]},aR:{h:[2.0,4.0]},aL:{h:[5.6,2.2]}}]);
+/* ── AFTER THE WHISTLE (12-08) ── */
+const STAND_K={hip:[0,-17.4],lean:.15,R:{a:[2.4,16.6],toe:[2.4,.6]},L:{a:[-2.8,16.4],toe:[2.2,1.0]},aR:{h:[1.6,8.4],z:[5.8,4.6]},aL:{h:[2.0,8.2],z:[-5.8,-4.6]}};
+/* moving the chains: he points down the field, holds it, and drops the arm */
+const POINT=seq([K(0,{},STAND_K),
+  K(.14,{lean:.05,aR:{h:[10.6,-3.4],z:[3.2,1.8]},aL:{h:[1.4,8.6],z:[-5.6,-4.8]},head:[.3,-.2]},STAND_K),
+  K(.3,{lean:.02,aR:{h:[11.0,-2.6],z:[3.0,1.6]},aL:{h:[1.2,8.6],z:[-5.6,-4.8]},head:[.3,-.2]},STAND_K),
+  K(1.1,{lean:.04,aR:{h:[10.8,-3.0],z:[3.0,1.6]},aL:{h:[1.4,8.6],z:[-5.6,-4.8]},head:[.3,-.2]},STAND_K),
+  K(1.3,{},STAND_K)]);
+/* a hand up: he bends over the man on the grass with his hand down, and pulls him up */
+const HELPUP=seq([K(0,{},STAND_K),
+  {t:.2,hip:[0,-15.6],lean:.72,R:{a:[3.4,15.2],toe:[2.4,.6]},L:{a:[-3.6,14.8],toe:[2.2,1.0]},aR:{h:[6.4,8.6],z:[4.0,3.0]},aL:{h:[1.6,7.6],z:[-5.6,-4.0]},head:[.4,-.2]},
+  {t:.5,hip:[0,-15.6],lean:.72,R:{a:[3.4,15.2],toe:[2.4,.6]},L:{a:[-3.6,14.8],toe:[2.2,1.0]},aR:{h:[6.8,8.2],z:[4.0,3.0]},aL:{h:[1.6,7.6],z:[-5.6,-4.0]},head:[.4,-.2]},
+  {t:.75,hip:[0,-16.8],lean:.35,R:{a:[3.0,16.0],toe:[2.4,.6]},L:{a:[-3.4,15.6],toe:[2.2,1.0]},aR:{h:[7.0,2.4],z:[4.0,3.0]},aL:{h:[1.4,8.0],z:[-5.6,-4.0]},head:[.3,-.2]},
+  K(1.0,{aR:{h:[4.0,4.0],z:[5.4,3.6]}},STAND_K)]);
+/* the high five: a crouch, up off the grass with the right hand high, the slap at the top, and down */
+const HIGHFIVE=seq([
+  {t:0,hip:[0,-15.4],lean:.35,R:{a:[2.0,14.6],toe:[2.4,.6]},L:{a:[-2.6,14.2],toe:[2.2,1.0]},aR:{h:[2.6,7.6],z:[5.6,4.4]},aL:{h:[2.2,7.8],z:[-5.6,-4.4]}},
+  {t:.12,hip:[0,-18.2],lean:0,R:{a:[.8,17.0],toe:[1.4,2.0]},L:{a:[-1.2,16.8],toe:[1.4,2.0]},aR:{h:[7.4,-8.2],z:[4.4,3.8]},aL:{h:[-1.4,8.6],z:[-5.8,-4.8]},head:[.1,-.4]},
+  {t:.22,hip:[0,-18.0],lean:-.04,R:{a:[2.6,14.4],toe:[1.8,1.6]},L:{a:[-.6,15.0],toe:[1.6,1.8]},aR:{h:[9.0,-6.6],z:[4.2,3.6]},aL:{h:[-1.8,8.4],z:[-5.8,-4.8]},head:[.2,-.5]},
+  {t:.36,hit:1,hip:[0,-15.2],lean:.3,R:{a:[2.4,14.4],toe:[2.4,.6]},L:{a:[-2.6,14.2],toe:[2.2,1.0]},aR:{h:[5.0,2.0],z:[5.4,3.8]},aL:{h:[1.8,8.0],z:[-5.6,-4.6]}},
+  K(.55,{},STAND_K)]);
+/* the field goal (12-08): the last stride with the left foot planting beside the ball and the right leg drawn back, the
+   swing through it, and the follow-through with the leg up past his shoulder, arms out wide for balance, leaning back,
+   up on the toes of the plant foot; then he comes down and stands watching it go */
+const KICK=seq([
+  {t:0,hip:[0,-16.4],lean:.2,R:{a:[-7.2,12.2],toe:[-.6,2.3]},L:{a:[2.2,16.0],toe:[2.4,.6]},aR:{h:[-3.4,5.4],z:[5.6,4.0]},aL:{h:[4.0,-.8],z:[-6.0,-6.8]},head:[.4,-.2]},
+  {t:.07,hip:[0,-16.2],lean:.12,tw:-.12,R:{a:[-2.4,14.2],toe:[1.2,2.0]},L:{a:[1.4,16.0],toe:[2.4,.6]},aR:{h:[-4.2,3.6],z:[5.8,5.0]},aL:{h:[3.0,-2.2],z:[-6.2,-7.6]},head:[.3,-.2]},
+  {t:.12,hit:1,hip:[0,-16.6],lean:.02,tw:.05,R:{a:[4.6,15.4],toe:[2.4,.3]},L:{a:[.8,16.4],toe:[2.4,.6]},aR:{h:[-3.2,1.0],z:[5.8,6.2]},aL:{h:[2.0,-3.0],z:[-6.2,-7.8]},head:[.2,-.1]},
+  {t:.2,hip:[0,-17.4],lean:-.12,tw:.22,roll:.04,R:{a:[13.4,-2.6],toe:[2.0,-1.4]},L:{a:[-.4,17.2],toe:[1.8,1.8]},aR:{h:[-3.6,-2.4],z:[6.0,6.6]},aL:{h:[3.4,-5.2],z:[-5.8,-7.2]},head:[0,-.5]},
+  {t:.3,hip:[0,-18.0],lean:-.24,tw:.3,roll:.05,R:{a:[11.4,-11.6],toe:[1.6,-1.8]},L:{a:[-1.0,17.7],toe:[1.4,2.1]},aR:{h:[-4.2,-4.0],z:[5.8,6.8]},aL:{h:[4.0,-6.0],z:[-5.6,-7.0]},head:[-.1,-.6]},
+  {t:.42,hip:[0,-17.6],lean:-.12,tw:.18,R:{a:[9.0,-1.0],toe:[2.0,-1.0]},L:{a:[-.6,17.3],toe:[1.8,1.8]},aR:{h:[-2.6,-1.0],z:[5.8,5.6]},aL:{h:[3.0,-3.0],z:[-5.8,-6.0]},head:[0,-.5]},
+  {t:.56,hit:1,hip:[0,-16.6],lean:.14,tw:.06,R:{a:[4.6,15.6],toe:[2.4,.6]},L:{a:[-1.8,16.0],toe:[2.0,1.4]},aR:{h:[1.0,6.0],z:[5.6,4.6]},aL:{h:[2.0,4.6],z:[-5.6,-4.6]},head:[.2,-.5]},
+  {t:.8,hip:[0,-17.3],lean:.06,R:{a:[2.6,16.6],toe:[2.4,.6]},L:{a:[-2.4,16.4],toe:[2.2,1.0]},aR:{h:[1.6,8.4],z:[5.8,4.6]},aL:{h:[2.0,8.2],z:[-5.8,-4.6]},head:[0,-.8]}]);
+/* ═══ FIRST-DOWN CELEBRATIONS (12-08) ═══ now and then, instead of the point, the man who moved the chains puts on a show.
+   The arms are placed in the round (A3: the hand from his shoulder, forward, down and to his right; then the way the elbow
+   points), so they can go out to the sides where the camera in front of him sees them; yaw turns his whole body. */
+const A3=(x,y,z,px,py,pz)=>({h3:[x,y,z],p:[px,py,pz]});
+const AR0=A3(1.6,8.4,-.9,-1,.1,.4), AL0=A3(2.0,8.2,.9,-1,.1,-.4);
+const ST3={hip:[0,-17.4],lean:.15,R:{a:[2.4,16.6],toe:[2.4,.6]},L:{a:[-2.8,16.4],toe:[2.2,1.0]},aR:AR0,aL:AL0};
+/* down in a squat, knees out */
+const sq=h=>({hip:[0,-h],R:{a:[1.4,h-.2],toe:[2.4,.6],z:[4.6,3.2,3.4]},L:{a:[1.0,h-.2],toe:[2.4,.6],z:[-4.6,-3.2,-3.4]}});
+/* the scuba (user 12-08): one hand over his nose and mouth, the other arm straight out in front of him, and that hand flicking
+   up and down, quick, his knees opening and closing to the beat. Seen three-quarter on, where the arm out in front shows. */
+const MOUTH=A3(3.4,-3.0,-5.2,0,.6,1), FIN=(dy,dz)=>A3(10.6,dy,dz,0,1,0);
+const SCK=[K(0,{},ST3),{t:.18,hip:[0,-17.0],lean:.08,R:{a:[2.0,16.8],toe:[2.4,.6],z:[2.8,3.0,3.2]},L:{a:[-1.4,16.8],toe:[2.4,.6],z:[-2.8,-3.0,-3.2]},aR:MOUTH,aL:FIN(.4,1.2),head:[.2,-.3]}];
+for(let i=0;i<14;i++){ const up=i%2===0, t=.28+i*.1;
+  const kz=Math.floor(i/2)%2?.8:5.0;   /* the knees open and close to the beat (Know Your Meme, via Yahoo, 12-08) */
+  SCK.push({t,hip:[0,up?-16.6:-16.1],lean:.1,roll:(Math.floor(i/2)%2?1:-1)*.05,R:{a:[1.8,up?16.3:15.8],toe:[2.4,.6],z:[kz,3.0,3.2]},L:{a:[-1.2,up?16.3:15.8],toe:[2.4,.6],z:[-kz,-3.0,-3.2]},
+    aR:MOUTH,aL:FIN(up?-2.6:3.0,1.2),head:[.2,up?-.4:-.2]}); }
+SCK.push({t:1.72,hip:[0,-17.1],lean:.08,R:{a:[2.0,16.8],toe:[2.4,.6],z:[2.8,3.0,3.2]},L:{a:[-1.4,16.8],toe:[2.4,.6],z:[-2.8,-3.0,-3.2]},aR:MOUTH,aL:FIN(.4,1.2),head:[.2,-.3]},K(1.98,{},ST3));
+const SCUBA=seq(SCK);
+/* the machine gun: down in a wide stance with the ball for a gun at his hip, he sprays the crowd from one side to the
+   other, every shot kicking him back; then he blows the smoke off the barrel and holsters it */
+const MGL={R:{a:[1.2,15.2],toe:[2.4,.6],z:[4.4,5.0,5.2]},L:{a:[.2,15.2],toe:[2.4,.6],z:[-4.4,-5.0,-5.2]}};
+const mgK=(t,r,yw)=>Object.assign({t,hip:[0,r?-15.0:-15.4],lean:r?.13:.22,yaw:yw,tw:yw*.3,head:r?[-.1,-.4]:[.2,-.2],
+  aR:A3(r?5.0:5.8,4.6,-2.0,-.4,.3,1),aL:A3(r?7.8:8.6,2.0,5.4,0,.6,-1)},cp(MGL));
+const MGK=[K(0,{},ST3),mgK(.2,0,-1.0)];
+for(let i=0;i<24;i++) MGK.push(mgK(.25+i*.05,i%2,-1.0+2.0*i/23));
+MGK.push({t:1.62,hip:[0,-17.0],lean:0,R:{a:[1.8,16.8],toe:[2.4,.6],z:[3.0,3.4,3.6]},L:{a:[-.6,16.8],toe:[2.4,.6],z:[-3.0,-3.4,-3.6]},aR:A3(3.2,-3.2,-4.0,0,.5,1),aL:AL0,head:[.3,-.2]},
+  {t:1.88,hip:[0,-17.1],lean:-.02,R:{a:[1.8,16.8],toe:[2.4,.6],z:[3.0,3.4,3.6]},L:{a:[-.6,16.8],toe:[2.4,.6],z:[-3.0,-3.4,-3.6]},aR:A3(3.0,-3.4,-4.2,0,.5,1),aL:AL0,head:[.3,-.3]},
+  {t:2.08,hip:[0,-17.2],lean:.08,R:{a:[2.0,16.6],toe:[2.4,.6]},L:{a:[-1.6,16.6],toe:[2.2,1.0]},aR:A3(.4,7.0,1.4,-1,0,.5),aL:AL0},
+  K(2.3,{},ST3));
+const MGUN=seq(MGK);
+/* the Griddy: a skip from foot to foot, kicking each heel up behind him, the arms swinging side to side across his
+   body, and to finish, his hands round his eyes like goggles */
+const GSW=s=>s<0?{aR:A3(4.4,6.0,-8.0,-.3,.4,1),aL:A3(3.6,6.4,-4.2,-.3,.4,-1)}:s>0?{aR:A3(3.6,6.4,4.2,-.3,.4,1),aL:A3(4.4,6.0,8.0,-.3,.4,-1)}:{aR:A3(4.6,7.0,-1.6,-.3,.4,1),aL:A3(4.6,7.0,1.6,-.3,.4,-1)};
+const gA=t=>Object.assign({t,hit:1,hip:[0,-17.6],lean:.12,roll:-.08,tw:.2,R:{a:[-6.6,10.2],toe:[-.8,2.2],z:[2.4,2.0,1.8]},L:{a:[1.0,17.0],toe:[2.4,.6]}},GSW(-1));
+const gB=t=>Object.assign({t,hit:1,hip:[0,-17.6],lean:.12,roll:.08,tw:-.2,L:{a:[-6.6,10.2],toe:[-.8,2.2],z:[-2.4,-2.0,-1.8]},R:{a:[1.0,17.0],toe:[2.4,.6]}},GSW(1));
+const gM=t=>Object.assign({t,hip:[0,-18.8],lean:.1,R:{a:[1.4,17.4],toe:[1.6,1.9]},L:{a:[-.6,17.4],toe:[1.6,1.9]}},GSW(0));
+const GOG=(t,r)=>({t,hip:[0,-17.0],lean:-.04,roll:r,R:{a:[1.6,16.8],toe:[2.4,.6],z:[3.0,3.6,3.8]},L:{a:[-.4,16.8],toe:[2.4,.6],z:[-3.0,-3.6,-3.8]},aR:A3(3.0,-4.6,-3.4,0,.3,1),aL:A3(3.0,-4.6,3.4,0,.3,-1),head:[0,-.4]});
+const GRIDDY=seq([K(0,{},ST3),gM(.13),gA(.26),gM(.39),gB(.52),gM(.65),gA(.78),gM(.91),gB(1.04),gM(1.17),gA(1.3),gM(1.43),gB(1.56),GOG(1.72,0),GOG(1.86,.06),GOG(2.0,-.06),GOG(2.14,0),K(2.38,{},ST3)]);
+/* the bow and arrow: side on, the ball for a bow held out high, he draws the string back to his cheek, holds it, lets it
+   fly with the hand snapping back past his ear, and shades his eyes to watch it go */
+const BWL={R:{a:[4.8,15.8],toe:[2.4,.6]},L:{a:[-4.6,15.8],toe:[2.2,1.0]}}, BOWA=A3(9.2,-5.6,2.0,0,1,-.6);
+const bw=(t,o)=>Object.assign({t,hip:[0,-16.8],lean:-.1,tw:-.3,aL:BOWA},cp(BWL),o);
+const BOWAR=seq([K(0,{},ST3),
+  bw(.2,{lean:.02,aR:A3(7.0,-4.8,-6.5,0,1,.3),head:[.3,-.3]}),
+  bw(.62,{lean:-.12,aR:A3(1.0,-4.2,-4.0,-1,-.2,.5),head:[.3,-.5]}),
+  bw(.78,{lean:-.12,aR:A3(.8,-4.3,-4.0,-1,-.2,.5),head:[.3,-.5]}),
+  bw(.92,{lean:-.12,aR:A3(1.1,-4.1,-4.0,-1,-.2,.5),head:[.3,-.5]}),
+  bw(1.0,{hit:1,lean:-.16,aR:A3(-3.4,-4.6,-2.0,-1,.3,.5),head:[.4,-.7]}),
+  bw(1.35,{lean:-.15,aR:A3(-3.6,-4.4,-2.0,-1,.3,.5),head:[.4,-.8]}),
+  bw(1.62,{lean:.05,tw:0,aR:A3(2.8,-5.2,-3.2,0,.4,1),aL:A3(2.0,7.6,1.4,-1,.1,-.4),head:[.4,-.6]}),
+  bw(1.95,{lean:.05,tw:0,aR:A3(2.8,-5.0,-3.2,0,.4,1),aL:A3(2.0,7.8,1.2,-1,.1,-.4),head:[.5,-.6]}),
+  K(2.2,{},ST3)]);
+/* the spin and flex: a dip, a full turn up on one toe with his arms out (the game turns him through every way he can
+   face), down into a crouch with the arms bowed in front of him, then up into a double biceps with a roar */
+const SPP={hip:[0,-18.0],lean:0,R:{a:[.4,17.4],toe:[1.0,2.3]},L:{a:[3.0,9.6],toe:[1.8,1.6],z:[-3.4,-2.6,-2.6]},aR:A3(.4,.6,10.8,0,1,0),aL:A3(.4,.6,-10.8,0,1,0)};
+const FLX=(t,dy)=>({t,hip:[0,-17.0],lean:-.1,R:{a:[1.8,16.6],toe:[2.4,.6],z:[3.4,4.0,4.2]},L:{a:[-.4,16.6],toe:[2.4,.6],z:[-3.4,-4.0,-4.2]},aR:A3(.6,dy,1.8,0,.2,1),aL:A3(.6,dy,-1.8,0,.2,-1),head:[-.1,-.6]});
+const CRAB=(t,l,hit)=>({t,hit,hip:[0,-15.6],lean:l,R:{a:[1.8,15.4],toe:[2.4,.6],z:[3.8,4.6,4.8]},L:{a:[-.2,15.4],toe:[2.4,.6],z:[-3.8,-4.6,-4.8]},aR:A3(4.0,6.0,-3.4,0,-.2,1),aL:A3(4.0,6.0,3.4,0,-.2,-1),head:[.3,-.2]});
+const SPINFLEX=seq([K(0,{},ST3),
+  {t:.1,hip:[0,-15.8],lean:.3,R:{a:[2.0,15.6],toe:[2.4,.6]},L:{a:[-1.6,15.6],toe:[2.4,.6]},aR:A3(3.0,6.4,-1.6,-1,0,.4),aL:A3(3.0,6.4,1.6,-1,0,-.4)},
+  K(.18,{},SPP),K(.62,{},SPP),CRAB(.74,.42,1),CRAB(.92,.5),CRAB(1.08,.44),
+  FLX(1.3,-6.0),FLX(1.48,-6.6),FLX(1.66,-5.8),FLX(1.9,-6.2),K(2.2,{},ST3)]);
+/* the sprinkler: one hand behind his head, the other arm out in front, he turns across the crowd a tick at a time,
+   bobbing with each tick, then sweeps back the other way in one go */
+const SPL={R:{a:[2.2,16.0],toe:[2.4,.6],z:[3.2,3.8,4.0]},L:{a:[-1.0,16.0],toe:[2.4,.6],z:[-3.2,-3.8,-4.0]}};
+const spk=(t,yw,b)=>Object.assign({t,hip:[0,b?-16.4:-16.8],lean:.08,yaw:yw,tw:yw*.25,aR:A3(10.2,-.6,-2.4,0,1,.3),aL:A3(-1.0,-5.0,3.2,0,-.3,-1),head:[.2,-.3]},cp(SPL));
+const SPK=[K(0,{},ST3),spk(.18,-1.0,0)];
+for(let k=0;k<8;k++){ const t0=.3+k*.17, y=-1.0+k*2/7; SPK.push(spk(t0,y,1),spk(t0+.11,y,0)); }
+SPK.push(spk(1.9,-1.0,0),K(2.2,{},ST3));
+const SPRINK=seq(SPK);
+/* ═══ BOLDER MOVES (12-08) ═══ */
+/* the one-hander: off one foot with the knee driving up, he throws himself back, twisted round to the ball, the catching
+   hand up and behind his head and the other arm flung out wide; he snags it at the top, pulls it in coming down, lands
+   on the one foot and is running again */
+const RUNA={hip:[0,-16.8],lean:.3,R:{a:[3.4,15.6],toe:[2.4,.6]},L:{a:[-4.2,14.8],toe:[1.4,2.0]},aR:A3(3.0,6.0,-1.0,-1,.2,.4),aL:A3(2.6,6.4,1.0,-1,.2,-.4)};
+const ONEX=seq([K(0,{},RUNA),
+  {t:.1,hip:[0,-17.8],lean:.05,tw:-.25,R:{a:[-1.0,16.8],toe:[1.0,2.3]},L:{a:[5.0,10.4],toe:[2.0,1.6]},aR:A3(1.4,-9.6,1.0,0,-.2,1),aL:A3(-4.0,5.0,-6.0,0,.2,-1),head:[0,-.6]},
+  {t:.22,hip:[0,-19.8],lean:-.42,roll:.18,tw:-.45,R:{a:[-6.0,12.0],toe:[-.8,2.2]},L:{a:[4.6,9.8],toe:[2.0,1.6]},aR:A3(-3.6,-10.2,2.0,0,-.3,1),aL:A3(-1.0,3.0,-10.0,0,1,0),head:[-.4,-.8]},
+  {t:.32,hip:[0,-18.6],lean:-.2,roll:.08,tw:-.15,R:{a:[-4.0,13.4],toe:[-.6,2.3]},L:{a:[2.6,14.6],toe:[2.4,.6]},aR:A3(2.0,-2.0,-2.0,-1,.2,.6),aL:A3(1.0,4.0,-7.0,0,1,-.3),head:[-.1,-.5]},
+  {t:.42,hit:1,hip:[0,-16.4],lean:.25,R:{a:[-4.6,13.6],toe:[1.0,2.3]},L:{a:[1.4,16.2],toe:[2.4,.6]},aR:A3(3.0,3.0,-2.6,-1,.3,.6),aL:A3(2.6,6.0,1.0,-1,.2,-.4)},
+  K(.52,{aR:A3(3.0,3.0,-2.6,-1,.3,.6)},RUNA)]);
+/* the spin move: he plants, gets low, and goes right round on the planted foot (the game turns him through every way he
+   can face), the ball tucked high and tight, the free arm and the free leg swung wide round with him, and out of it running */
+const SPA=A3(3.0,2.4,-3.0,-1,.4,.6);
+const SPINMV=seq([
+  {t:0,hip:[0,-16.2],lean:.3,R:{a:[1.6,16.0],toe:[2.4,.6]},L:{a:[-3.4,14.4],toe:[1.4,2.0]},aR:SPA,aL:A3(2.6,6.0,1.0,-1,.2,-.4)},
+  {t:.12,hit:1,hip:[0,-15.4],lean:.38,roll:-.18,R:{a:[.4,15.4],toe:[2.4,.6]},L:{a:[-1.0,13.6],toe:[1.4,2.0],z:[-2.6,-7.4,-8.0]},aR:SPA,aL:A3(2.0,1.0,-9.6,0,1,-.3),head:[.3,-.2]},
+  {t:.24,hip:[0,-15.2],lean:.4,roll:-.22,R:{a:[.4,15.2],toe:[2.4,.6]},L:{a:[-4.0,13.0],toe:[-.6,2.3],z:[-2.4,-5.0,-5.4]},aR:SPA,aL:A3(-2.0,.6,-9.8,0,1,-.3),head:[.3,-.2]},
+  {t:.36,hip:[0,-15.8],lean:.36,roll:-.1,R:{a:[-.6,15.6],toe:[1.6,1.9]},L:{a:[3.4,14.2],toe:[2.4,.6],z:[-2.4,-3.6,-3.8]},aR:SPA,aL:A3(2.0,3.0,-7.0,0,1,-.3),head:[.3,-.3]},
+  {t:.48,hip:[0,-16.6],lean:.3,R:{a:[-2.6,15.2],toe:[1.4,2.0]},L:{a:[3.4,15.4],toe:[2.4,.6]},aR:SPA,aL:A3(3.0,5.0,1.0,-1,.2,-.4)}]);
 /* ── into STATES3 ── (the frame lists are made once each, when first drawn) */
 const lazy=f=>{ let v=null; return ()=>v||(v=f()); };
 const reachF=lazy(()=>catchSet(REACH,planted('reach',[3.4,3.6]))), lowF=lazy(()=>catchSet(LOW,planted('catchLow',[3.0,3.2]))), oneF=lazy(()=>catchSet(ONE,planted('oneHand',[3.0,3.2])));
@@ -804,13 +990,21 @@ S3.fallF={frames:()=>TRIP.frames};
 S3.getup={frames:()=>UP_F.frames.concat(UP_B.frames)};
 S3.getupS={frames:()=>sceneUps().list};
 S3.reach={frames:reachF}; S3.catchLow={frames:lowF}; S3.oneHand={frames:oneF};
+const basketF=lazy(()=>catchSet(BASKET,planted('reach',[3.4,3.6]))), backF=lazy(()=>catchSet(BACKSH,planted('reach',[3.4,3.6]))), cradleF=lazy(()=>catchSet(CRADLE,planted('catchLow',[3.0,3.2]))), juggleF=lazy(()=>catchSet(JUGGLE,planted('catchLow',[3.0,3.2])));
+S3.basket={frames:basketF}; S3.backShoulder={frames:backF}; S3.cradle={frames:cradleF}; S3.juggle={frames:juggleF};
+S3.slide={frames:()=>SLIDE.frames}; S3.tdFall={frames:()=>TDFALL.frames};
+S3.point={frames:()=>POINT.frames}; S3.helpUp={frames:()=>HELPUP.frames}; S3.highFive={frames:()=>HIGHFIVE.frames};
 S3.leap={frames:()=>LEAP.frames};
+S3.kick={frames:()=>KICK.frames};
+S3.scuba={frames:()=>SCUBA.frames}; S3.mgun={frames:()=>MGUN.frames}; S3.griddy={frames:()=>GRIDDY.frames};
+S3.oneHandX={frames:()=>ONEX.frames}; S3.spinMove={frames:()=>SPINMV.frames};
+S3.bowArrow={frames:()=>BOWAR.frames}; S3.spinFlex={frames:()=>SPINFLEX.frames}; S3.sprinkler={frames:()=>SPRINK.frames};
 /* the runs and their clocks, for painted-wire.js: which state draws each run and where its frames start */
 const SEQ={dive:{st:'dive',s:DIVE,o:0},downF:{st:'down',s:DOWN_F,o:0},downB:{st:'downB',s:DOWN_B,o:0},fallB:{st:'fallB',s:DOWN_B,o:0},
-  slip:{st:'slip',s:SLIP,o:0},trip:{st:'fallF',s:TRIP,o:0},upF:{st:'getup',s:UP_F,o:0},upB:{st:'getup',s:UP_B,o:UP_F.frames.length},leap:{st:'leap',s:LEAP,o:0}};
+  slip:{st:'slip',s:SLIP,o:0},trip:{st:'fallF',s:TRIP,o:0},upF:{st:'getup',s:UP_F,o:0},upB:{st:'getup',s:UP_B,o:UP_F.frames.length},leap:{st:'leap',s:LEAP,o:0},kick:{st:'kick',s:KICK,o:0},scuba:{st:'scuba',s:SCUBA,o:0},oneHandX:{st:'oneHandX',s:ONEX,o:0},spinMove:{st:'spinMove',s:SPINMV,o:0},mgun:{st:'mgun',s:MGUN,o:0},griddy:{st:'griddy',s:GRIDDY,o:0},bowArrow:{st:'bowArrow',s:BOWAR,o:0},spinFlex:{st:'spinFlex',s:SPINFLEX,o:0},sprinkler:{st:'sprinkler',s:SPRINK,o:0},slide:{st:'slide',s:SLIDE,o:0},tdFall:{st:'tdFall',s:TDFALL,o:0},point:{st:'point',s:POINT,o:0},helpUp:{st:'helpUp',s:HELPUP,o:0},highFive:{st:'highFive',s:HIGHFIVE,o:0}};
 /* the get-up after a tackle scene, for that scene and man (A or B): {o, s, fam}, or null if the scene leaves him standing */
 const sceneUp=(kind,role)=>{ const u=sceneUps().map[kind+role]; return u?{st:'getupS',o:u.o,s:u.s,fam:u.fam}:null; };
-G.FLUID3={SEQ,LEGS,stageAt,STAGES:{reach:REACH.length,catchLow:LOW.length,oneHand:ONE.length},seq,path,sceneUp,keyOf};
+G.FLUID3={SEQ,LEGS,stageAt,STAGES:{reach:REACH.length,catchLow:LOW.length,oneHand:ONE.length,basket:BASKET.length,backShoulder:BACKSH.length,cradle:CRADLE.length,juggle:JUGGLE.length},seq,path,sceneUp,keyOf};
 })(window);
 
 /* ─── scenes3.js ─── */
@@ -913,9 +1107,15 @@ const fiOld=window.fiOf, FL=window.FLUID3;
 window.fiOf=function(state,f){ if(FL&&(state==='fallF'||state==='fallB'||state==='slip')) return Math.max(0,Math.floor(f||0));
   return fiOld(state==='carry'?'run':state==='throwB'?'throw':state,f); };
 window.paintedBall=function(state,f){ if(state!=='carry'&&state!=='throwB'&&state!=='truck'&&state!=='stiff'&&state!=='hurdle') return false; const F=frameOf(state,fiOf(state,f)); return !!(F&&F.ball); };
-window.handPoint=function(state,f,facing,s){ const view=viewOf(facing), F=frameOf(state,fiOf(state,f)), K=B3.points(F,view,{}), a=K.handR, b=K.handL;
-  const h=(state==='oneHand'||state==='reach')?(a[1]<b[1]?a:b):[(a[0]+b[0])/2,(a[1]+b[1])/2], m=mirrored(facing)?-1:1;
+/* (12-08) which hand has the ball through each first-down celebration (the machine gun holds it in both) */
+const BALLH={scuba:'L',mgun:'mid',griddy:'R',bowArrow:'L',spinFlex:'R',sprinkler:'R',spinMove:'R'};
+window.handPoint=function(state,f,facing,s){ const view=viewOf(facing), F=frameOf(state,fiOf(state,f)), K=B3.points(F,view,{}), a=K.handR, b=K.handL, bh=BALLH[state];
+  const h=bh==='R'?a:bh==='L'?b:(state==='oneHand'||state==='oneHandX'||state==='reach'||state==='tdFall')?(a[1]<b[1]?a:b):[(a[0]+b[0])/2,(a[1]+b[1])/2], m=mirrored(facing)?-1:1;
   return [m*h[0]*s,(h[1]+DROP_)*s]; };
+/* (12-08) where his head is, from his feet, for the breath in the snow: the same skeleton the picture is painted from */
+const HEADP=new Map();
+window.headPoint=function(state,f,facing,s){ const view=viewOf(facing), fi=fiOf(state,f), key=view+'|'+state+'|'+fi; let h=HEADP.get(key);
+  if(!h){ const F=frameOf(state,fi); h=F?B3.points(F,view,{}).head:[0,-27]; HEADP.set(key,h); } const m=mirrored(facing)?-1:1; return [m*h[0]*s,(h[1]+DROP_)*s]; };
 /* the scenes: one painted picture per scene, man, frame, view and slant, coloured per kit and skin */
 const SZ={W:KW,H:KH,X:KX,Y:KY}, SPIC=new Map(), SIMG=new Map(), NOKIT={};
 function sceneBase(kind,role,i,view,tilt,plain){ const key=kind+'|'+role+'|'+i+'|'+view+'|'+tilt+'|'+plain; let e=SPIC.get(key);
@@ -927,7 +1127,7 @@ function scenePic(k,si,kind,role,i,view,tilt){ const c=KIT[k], e=sceneBase(kind,
      went on showing the last game's (or the other side's) colours in the tackles (user 12-06). A kit neither side wears
      any more (last game's) goes, pictures and all, so there are never more than the two in use. */
   const kk=c||NOKIT; let by=SIMG.get(kk);
-  if(!by){ for(const q of [...SIMG.keys()]) if(q!==KIT.o&&q!==KIT.d) SIMG.delete(q); by=new Map(); SIMG.set(kk,by); }
+  if(!by){ const live=new Set(Object.values(KIT)); for(const q of [...SIMG.keys()]) if(!live.has(q)) SIMG.delete(q); by=new Map(); SIMG.set(kk,by); }
   const ik=e.key+'|'+si; let img=by.get(ik); if(!img){ img=P.color(e.pic,c,SKIN[si]); by.set(ik,img); }
   return {pts:e.pts,hR:e.hR,hL:e.hL,img}; }
 window.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=dir==='up'||dir==='down', ds=sceneDir(dir); let hand=null;
@@ -959,7 +1159,10 @@ window.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=di
      the leap is timed to the game's lift
    It returns [state, frame, facing, lift] for drawPlayer; the state names stay the engine's own wherever the engine
    reads them back (lying, catching), so the ring, the shadow and the ball work as before. */
-const LIEF=new Set(['dive','down','fallF']), LIEB=new Set(['downB','fallB','slip']), CATCHV=new Set(['reach','catchLow','oneHand']), STAND=new Set(['run','stance','block']);
+const FDC=['scuba','mgun','griddy','bowArrow','spinFlex','sprinkler'];
+const OWN=new Set(['slide','tdFall','point','helpUp','highFive','kick','spinMove',...FDC]);
+const TUCKF=new Set(['oneHandX','leap','slide','tdFall']);   /* (12-08) played by their own clock from the moment he starts them */
+const LIEF=new Set(['dive','down','fallF']), LIEB=new Set(['downB','fallB','slip']), CATCHV=new Set(['reach','catchLow','oneHand','basket','backShoulder','cradle','juggle']), STAND=new Set(['run','stance','block']);
 /* the game kneels a man for a moment after a tackle before standing him up: getting up covers that moment too */
 const UPOK=new Set(['run','stance','block','kneel']);
 const rfOf=n=>Math.floor((((n%100)%8)+8)%8/8*10)%10;
@@ -985,13 +1188,19 @@ window.paintedFrame=function(p,st,fr,face,t,lift,holder,fx){ if(!FL) return [st,
     if(f.kind==='trip'){ if(t-f.t0<FL.SEQ.trip.s.len){ V.fall=f; return ['fallF',FL.SEQ.trip.s.at(t-f.t0),face,lift]; } }
     else if(UPOK.has(st)) V.up={kind:f.fam==='F'?'upF':'upB',t0:t,face}; }
   if(V.up){ const q=V.up.q||FL.SEQ[V.up.kind], u=t-V.up.t0; if(u<q.s.len&&UPOK.has(st)) return [q.st,q.o+q.s.at(u),V.up.face||face,lift]; V.up=null; }
+  /* (12-08) the one-hand catch is thrown back and twisted, played whole by its own clock, and on into the run after it */
+  if(st==='oneHand'&&p.state==='oneHand'){ V.tuck=null; if(V.k!=='oneHandX'){ V.k='oneHandX'; V.k0=t; } return ['oneHandX',FL.SEQ.oneHandX.s.at(t-V.k0),face,lift]; }
+  if(V.k==='oneHandX'&&STAND.has(st)&&t-V.k0<FL.SEQ.oneHandX.s.len) return ['oneHandX',FL.SEQ.oneHandX.s.at(t-V.k0),face,lift];
   /* the catches: hands up through their stages over running (or planted) legs */
   if(CATCHV.has(st)){ V.tuck=null; if(V.k!==st){ V.k=st; V.k0=t; }
     return [st,FL.stageAt(st,t-V.k0)*FL.LEGS+legs(),face,lift]; }
+  /* (12-08) the knee slide and the end-zone fall play by their own clock, and finish even after the game has him running again */
+  if(OWN.has(st)){ V.tuck=null; if(V.k!==st){ V.k=st; V.k0=t; } const q=FL.SEQ[st]; return [st,q.s.at(t-V.k0),face,lift]; }
+  if(V.k==='slide'&&STAND.has(st)&&t-V.k0<FL.SEQ.slide.s.len){ return ['slide',FL.SEQ.slide.s.at(t-V.k0),face,lift]; }
   if(st==='leap'){ V.tuck=null; if(V.k!=='leap'){ V.k='leap'; V.k0=p.leap0!=null&&t-p.leap0>=0&&t-p.leap0<.5?p.leap0:t; }
     return ['leap',FL.SEQ.leap.s.at(t-V.k0),face,lift]; }
   /* just out of a catch: caught, the ball comes in to his chest on the way to the carry; missed, the hands come down */
-  if(V.k){ V.tuck={from:V.k,t0:t,holder}; V.k=null; }
+  if(V.k){ if(CATCHV.has(V.k)||TUCKF.has(V.k)) V.tuck={from:V.k,t0:t,holder}; V.k=null; }   /* (12-08) only out of a catch: not out of a spin, a kick or a dance */
   if(V.tuck){ const u=t-V.tuck.t0, T=V.tuck;
     if(STAND.has(st)){
       if(T.holder&&u<.14) return ['catch',((p.ph||0)%8)+100*(u<.06?1:2),face,lift];
@@ -1028,6 +1237,8 @@ const warmStates=(views,sts)=>{ if(FL) for(const v of views) for(const st of sts
 const warmScenes=(views)=>{ if(window.SCENES3) for(const v of views) for(const kind of ['tackle','wrap','hit','shoe','drag']) for(const role of ['B','A']){ const T=SCENES3.track(kind,role); if(T) for(let i=0;i<T.frames.length;i++) WARM.push(['scene',kind,role,i,v]); } };
 warmStates(['side','back','front'],['dive','down','getup']); warmScenes(['side']); warmStates(['side'],['getupS']); warmStates(['side','back','front'],['reach','catchLow','oneHand','leap']);
 warmScenes(['back','front']); warmStates(['side','back','front'],['downB','slip','fallF']); warmStates(['qback','qfront'],['reach','catchLow','oneHand']);
+warmStates(['back','side','qback'],['basket','backShoulder']); warmStates(['side','back','front'],['cradle','juggle','slide']); warmStates(['side','back','front'],['tdFall']); warmStates(['front'],['mgun','sprinkler']); warmStates(['qfront'],['griddy','scuba']); warmStates(['side'],['bowArrow']); warmStates(['side','back','front','qback','qfront'],['oneHandX','spinMove']);
+warmStates(['side','qback','qfront'],['point','helpUp','highFive']);
 const later=window.requestIdleCallback?f=>requestIdleCallback(f):f=>requestAnimationFrame(()=>setTimeout(f,0));
 let wAt=0;
 function warm(){ const t0=performance.now();

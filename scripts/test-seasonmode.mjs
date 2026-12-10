@@ -79,7 +79,7 @@ const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.ur
 ok('the engine asks the painted players for each man it draws', [eng.includes('if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,'), eng.includes('function face8(vx,vy,cur){')], [true, true]);
 const pnt = fs.readFileSync(new URL('../public/season/painted.js', import.meta.url), 'utf8');
 ok('the painted players warm up a picture at a time in free time, resting twice as long after each, never all at once as the page opens (12-06: it froze iPhones for seconds)', [pnt.includes('timeRemaining:()=>8'), pnt.includes("window.addEventListener('load',warmGo,{once:true})"), pnt.includes('setTimeout(()=>later(warm),Math.max(8,2*(performance.now()-t0)))')], [false, true, true]);
-ok('the tackle and catch scenes wear the kits the two sides have on now, kept per kit and only for the two in use (12-06: jerseys changed colour in the scenes from the second game on, and after a replay)', [pnt.includes("const ik=e.key+'|'+k+'|'+si"), pnt.includes('const kk=c||NOKIT; let by=SIMG.get(kk);'), pnt.includes('if(q!==KIT.o&&q!==KIT.d) SIMG.delete(q)')], [false, true, true]);
+ok('the tackle and catch scenes wear the kits the two sides have on now, kept per kit and only for the kits in use, the muddy ones too (12-06: jerseys changed colour in the scenes from the second game on, and after a replay; 12-08 mud)', [pnt.includes("const ik=e.key+'|'+k+'|'+si"), pnt.includes('const kk=c||NOKIT; let by=SIMG.get(kk);'), pnt.includes('const live=new Set(Object.values(KIT)); for(const q of [...SIMG.keys()]) if(!live.has(q)) SIMG.delete(q)')], [false, true, true]);
 /* 12-06: a man in motion took up to three seconds to get going (v1028 eased him up over the whole motion); now he's at
    the play's pace within half a second, and never faster than he can run, the jet included on his curve back and across */
 { const grabE = lifter(new URL('../public/season/engine.js', import.meta.url)), M = vm.createContext({ JET_Y: -2.5 });
@@ -124,6 +124,14 @@ ok('coverage (12-07b): someone further off the back than the backer does not kee
 }
 ok('a replay shows every play with its own result (12-07): the film takes the words as the play ends, never off the screen, and a quick Next keeps the old words off the next play', [eng.includes("res:R.res||''"), eng.includes('if(REC) REC.res=resOf(); if(MATCH) MATCH.played(S.result);'), eng.includes('if(S.result!==R0) return;'), eng.includes("res:((document.querySelector('#res')")], [true, true, true, false]);
 ok('every crest it names is there', teams.filter(t => t.logo && !fs.existsSync(new URL('../public/season/' + t.logo, import.meta.url))).map(t => t.name), []);
+
+/* ANIMATIONS AND WEATHER (12-08 round, live 12-10) */
+{ const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8');
+  ok('mud only in the rain or snow, and every game starts clean', [eng.includes('function mudAdd(P){ if(!P||!S.home||!(S.home.rain||S.home.snow)) return;'), eng.includes('setHome(h){ S.home=h; DIRT=new Map();')], [true, true]);
+  ok('breath shows only in the snow, and not on a man lying down', eng.includes("if(S.home&&S.home.snow&&!LYING.has(st)&&st!=='slide'&&st!=='tdFall') breath(p,x,y,face,lift,st,fr);"), true);
+  ok('a first-down dance only on a first down of 10 yards or more, two in three', [eng.includes('A.dance=yards>=10?fdPick():null;'), eng.includes("ch=L&&L.cele==='all'?1:L&&L.cele==='off'?0:.67;")], [true, true]);
+  ok('a touchdown celebration is one of twelve, a return has no high five', [eng.includes("const TDC=['celebrate','spike','dance','bow','sky'], TDALL=TDC.concat(FDC,['highFive']);"), eng.includes('return r(noFive?TDALL.slice(0,-1):TDALL); }')], [true, true]);
+  ok('the read plays, returns, onside kicks and the kick meter are not in this release', ['function readSlow(', 'function retTick(', 'function onsTick(', 'function fgStart('].map(k => eng.includes(k)), [false, false, false, false]); }
 
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

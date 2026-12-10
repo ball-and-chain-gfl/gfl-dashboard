@@ -209,9 +209,22 @@ function playSVG(k){
 const ONESHOT={slip:[.09,.2],dive:[.08,.22],leap:[.06,.14,.3],catch:[.08,.18],stiff:[.1],hurdle:[.1,.4],down:[.1],downB:[.1]};
 const LOOP=new Set(['wrap','truck','block','flail','flex','wings']);
 const stageOf=(th,age)=>{ let i=0; while(i<th.length&&age>=th[i]) i++; return i; };
-const HOLD=new Set(['slip','catch','catchLow','reach','leap','throw','dive','tiptoe','oneHand','celebrate','spike','dance','bow','sky','flex','wings','cross']);
+const HOLD=new Set(['ballUp','point','helpUp','highFive','slip','catch','catchLow','reach','leap','throw','dive','tiptoe','oneHand','basket','backShoulder','cradle','slide','juggle','tdFall','celebrate','spike','dance','bow','sky','flex','wings','cross','scuba','mgun','griddy','bowArrow','spinFlex','sprinkler']);
+/* (12-08) FIRST-DOWN CELEBRATIONS: on two first downs of 10 yards or more in three (user 12-08), the man who moved the
+   chains puts on a show instead of the point. The play lab can ask for every one, none, or one in particular (LAB.cele, LAB.dance). */
+const FDC=['scuba','mgun','griddy','bowArrow','spinFlex','sprinkler'], FDCS=new Set(FDC), SPIN8=['down','downRight','right','upRight','up','upLeft','left','downLeft'];
+function fdPick(){ const L=window.LAB, ch=L&&L.cele==='all'?1:L&&L.cele==='off'?0:.67; if(Math.random()>=ch) return null;
+  return L&&FDCS.has(L.dance)?L.dance:FDC[Math.floor(Math.random()*FDC.length)]; }
+/* (12-08) a touchdown: one of twelve, each as likely as the next (user 12-08): the old five, the six dances, or the high
+   five, when a teammate runs over for it. A return has no teammate handy, so no high five there. The play lab can ask for
+   one in particular, always a dance, or only the old five. */
+const TDC=['celebrate','spike','dance','bow','sky'], TDALL=TDC.concat(FDC,['highFive']);
+function tdPick(noFive){ const L=window.LAB, r=a=>a[Math.floor(Math.random()*a.length)], pick=L&&(FDCS.has(L.dance)||L.dance==='highFive')?L.dance:null;
+  if(L&&L.cele==='off') return r(TDC); if(pick&&!(noFive&&pick==='highFive')) return pick; if(L&&L.cele==='all') return r(FDC);
+  return r(noFive?TDALL.slice(0,-1):TDALL); }
+const fdLen=k=>{ const q=window.FLUID3&&FLUID3.SEQ[k]; return (q?q.s.len:2.2)+.05; };
 /* the states a man catches the ball in: the ball is drawn at his hands */
-const CATCHING=new Set(['catch','catchLow','reach','oneHand','tiptoe','leap']);
+const CATCHING=new Set(['catch','catchLow','reach','oneHand','oneHandX','tiptoe','leap','basket','backShoulder','cradle','slide','juggle','tdFall']);
 const LYING=new Set(['down','downB','dive','fallF','fallB','slip']);
 const TIERC={legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
 /* where his chest is, in sprite units from his feet, when the sprite is turned for a fall or lying down (facing right) */
@@ -405,6 +418,7 @@ function makeGame(){
   function c0hole(c,gx){ labPlant(c,gx); c.path=[[gx,-.4],[gx,1.6],[gx+(gx-(S.holeX||0))*.1,6]]; c.chose=gx; }
   function labPathLen(B,path){ let L=0, x=B.x, y=B.y; for(const [px,py] of path){ const seg=Math.hypot(px-x,py-y); if(py>=0&&y<0){ L+=seg*(0-y)/(py-y||1); return L; } L+=seg; x=px; y=py; } return L; }
   function setup(){
+    if(S.dirtP){ mudAdd(S.dirtP); S.dirtP=null; }
     const P=[]; const qb=who(0), rb=who(1), wa=who(2), wb=who(3), te=who(4);
     const PL=PLAYS[S.call], runCall=PL.kind==='run';
     [-3.4,-1.7,0,1.7,3.4].forEach((x,i)=>{ const p=mk('o','OL',[72,66,60,63,77][i],(window.LAB&&LAB.olg)||OLG,x,-.9,4.6,9); p.state='stance3'; P.push(p); });
@@ -542,7 +556,7 @@ function makeGame(){
     if(runCall&&LAB_ON()) labScheme(PL,ols,DL,LB,TE,RB); else { S.holeX=null; S.scheme=null; }
     S.press=null; S.gaps=null; S.pwEnd=0; S.lastAct=-9; S.preHole=null;
     S.P=P; S.QB=QB; S.RB=RB; S.rec=[WA,TE,WB,RB]; S.DL=DL; S.LB=LB; S.CB=CB; S.SF=SF; S.runCall=runCall;
-    S.ball={holder:QB,air:null}; S.hold=null; S.qThrow=null; S.selR=null; S.drawR=null; S.slow=0; S.parts=[]; S.fx=null; S.stretch=null; S.bigHit=null; S.seq=null; S.pops=[]; S.loose=null; S.bobble=null; S.catcher=null; S.secure=0; S.ps=null; S.plastered=false; S.jamDone=false; S.injury=null; S.qbSafe=0; S.picker=null; S.dove=false; S.flashT=null; S.pitchV=null; S.slipEnd=null; S.tgt=null; S.carrier=null; S.cut=null; S.cam={x:0,y:4}; S.t=0; S.over=false; S.msg=null; S.thrown=false; S.scram=false; S.qbDash=null;
+    S.aw=null; S.P.forEach(p=>{ p.awm=false; p.mud=mudLvl(DIRT.get(dKey(p))||0); }); S.ball={holder:QB,air:null}; S.hold=null; S.qThrow=null; S.selR=null; S.drawR=null; S.slow=0; S.parts=[]; S.fx=null; S.stretch=null; S.bigHit=null; S.seq=null; S.pops=[]; S.loose=null; S.bobble=null; S.catcher=null; S.secure=0; S.ps=null; S.plastered=false; S.jamDone=false; S.injury=null; S.qbSafe=0; S.picker=null; S.dove=false; S.flashT=null; S.pitchV=null; S.slipEnd=null; S.tgt=null; S.carrier=null; S.cut=null; S.cam={x:0,y:4}; S.t=0; S.over=false; S.msg=null; S.thrown=false; S.scram=false; S.qbDash=null;
   }
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   /* BANJO (user 12-07: checkdowns to a back left open, the backer on him coming from the far side): the two second-level
@@ -656,7 +670,8 @@ function makeGame(){
     /* a jab one way, a plant, then the hop the other way; his chest stays up the field the whole time */
     else if(q.name==='juke'){ const up=q.uy>=-.5?1:-1, f=up>0?'up':'down', jab=k<.3, L=jab?-.35*Math.sin(k/.3*Math.PI/2):-.35+1.65*Math.sin(Math.min(1,(k-.3)/.55)*Math.PI/2);
       a.x=q.a0.x+q.lat*L; a.y=q.a0.y+up*.55*k; a.facing=f; a.ph+=dt*12; a.state=k<.12||(k>.28&&k<.42)?'plant':'run'; a.plantDir=(k<.3?-q.lat:q.lat)*up; whiff(); }
-    else if(q.name==='spin'){ a.state='run'; a.ph+=dt*14; at(1.0*k,.35*Math.sin(k*Math.PI)); a.facing=['up','right','down','left','up'][Math.min(4,Math.floor(k*5))]; whiff(); }
+    /* (12-08) planted and right round, low, through every way he can face (the painted spin move plays by its own clock) */
+    else if(q.name==='spin'){ a.state='spinMove'; a.ph+=dt*14; at(1.0*k,.35*Math.sin(k*Math.PI)); a.facing=['up','upRight','right','downRight','down','downLeft','left','upLeft','up'][Math.min(8,Math.floor(k*9))]; whiff(); }
     else if(q.name==='hurdle'){ at(1.9*k,0); a.state='hurdle'; a._st0=S.t-(k<.2?0:k<.75?.15:.45); a.facing=side; a.lift=Math.sin(Math.PI*k)*24; whiff(); }
     if(t>=q.dur){ a.seqd=b.seqd=false; a.lift=0; a.state='run'; a.vx=q.ux*q.sp; a.vy=q.uy*q.sp; a.path=null;
       b.fxd=false; b.down=true; b.missed=true; b.upAt=S.t+1.1; if(b.state!=='downB') b.state='down'; S.seq=null; } }
@@ -961,6 +976,71 @@ function makeGame(){
     const g=S.P.find(d=>d.side==='d'&&d!==p&&!d.down&&!d.seqd&&Math.hypot(d.x-c.x,d.y-c.y)<1.35&&Math.random()<.55);
     if(g){ S.fx.c2=g; g.fxd=true; g.down=true; if(kind!=='hit') pop('Gang tackle','#D9325E',c); }
     if(c.side==='o'&&c.ri!=null) wear(c,kind,!!g); }
+  /* ═══ AFTER THE WHISTLE (12-08) ═══ once the play is dead: the runner who moved the chains points down the field, a
+     teammate comes over and gives the man on the grass a hand up, and after a touchdown the nearest teammate runs over
+     for a high five. Looks only: the play, the spot and the clock are already settled when any of it starts. */
+  /* ═══ MUD (12-08) ═══ in the rain or snow a man's kit gets muddier each time he goes to the ground, and a little every play
+     in the trenches. The level is set between plays (never in the middle of one) and rides on him (p.mud), so films show it.
+     Looks only. DIRT is per spot on the field (side and number), and starts clean each game (setHome). */
+  let DIRT=new Map();
+  const dKey=p=>p.side+':'+p.num, mudLvl=d=>d<1?0:d<2.5?1:d<4.5?2:3;
+  function mudAdd(P){ if(!P||!S.home||!(S.home.rain||S.home.snow)) return;
+    P.forEach(p=>{ const k=dKey(p); DIRT.set(k,(DIRT.get(k)||0)+(p.grd||p.fxd?.6:0)+(p.pos==='OL'||p.pos==='DL'?.2:.06)); }); }
+  function kitOf(p){ const l=p.mud|0, base=KIT[p.side]; if(!l||!base) return p.side; const sn=!!(S.home&&S.home.snow), k=p.side+'m'+l+(sn?'s':'');
+    let e=KIT[k]; if(!e||e.base!==base) KIT[k]=e=Object.assign({},base,{base,mud:l,mudc:sn?'#6b5d4c':'#57442f',clod:sn?'#e8eef2':'#2e2418'}); return k; }
+  /* BREATH (12-08): in the snow every man's breath shows, a puff off his facemask each breath, quicker when he's running.
+     Drawn from the clock and where he is, so a film shows it too. */
+  const BDIR={right:[1,0],left:[-1,0],up:[0,-1],upL:[0,-1],down:[0,.8],upRight:[.75,-.55],upLeft:[-.75,-.55],downRight:[.8,.45],downLeft:[-.8,.45]};
+  function breath(p,x,y,face,lift,st,fr){ const sp=Math.hypot(p.vx||0,p.vy||0), per=sp>3?.8:1.45, u0=((performance.now()/1000/per)+((p.num||0)*.618))%1; if(u0>.55) return;   /* real time: the game clock stands still between plays, breathing doesn't */
+    const u=u0/.55, dv=BDIR[face]||[0,-1], hp=window.headPoint?headPoint(st,fr,face,SC):[0,-27*SC], out=(3.2+u*5.5)*SC,
+      bx=x+hp[0]+dv[0]*out, by=y+hp[1]-(lift||0)+dv[1]*out+(1-u*3.5)*SC, r=(1.5+u*2.8)*SC;
+    ctx.fillStyle='rgba(240,245,250,'+(.7*(1-u*u)).toFixed(3)+')'; ctx.beginPath(); ctx.arc(bx,by,r,0,P2); ctx.arc(bx+dv[0]*r*.8,by-r*.55,r*.72,0,P2); ctx.fill(); }
+  function awStart(kind,yards){ S.aw=null; if(kind!=='td') S.cele=null; const c=S.carrier||(S.ball.holder&&S.ball.holder.side==='o'?S.ball.holder:null); if(!c||c.side!=='o') return;
+    const A={c,t0:S.t,res:S.result}, near=(p0,f)=>S.P.filter(p=>p.side==='o'&&p!==p0&&!p.down&&!p.fxd&&f(p)).sort((a,b)=>dist(a,p0)-dist(b,p0))[0];
+    /* (user 12-08) none of these every time, and a teammate only comes over for the high five or the hand up: the high five
+       as one of the twelve touchdown celebrations, the hand up after about two big hits in five and one tackle in eight, the point on
+       about half the first downs without a dance. The play lab can make them every time, or never. */
+    const L=window.LAB, some=p=>L&&L.cele==='all'?true:L&&L.cele==='off'?false:Math.random()<p;
+    if(kind==='td'){ if(S.cele==='highFive'){ const m=near(c,p=>/^(WR|TE|RB)$/.test(p.pos)&&dist(p,c)<35); if(m) A.five={m,sd:m.x<c.x?-1:1};
+      else { S.cele=null; if(c.celeAt!=null) c.celeK='celebrate'; else startCele(c,'celebrate'); } } }   /* nobody near: he celebrates on his own */
+    else if(kind==='gain'||kind==='loss'){
+      if(kind==='gain'&&yards>=S.togo&&S.togo>0){ A.dance=yards>=10?fdPick():null; S.cele=A.dance; A.first=!!A.dance||some(.5); }   /* (12-08) a dance only on a first down of 10 yards or more */
+      const e=S.fx; if(e&&e.b===c&&some(e.kind==='hit'?.4:.12)){ const m=near(c,p=>dist(p,c)<14); if(m) A.help={m,sd:m.x<c.x?-1:1}; } }
+    if(A.first||A.help||A.five) S.aw=A; }
+  function awGo(p,tx,ty,v,dt){ const dx=tx-p.x, dy=ty-p.y, d=Math.hypot(dx,dy); if(d<.15){ p.vx=p.vy=0; return true; }
+    const sp=Math.min(v,d*5); p.vx=dx/d*sp; p.vy=dy/d*sp; p.x+=p.vx*dt; p.y+=p.vy*dt; p.ph=(p.ph||0)+sp*dt*1.5; p.state='run'; p.facing=face8(p.vx,p.vy,p.facing); return false; }
+  function aw(dt){ const A=S.aw; if(!A) return; if(A.res!==S.result){ S.P.forEach(p=>{ p.awm=false; }); S.aw=null; return; }
+    const t=S.t-A.t0, c=A.c, e=S.fx&&S.fx.b===c?S.fx:null, et=e?S.t-e.t0:9;
+    /* a hand up: over to him while he's down, the hand down as he kneels, and he's pulled up */
+    if(A.help){ const h=A.help, m=h.m; m.awm=true;
+      if(!h.there){ if(awGo(m,c.x+h.sd*.95,c.y,5.4,dt)){ h.there=S.t; m.state='stance'; } }
+      if(h.there){ m.facing=h.sd<0?'right':'left'; if(!h.pull&&et>=1.0&&et<1.7){ h.pull=S.t; m.state='helpUp'; m.until=S.t+1.0; }
+        if(h.pull&&S.t>m.until){ m.state='stance'; m.awm=false; A.help=null; } }
+      if(!e&&!h.pull&&t>3){ m.awm=false; A.help=null; } }
+    /* moving the chains: on his feet, he turns and points down the field */
+    if(A.first&&!A.pointed){ const up=e?et>=1.65:t>=.45; if(up&&!c.seqd){ A.pointed=S.t; c.awm=true; c.vx=c.vy=0; const k=A.dance;
+      /* (12-08) or a show: to the camera, or side on for the bow and arrow */
+      if(k) danceOn(c,k);
+      else { c.state='point'; c.until=S.t+1.3; c.facing=c.x<FC?'upRight':'upLeft'; } } }
+    /* the spin: round through every way he can face, a sixteenth of a second each */
+    if(A.pointed&&A.dance==='spinFlex'&&c.awm){ const u=S.t-A.pointed; c.facing=u>=.16&&u<.64?SPIN8[Math.floor((u-.16)/.06)%8]:'down'; }
+    if(A.pointed&&c.awm&&S.t>c.until){ c.awm=false; c.state='stance'; }
+    /* the high five: the nearest man runs over while he celebrates, and they go up for it */
+    if(A.five){ const f=A.five, m=f.m, sc=c; m.awm=true;
+      if(!f.there){ if(awGo(m,sc.x+f.sd*1.7,sc.y,6.6,dt)){ f.there=S.t; m.state='stance'; m.facing=f.sd<0?'right':'left'; } }
+      const ready=sc.cele0!=null&&sc.cele0>=A.t0?S.t>=(sc.danceEnd&&sc.danceEnd>sc.cele0?sc.danceEnd:sc.cele0+1.0):sc.celeAt==null&&(e?et>=1.7:t>=.9);
+      if(f.there&&!f.go&&sc.celeAt==null&&ready&&S.t>=f.there+.15){ f.go=S.t; sc.awm=true; sc.vx=sc.vy=0;
+        [m,sc].forEach(p=>{ p.state='highFive'; p.until=S.t+.6; }); m.facing=f.sd<0?'right':'left'; sc.facing=f.sd<0?'left':'right'; }
+      if(f.go){ const u=S.t-f.go, L=u<.42?Math.max(0,Math.sin(Math.PI*clamp((u-.06)/.3,0,1)))*14:0; m.lift=L; sc.lift=L;
+        if(u>.2&&!f.clap){ f.clap=1; burst((m.x+sc.x)/2,sc.y,10,{cols:SPARK,sp:3,vz:.6,z:2.6,g:0,life:.3}); }
+        if(u>.6){ m.lift=sc.lift=0; m.state=sc.state='stance'; m.awm=sc.awm=false; A.five=null; } }
+      else if(t>6){ m.awm=false; A.five=null; } } }
+  /* (12-08) a dance: his own length, the way it reads best (to the camera, side on for the bow and arrow), and the ball set
+     down beside him on the side away from his arms */
+  function danceOn(p,k){ p.state=k; p.cele0=S.t; p.until=S.t+fdLen(k); p.danceEnd=p.until; S.cele=k;
+    p.facing=k==='bowArrow'?(p.x<FC?'right':'left'):k==='griddy'?(p.x<FC?'downRight':'downLeft'):k==='scuba'?'downLeft':'down'; p.ballSd=/right/i.test(p.facing)?-1:1; p.ballAt=null; }
+  function startCele(sc,k){ sc.celeAt=null; sc.danceEnd=null; if(FDCS.has(k)) return danceOn(sc,k); if(k==='highFive'){ S.cele=k; sc.cele0=null; return; }   /* his teammate comes over for it */ sc.state=k; sc.cele0=S.t; sc.until=S.t+2.2; sc.facing=k==='bow'?(sc.vx>=0?'right':'left'):'down';
+    if(k==='spike'){ S.ball.holder=null; S.loose={x0:sc.x,y0:sc.y,to:{x:sc.x+.8,y:sc.y-.6},t0:S.t+.15}; } }
   function celebrateD(p){ p.fxd=false; p.down=false; p.lift=0; p.state=p.celeState=['flex','wings','sky','cross','celebrate'][Math.floor(Math.random()*5)]; p.cele0=S.t; p.until=S.t+1.8; p.facing='down'; }
   /* the ball comes out: it bounces to a spot near him */
   function fumble(c){ const spot={x:c.x+(Math.random()-.5)*2.2,y:c.y+(Math.random()-.3)*2}; S.loose={x0:c.x,y0:c.y,to:spot,t0:S.t}; S.ball.holder=null; return spot; }
@@ -1015,7 +1095,7 @@ function makeGame(){
       if(t<.45){ b.state='run'; b.ph+=dt*20; b.facing=['right','down','left','up','right'][Math.min(4,Math.floor(t/.09))]; } else { b.state='down'; b.facing=a.facing; } }
     if(e.c2){ const g=e.c2; g.facing=FACE[dir4(b.x-g.x,b.y-g.y)]; if(t<.32){ g.state='dive'; g.x+=(b.x-g.x)*Math.min(1,dt*8); g.y+=(b.y+.25-g.y)*Math.min(1,dt*8); } else g.state='down'; }
     if(t>1.3&&t<1.6){ if(!e.cele) a.state='kneel'; b.state='kneel'; if(e.c2) e.c2.state='kneel'; }
-    else if(t>=1.6){ if(!e.cele){ a.state='stance'; a.facing='down'; } b.state='stance'; b.facing='up'; b.lift=0; if(e.c2){ e.c2.state='stance'; e.c2.facing='down'; } }
+    else if(t>=1.6){ if(!e.cele){ a.state='stance'; a.facing='down'; } if(!b.awm){ b.state='stance'; b.facing='up'; } b.lift=0; if(e.c2){ e.c2.state='stance'; e.c2.facing='down'; } }
     if(e.flex&&t>(e.scene?SCENE_END:.85)){ if(!e.cele){ e.cele=1; celebrateD(a); } a.state=a.celeState; a.facing='down'; a.fxd=false; }   /* the man who made it gets up and lets them know */
     if(t>2.4) S.fx=null; }
   /* a receiver's catch radius, and where he will be after a throw of this power gets to him */
@@ -1052,7 +1132,7 @@ function makeGame(){
   /* It starts at the catch: the real throw has already put the ball in his hands, so nothing comes in from an angle the
      throw didn't. A scene can be one man alone (the edge catches). */
   function passScene(kind,a,b,face){ const sc=SCENES[kind], v=Math.hypot(b.vx,b.vy), sd=face||(v>.5?dir4(b.vx,b.vy):'up'), si=q=>q.si!=null?q.si:((q.num||0)*7)%SKIN.length, c0=sc.catchT||0;
-    S.ps={kind,a,b,t0:S.t-c0,ax:b.x,ay:b.y,sdir:sd,len:sc.len,who:{A:a?{k:a.side,si:si(a)}:null,B:{k:b.side,si:si(b)}}};
+    S.ps={kind,a,b,t0:S.t-c0,ax:b.x,ay:b.y,sdir:sd,len:sc.len,who:{A:a?{k:kitOf(a),si:si(a)}:null,B:{k:kitOf(b),si:si(b)}}};
     b.seqd=b.fxd=true; b.facing=FACE[sd]; if(a){ a.seqd=a.fxd=true; a.facing=sc.A.face>0?b.facing:OPP[b.facing]; }
     S.secure=Math.max(S.secure||0,S.t+sc.len-c0); }
   function runPs(){ const q=S.ps, t=S.t-q.t0, sc=SCENES[q.kind];
@@ -1101,7 +1181,7 @@ function makeGame(){
     if(caught&&(Math.abs(to.x-FC)>SIDE||to.y>S.goal+10)){ reachFor(r,to); pop('Out of bounds','#F0CE26',r); return end('Incomplete',(r.name||'#'+r.num)+' had it, but out of bounds.','inc',0,to); }
     if(caught&&diving){ S.caught=true; S.catcher=r; pop('Diving catch','#4C9EFF',r); { const ux=to.x-r.x, uy=to.y-r.y, ul=Math.hypot(ux,uy)||1; r.x=to.x-ux/ul*.6; r.y=to.y-uy/ul*.6; dive(r,{x:r.x+ux,y:r.y+uy}); } r.until=S.t+.25; S.ball.holder=r;
       const y=Math.round(to.y), td=to.y>=S.goal; return end(td?'Touchdown':'Diving catch',(r.name||'#'+r.num)+' lays out for it'+(td?' in the end zone.':', '+Math.min(y,S.goal-1)+' yards.'),td?'td':'gain',td?S.goal:y); }
-    if(caught){ S.caught=true; S.catcher=r; r.x=to.x; r.y=to.y; S.ball.holder=r; S.carrier=r; r.path=null; r.route=null; hint('Tap left or right of him to cut');
+    if(caught){ const behind=to.y<r.y-.35&&(r.vy||0)>1.5, wet=!!(S.home&&(S.home.rain||S.home.snow)); S.caught=true; S.catcher=r; r.x=to.x; r.y=to.y; S.ball.holder=r; S.carrier=r; r.path=null; r.route=null; hint('Tap left or right of him to cut');
       /* a short one in coverage: he snaps it straight into a tight, secure carry and keeps running, the better his hands the more often */
       const atLine=to.y>=S.goal+10-1.8, atSide=Math.abs(to.x-FC)>SIDE-2.4;
       if(atLine&&to.y>=S.goal){ passScene('toeDrag',null,r,dir4(r.vx||0,Math.max(.1,r.vy||1))); pop('Toe drag','#4C9EFF',r); }
@@ -1109,16 +1189,18 @@ function makeGame(){
       else if(d&&dd<1.9&&a.d<15&&!r.rose&&Math.random()<.3+rh*.5){ r.state='catch'; r.tuck=S.t; r.until=S.t+.3; }
       else if(contested&&d&&!zip){ const moss=ct>.55&&Math.random()<.45; passScene(moss?'mossed':'contest',d,r); pop(moss?'Mossed':'Over the top','#4C9EFF',r); }
       else if(contested&&!zip){ r.state='leap'; r.leap0=S.t; r.until=S.t+.38; }
-      else if(contested){ r.state='catch'; r.until=S.t+.28; }
+      else if(contested){ r.state='cradle'; r.until=S.t+.28; }   /* a bullet into traffic: taken into the chest and wrapped up (12-08) */
       else if(od>R*.35&&Math.random()<.5){ r.state='oneHand'; r.until=S.t+.38; pop('One hand','#4C9EFF',r); }
-      else if(hands<.88&&Math.random()<.2){ S.bobble={r,t0:S.t}; r.state='catchLow'; r.until=S.t+.48; r.slow=S.t+.48; pop('Bobbled','#F0CE26',r); }
-      else if(a.d>17){ r.state='catch'; r.until=S.t+.3; }                       /* over the shoulder, hands high */
-      else if(a.d<8){ r.state='catchLow'; r.until=S.t+.28; }                    /* a short one, into the basket */
-      else if(od>.6){ r.state='reach'; r.until=S.t+.3; r.reachL=to.x<r.x; }     /* stretched out for it */
-      else { r.state='catch'; r.until=S.t+.25; }
+      else if(hands<.88&&Math.random()<.2){ const tip=Math.random()<.5; S.bobble={r,t0:S.t,tip}; r.state=tip?'juggle':'catchLow'; r.until=S.t+.48; r.slow=S.t+.48; pop(tip?'Tipped to himself':'Bobbled','#F0CE26',r); }   /* (12-08) half of them pop up off his hands and he takes it coming down */
+      else if(a.d>17){ r.state=behind?'backShoulder':'basket'; r.until=S.t+.3; }   /* over the shoulder, or turned back for one thrown behind him (12-08) */
+      else if(a.d<8){ const sl=Math.random()<(wet?.35:.1); r.state=sl?'slide':'catchLow'; r.until=S.t+.28;    /* a short one, into the basket, or on his knees for it (more on a wet field) (12-08) */
+        if(sl){ const sn=S.home&&S.home.snow, rn=S.home&&S.home.rain; burst(r.x,r.y,16,{cols:sn?['#ffffff','#e6eef5','#cfd9e3']:rn?['#d6e6f5','#a9c6df','#ffffff']:DUST,sp:2.4,vz:1.6,vx:(r.vx||0)*.5,life:.55}); } }
+      else if(od>.6){ r.state=behind&&a.d>=10?'backShoulder':'reach'; r.until=S.t+.3; r.reachL=to.x<r.x; }     /* stretched out for it (or back for it) */
+      else { r.state=zip?'cradle':'catch'; r.until=S.t+.25; }
       /* the catch is his first: no tackle lands until his hands have it in, and he's slowed while he secures it */
       S.secure=Math.max(r.until||0,S.t+.24); r.slowK=r.slow>S.t?.6:.88; r.slow=Math.max(r.slow||0,S.secure);
-      if(r.y>=S.goal) return end('Touchdown',(r.name||'#'+r.num)+' catches it in the end zone.','td',S.goal);
+      if(r.y>=S.goal){ if(!r.seqd&&!r.fxd&&!S.ps&&Math.random()<.35){ r.state='tdFall'; r.until=S.t+1.25; }   /* (12-08) sometimes he falls back and sits there holding it up */
+        return end('Touchdown',(r.name||'#'+r.num)+' catches it in the end zone.','td',S.goal); }
       if(Math.abs(to.x)<5.5&&to.y>3&&d&&dd<2.4) S.bigHit={d,at:S.t+(contested?.34:.18)};
       return; }
     if(dbl) pop('Double covered','#D9325E',r);
@@ -1130,12 +1212,13 @@ function makeGame(){
     end(dIn?'Broken up':'Incomplete',dIn?(dbl?'Double covered, and they won it.':'Contested, and the defender won it.'):diving?'He laid out for it and couldn\'t hold on.':inHands?'Dropped.':'Just out of his reach.','inc',0,to);
   }
   function end(head,body,kind,yards,at){
-    if(S.over) return; S.over=true; S.phase='done'; S.ball.air=null; if(at&&kind!=='to') S.landed=at;
+    if(S.over) return; S.over=true; S.cele=null; S.phase='done'; S.ball.air=null; if(at&&kind!=='to') S.landed=at;
     S.result={head,body,kind,yards,at:at?{x:at.x,y:at.y}:null,injury:S.injury||null};
     if(kind==='gain'||kind==='loss'){ const c=S.carrier||(S.ball.holder&&S.ball.holder.side==='o'?S.ball.holder:S.QB); if(c) S.nextBF=clamp(c.x-FC,-HASH,HASH); } if(STA_ON) STA=STA.map(v=>Math.max(0,v-.28));
     if(kind==='td') S.flashT=S.t;   /* the cameras go off */
-    if(kind==='td'){ const sc=S.carrier||S.ball.holder; if(sc&&!sc.fxd&&sc.state!=='dive'){ const k=['celebrate','spike','dance','bow','sky'][Math.floor(Math.random()*5)]; sc.state=k; sc.cele0=S.t; sc.until=S.t+2.2; sc.facing=k==='bow'?(sc.vx>=0?'right':'left'):'down';
-      if(k==='spike'){ S.ball.holder=null; S.loose={x0:sc.x,y0:sc.y,to:{x:sc.x+.8,y:sc.y-.6},t0:S.t+.15}; } } pop('Touchdown','#4ade80',sc||S.QB); const cc=sc||S.QB; burst(cc.x,cc.y,80,{cols:CONF,sp:3.2,vz:7,z:2,g:2.4,life:2.4,s:3});
+    if(kind==='td'){ const sc=S.carrier||S.ball.holder; if(sc&&!sc.fxd&&sc.state!=='dive'){ S.cele=null; const k=tdPick(); if(k==='highFive') S.cele=k;
+        /* (12-08) a man still finishing his catch (the end-zone fall above all) celebrates once he has finished it */
+        if(CATCHING.has(sc.state)&&sc.until>S.t){ sc.celeAt=sc.until; sc.celeK=k; sc.celeOf=S.result; } else startCele(sc,k); } pop('Touchdown','#4ade80',sc||S.QB); const cc=sc||S.QB; burst(cc.x,cc.y,80,{cols:CONF,sp:3.2,vz:7,z:2,g:2.4,life:2.4,s:3});
       if(S.home&&S.home.event) [-1,1].forEach(sd=>{ burst(FC+sd*(SIDE+12),cc.y+6,60,{cols:['#F0CE26','#FDFEFC','#FF8E1C','#4C9EFF'],sp:5,vz:4,z:9,g:1.4,life:1.8,s:3}); }); }
     const col={td:'#4ade80',gain:'#4ade80',loss:'#D9325E',to:'#D9325E',safety:'#D9325E',inc:'#F0CE26'}[kind]||'#FDFEFC';
     if(kind==='td'||(yards>=15&&kind==='gain')) HYPE=performance.now()/1000+3.5;
@@ -1143,6 +1226,7 @@ function makeGame(){
        copy them off the screen, where they land 0.65s later, so a quick Next (or the save made right after the play) kept
        the play before's words, and a replay showed "Touchdown" on a 5-yard catch. Set before MATCH.played (it saves the
        film) and again after it (it can add an injury to the words). */
+    awStart(kind,yards); S.dirtP=S.P;
     const R0=S.result, resOf=()=>`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}${S.disg?' · '+S.disg:''}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>`;
     if(REC) REC.res=resOf(); if(MATCH) MATCH.played(S.result); const resH=resOf(), rec=REC; if(rec) rec.res=resH;
     setTimeout(()=>{ if(S.result!==R0) return;   /* Next was tapped first: this play's words don't go up on the next one */
@@ -1284,11 +1368,11 @@ function makeGame(){
       const Q=S.seq&&S.seq.scene?S.seq:null;
       if(Q&&p===Q.b) return;
       if(Q&&p===Q.a){ const [ax,ay]=toS(Q.ax,Q.ay), si=q=>q.si!=null?q.si:((q.num||0)*7)%SKIN.length;
-        const hand=drawScene(ctx,Q.name,S.t-Q.t0,ax,ay,Q.sdir,SC,{A:{k:Q.b.side,si:si(Q.b)},B:{k:Q.a.side,si:si(Q.a)}});
+        const hand=drawScene(ctx,Q.name,S.t-Q.t0,ax,ay,Q.sdir,SC,{A:{k:kitOf(Q.b),si:si(Q.b)},B:{k:kitOf(Q.a),si:si(Q.a)}});
         if(S.ball.holder===p&&hand&&!reaching(p)) drawBall(ctx,hand[0],ay,Math.max(2,ay-hand[1]),SC,0,true);
         return; }
       if(E&&p===E.b){ const [ax,ay]=toS(E.ax,E.ay), si=q=>q.si!=null?q.si:((q.num||0)*7)%SKIN.length;
-        const hand=drawScene(ctx,E.kind,S.t-E.t0,ax,ay,E.sdir,SC,{A:{k:E.a.side,si:si(E.a)},B:{k:E.b.side,si:si(E.b)}});
+        const hand=drawScene(ctx,E.kind,S.t-E.t0,ax,ay,E.sdir,SC,{A:{k:kitOf(E.a),si:si(E.a)},B:{k:kitOf(E.b),si:si(E.b)}});
         if(S.ball.holder===p&&hand&&!reaching(p)) drawBall(ctx,hand[0],ay,Math.max(2,ay-hand[1]),SC,0,true);
         return; }
       if(p._st!==p.state){ p._st=p.state; p._st0=S.t; } const age=S.t-(p._st0||0);
@@ -1313,21 +1397,27 @@ function makeGame(){
       if(st==='plant'&&(face==='up'||face==='down')) face=p.plantDir<0?'upL':'up';
       /* PAINTED, second pass: the looser falls, dives, catches and get-ups pick their own drawing by their own clock (v6-painted.js) */
       if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,S.ball.holder===p&&S.phase!=='pre',S.fx); st=q[0]; fr=q[1]; face=q[2]; lift=q[3]; }
+      if(LYING.has(st)||st==='slide'||st==='tdFall'||st==='getup'||st==='getupS') p.grd=1;
       /* a ring under his feet in his tier's colour */
       if(!LYING.has(st)&&p.pos!=='OL'){ ctx.strokeStyle=p.purp?PURPC:TIERC[TIER(p.r)]; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(Math.round(x),Math.round(y)+1,13*SC/1.5,4.5*SC/1.5,0,0,P2); ctx.stroke(); }
       if(S.home&&S.home.time==='night'&&!LYING.has(st)){ ctx.fillStyle='rgba(20,8,30,.27)'; [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([dx,dy])=>{ ctx.beginPath(); ctx.ellipse(x+dx*8*SC,y+dy*1.4*SC,10*SC,1.9*SC,dx*dy*.18,0,P2); ctx.fill(); }); }   /* four lights, four shadows, in the dusk shadow's style */
       if(S.home&&S.home.time==='dusk'&&!S.home.rain&&!S.home.snow&&!LYING.has(st)){ ctx.fillStyle='rgba(30,10,40,.22)'; ctx.beginPath(); ctx.ellipse(x+10*SC,y+SC*.3,13*SC,2.2*SC,.18,0,P2); ctx.fill(); }   /* the low sun throws a long shadow */
       /* PAINTED: with the ball in his arms the run is the carry and the throw the throw with the ball, painted in */
       if(window.paintedBall&&S.ball.holder===p&&S.phase!=='pre'&&!(S.bobble&&S.bobble.r===p&&S.t-S.bobble.t0<.45)&&!(S.pitchV&&p===S.carrier&&S.t-S.pitchV.t0<.32)){ if(st==='run') st='carry'; else if(st==='throw') st='throwB'; }
-      drawPlayer(ctx,p.side,p.num,x,y,face,st,fr,SC,lift,p.si);
+      drawPlayer(ctx,kitOf(p),p.num,x,y,face,st,fr,SC,lift,p.si);
+      if(S.home&&S.home.snow&&!LYING.has(st)&&st!=='slide'&&st!=='tdFall') breath(p,x,y,face,lift,st,fr);
       if(STA_ON&&p.ri!=null&&p.side==='o'&&!LYING.has(st)){ const v=STA[p.ri]/100, w=Math.round(24*SC/1.5), h=Math.max(3,Math.round(3.2*SC/1.5)), bx=Math.round(x-w/2), by=Math.round(y+7.5*SC/1.5);
         ctx.fillStyle='rgba(8,9,11,.8)'; ctx.fillRect(bx-1,by-1,w+2,h+2); ctx.fillStyle=v>.6?'#4ade80':v>.3?'#F0CE26':'#D9325E'; ctx.fillRect(bx,by,Math.max(1,Math.round(w*v)),h); }
       /* the ball stays in his arms, wherever his body is: falling, down, on his back, laid out */
       if(S.ball.holder===p&&S.phase!=='pre'&&!(window.paintedBall&&paintedBall(st,fr))){ const d=face==='left'||face==='upL'||face==='upLeft'||face==='downLeft'?-1:1, side=face==='left'||face==='right'||/^(up|down)(Left|Right)$/.test(face), q=null;
         const bb=S.bobble&&S.bobble.r===p&&S.t-S.bobble.t0<.45?(S.t-S.bobble.t0)/.45:-1;
         if(S.pitchV&&p===S.carrier&&S.t-S.pitchV.t0<.32){ const k=(S.t-S.pitchV.t0)/.32, [qx,qy]=toS(S.pitchV.x,S.pitchV.y); drawBall(ctx,qx+(x-qx)*k,qy+(y-qy)*k,(62+Math.sin(k*Math.PI)*30)*u,SC,k*6,false); }
-        else if(bb>=0) drawBall(ctx,x,y,60*u+Math.abs(Math.sin(bb*Math.PI*2))*18+lift,SC,bb*7,true);
+        else if(bb>=0) drawBall(ctx,x,y,60*u+(S.bobble.tip?Math.sin(bb*Math.PI)*34:Math.abs(Math.sin(bb*Math.PI*2))*18)+lift,SC,bb*7,true);
         else if(CATCHING.has(st)&&(p===S.catcher||p===S.picker)){ const h=handPoint(st,fr,face,SC); drawBall(ctx,x+h[0],y,Math.max(2,-h[1]+lift),SC,0,true); }
+        else if(S.result&&(FDCS.has(st)||(p.ballAt&&p.ballOf===S.result))&&(p.ballAt&&p.ballOf===S.result||Math.hypot(p.vx||0,p.vy||0)<.6)){
+          if(!(p.ballAt&&p.ballOf===S.result)){ p.ballAt={x:p.x+(p.ballSd||1)*13*SC/K,y:p.y-.3}; p.ballOf=S.result; }
+          const [bx,by]=toS(p.ballAt.x,p.ballAt.y); drawBall(ctx,bx,by,2.5*SC,SC,0,false); }
+        else if((FDCS.has(st)||st==='spinMove')&&window.handPoint){ const h=handPoint(st,fr,face,SC); drawBall(ctx,x+h[0],y,Math.max(2,-h[1]+lift),SC,0,true); }
         else if(q) drawBall(ctx,x+d*q[0]*u,y,Math.max(2,q[1]*u),SC,0,true);
         else if(LYING.has(st)||st==='getup'||st==='getupS'){ const h=handPoint(st,fr,face,SC); drawBall(ctx,x+h[0],y,Math.max(2,-h[1]+lift),SC,0,true); }
         else if(p===S.QB&&!S.carrier) drawBall(ctx,x+9*u,y,70*u+lift,SC,-1.1,true);
@@ -1453,7 +1543,7 @@ function makeGame(){
       else if(S.phase==='motion') runMotion(rdt);
       else if(S.phase==='pre'){ if(M&&M.preTick) M.preTick(rdt); }
       else if(S.phase==='done'&&S.t<99){ S.t+=dt; if(S.fx) runFx(dt); if(S.ps) runPs(); if(M&&M.preTick) M.preTick(rdt);
-      S.P.forEach(p=>{ if(p.fxd) return; if(p.state==='dive'&&S.t>p.until){ p.state='down'; } if(HOLD.has(p.state)&&p.state!=='dive'&&S.t>p.until) p.state='stance'; p.vx*=.85; p.vy*=.85; p.x+=p.vx*dt; p.y+=p.vy*dt; }); } stepParts(dt); draw(); if(REC) recTick(rdt); }
+      aw(dt); S.P.forEach(p=>{ if(p.fxd||p.awm) return; if(p.state==='spinFlex'&&p.cele0!=null){ const u=S.t-p.cele0; p.facing=u>=.16&&u<.64?SPIN8[Math.floor((u-.16)/.06)%8]:'down'; } if(p.celeAt!=null&&p.celeOf===S.result&&S.t>=p.celeAt){ startCele(p,p.celeK); return; } if(p.state==='dive'&&S.t>p.until){ p.state='down'; } if(HOLD.has(p.state)&&p.state!=='dive'&&S.t>p.until) p.state='stance'; p.vx*=.85; p.vy*=.85; p.x+=p.vx*dt; p.y+=p.vy*dt; }); } stepParts(dt); draw(); if(REC) recTick(rdt); }
     }catch(e){ console.error(e); }
     requestAnimationFrame(loop); }
   function buttons(){
@@ -1604,7 +1694,7 @@ function makeGame(){
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
-  return { men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, setHome(h){ S.home=h; if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); }, regroup, refresh(){ buttons(); },
+  return { men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, setHome(h){ S.home=h; DIRT=new Map(); if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); }, regroup, refresh(){ buttons(); },
     filmOn(b){ FILMON=!!b; if(!b) REC=null; },
     /* clips: the shelf, finishing the play still recording, and putting the field back as it was after a clip plays on it */
     clips(){ if(REC&&S.phase==='done') recEnd(); return CLIPS.slice(); }, filmDone(){ return !!(FP&&FP.shown); },
