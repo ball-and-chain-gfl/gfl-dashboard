@@ -372,16 +372,16 @@ function makeMatch(){
     const bar=document.createElement('div'); bar.id='rpbar'; bar.innerHTML='<span class="rp-l"></span><button class="btn" id="rp-sp">2×</button><button class="btn" id="rp-sk">Skip</button>'; $('#fw').appendChild(bar);
     bar.querySelector('#rp-sp').onclick=()=>{ sp=sp===1?2:1; bar.querySelector('#rp-sp').textContent=sp===1?'2×':'1×'; GAME.filmSpeed(sp); };
     bar.querySelector('#rp-sk').onclick=()=>{ skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
-    const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length;
+    const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length, NP=d.plays.filter(p=>p.kind!=='two').length;
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i];
-      if(!skip){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+' · play '+(i+1)+' of '+N; $('#dd').innerHTML='<span><b class="dn">'+(P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
+      if(!skip){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(p.kind==='two'?' · two-point try':' · play '+(i+1)+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(p.kind==='two'?'Two-point try':P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
         if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); });
         else if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
-      if(!own) MATCH.cpuTick(p.s||5,p); }
+      if(!own&&p.kind!=='two') MATCH.cpuTick(p.s||5,p); }
     if(GAME.filmPlaying()) GAME.filmAbort(); bar.remove(); $('#res').className='result'; view('sim'); driveBar(false);
     replayEnd(d,rOf(d,q0),P,b0,tos0,q0); }
-  function rOf(d,q0){ const L=d.plays[d.plays.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
+  function rOf(d,q0){ const PL=d.plays.filter(p=>p.kind!=='two'), L=PL[PL.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
     if(L.kind==='to') return {kind:'to',call:/Fumble|Strip/.test(L.call||'')?'Fumble':'Intercepted'};
     return {kind:(d.done||d.otStart||!d.after||d.after.q!==q0||d.after.clock===QLEN)?'end':'downs'}; }
   /* ── CLIPS (user 11-30): the last 1, 3 or 5 plays as a short video for the group text ────────────────────
@@ -468,7 +468,7 @@ function makeMatch(){
     if(P.doc.next===P.role){ const yd=last?last.nextYd:25, tr=M.otS&&M.otS.college&&M.otS.n>=3; return pvpMyTurn(yd,tr); }
     pvpWait(); }
   function pvpReplaySim(d,own){ const P=M.pvp, b0=[...M.score], tos0=M.tos, q0=M.q; own=!!own; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('sim'); driveBar(own);
-    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
+    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.filter(p=>p.kind!=='two').map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
   function replayEnd(d,r,P,b0,tos0,q0){ if(M.pvp!==P) return;
     if(P.spec){ const own=d.by===P.role, nm=((P.doc&&P.doc[d.by])||{}).name||''; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); if(own){ if(d.st) M.st=d.st; linesFrom(d); } pvpOppSync();
       const pts=own?M.score[0]-b0[0]:M.score[1]-b0[1], saf=own?M.score[1]-b0[1]:M.score[0]-b0[0], TD=own?'td':'td_them';
@@ -530,6 +530,7 @@ function makeMatch(){
           :k==='loss'?(thrown?'Pass, '+y:runC||(S&&S.carrier&&S.carrier!==S.QB)?'Run, '+y:'Sacked, '+y):(k==='pass'?'Pass, ':'Run, ')+(y===0?'no gain':y);
         pvpRec({from:M.yd,to:r.kind==='to'?clamp(M.yd+Math.round(r.at?r.at.y:0),0,100):k==='td'?100:clamp(M.yd+(k==='inc'?0:y),0,100),kind:k,call,sub:body,...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})}); }
       if(M.conv){ M.conv=false; const good=r.kind==='td'; if(good) M.score[0]+=2; bug(); if(M.pvp&&M.pvp.mine&&M.otS&&M.otS.college&&M.otS.n>=3) pvpRec({from:M.yd,to:good?100:M.yd,kind:good?'td':'inc',call:good?'Two-point try good':'Two-point try no good',sub:'',...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})});
+        else if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:good?100:M.yd,kind:'two',good,call:good?'Two-point try good':'Two-point try no good',sub:'',...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})});   /* TWO-POINT TRIES IN THE REPLAY AND WATCH (user 12-10): saved as their own play, film and all */
         M.pk={t:'end',yd:25}; M.pend=()=>banner({tag:'Two-point try',title:good?'Good':'No good',sub:M.otS&&M.otS.college?(good?'Two points.':'Stopped.'):good?'Eight points on the drive.':'Stopped short. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off'},()=>after(()=>cpuDrive(25))); if(M.pvp&&M.pvp.mine) pvpCk(); return; }
       if(r.injury&&typeof rollInjury==='function'){ const i=r.injury.ri, p=M.lineup&&M.lineup[i];
         if(p){ const inj=rollInjury(r.injury.big), out=injOut(inj.w), season=!M.pvp&&typeof LG!=='undefined'&&LG&&!(typeof QUICK!=='undefined'&&QUICK);
