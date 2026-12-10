@@ -162,8 +162,10 @@ if(new URLSearchParams(location.search).get('pvp')){ const t0=Date.now(), t=setI
 /* HEAD-TO-HEAD RECORDS, for the trophy case: one read of your list, the record against each manager */
 async function pvpRecordsHTML(){ const box=await pvpBoxGet(pvpTid()), rec={};
   box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0; o[x.ff?(x.ff===x.role?'l':'w'):a>b?'w':a<b?'l':'t']++; if(!x.ff){ o.pf+=a; o.pa+=b; } });
-  const R=Object.values(rec); if(!R.length) return '';
-  return `<div class="sh">Head to <b>head</b></div><div class="pv-list">${R.map(o=>`<div class="pv-g pv-r"><span class="pv-c">${crest(o.opp)}</span><span class="pv-t"><b>${esc(o.opp.name)}</b><small>${o.pf}–${o.pa} pts</small></span><b class="pv-wl">${o.w}–${o.l}${o.t?'–'+o.t:''}</b></div>`).join('')}</div>`; }
+  /* Seasons History (12-10): your overall record on a brass plate, then a wooden plaque for each manager, most games first */
+  const R=Object.values(rec).sort((a,b)=>(b.w+b.l+b.t)-(a.w+a.l+a.t)||b.w-a.w), sum=k=>R.reduce((a,o)=>a+o[k],0), wl=o=>o.w+'–'+o.l+(o.t?'–'+o.t:''), n=o=>o.w+o.l+o.t;
+  return `<div class="wp"><div class="wc-top"><span class="wc-name">Head-to-head records</span></div>${R.length?`<div class="wp-sum"><span class="tag">Every game</span><b>${wl({w:sum('w'),l:sum('l'),t:sum('t')})}</b><small>${sum('pf')}–${sum('pa')} pts</small></div>
+    ${R.map(o=>`<div class="wp-pl"><span class="pv-c">${crest(o.opp)}</span><span class="wp-t"><b>${esc(o.opp.name)}</b><small>${n(o)} game${n(o)===1?'':'s'} · ${o.pf}–${o.pa} pts</small></span><b class="wp-r">${wl(o)}</b></div>`).join('')}`:'<div class="wc-none">No head-to-head games yet</div>'}</div>`; }
 /* ═══ THE INVITE ═══ the opponent, the time, the weather, and how both teams are built */
 /* ONE GAME AT A TIME with each manager: an open one (invited or under way) with them blocks another */
 const pvpOpenWith=(box,tid,except)=>((box&&box.games)||[]).find(x=>x&&!x.tour&&x.opp&&String(x.opp.tid)===String(tid)&&(x.st==='invited'||x.st==='active')&&x.id!==except);
