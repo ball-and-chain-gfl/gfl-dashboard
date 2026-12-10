@@ -219,6 +219,8 @@ function fdPick(){ const L=window.LAB, ch=L&&L.cele==='all'?1:L&&L.cele==='off'?
    five, when a teammate runs over for it. A return has no teammate handy, so no high five there. The play lab can ask for
    one in particular, always a dance, or only the old five. */
 const TDC=['celebrate','spike','dance','bow','sky'], TDALL=TDC.concat(FDC,['highFive']);
+/* (user 12-10) a man celebrating is drawn in front of everyone, so a pile or a teammate never hides it */
+const CELS=new Set(TDALL.concat(['flex','wings','cross','point']));
 function tdPick(noFive){ const L=window.LAB, r=a=>a[Math.floor(Math.random()*a.length)], pick=L&&(FDCS.has(L.dance)||L.dance==='highFive')?L.dance:null;
   if(L&&L.cele==='off') return r(TDC); if(pick&&!(noFive&&pick==='highFive')) return pick; if(L&&L.cele==='all') return r(FDC);
   return r(noFive?TDALL.slice(0,-1):TDALL); }
@@ -1358,7 +1360,7 @@ function makeGame(){
       if(h.rain){ ctx.fillStyle='rgba(28,42,62,.2)'; ctx.fillRect(0,0,W,H); } }
     const u=PU*SC;
     const E=S.fx&&S.fx.scene&&S.t-S.fx.t0<SCENE_END?S.fx:null;
-    const dk=p=>p.y-(p===S.catcher&&CATCHING.has(p.state)?3:0);
+    const dk=p=>p.y-(p===S.catcher&&CATCHING.has(p.state)?3:0)-(CELS.has(p.state)?1e4:0);
     [...S.P].sort((a,b)=>dk(b)-dk(a)).forEach(p=>{ const [x,y]=toS(p.x,p.y);
       if(E&&p===E.a) return;
       const PS=S.ps;
@@ -1502,7 +1504,10 @@ function makeGame(){
     R.fr.push(F); }
   function recTick(rdt){ const R=REC; R.r+=rdt; if(S.phase==='regroup'||S.phase==='pre'){ recEnd(); return; }
     if(R.r>=R.nx){ recFrame(); R.nx=R.r+1/FHZ; }
-    if(S.phase==='done'){ if(R.tail==null) R.tail=R.r; else if(R.r-R.tail>1.3){ recFrame(); recEnd(); } } }
+    /* (user 12-10) a touchdown's film runs on until the celebration is over (six seconds at most), so the other side, who
+       can't skip it, sees all of it */
+    if(S.phase==='done'){ if(R.tail==null) R.tail=R.r; else { const k=R.r-R.tail, on=k<6&&S.result&&S.result.kind==='td'&&(!!(S.aw&&S.aw.five)||S.P.some(p=>p.celeAt!=null||CELS.has(p.state)));
+      if(on) R.celeEnd=R.r; if(k>1.3&&!on&&(R.celeEnd==null||R.r-R.celeEnd>.4)){ recFrame(); recEnd(); } } } }
   const filmOf=R=>({m:R.m,fr:R.fr.slice(),ev:R.ev.slice(),res:R.res||''});   /* set by end() as the play ends, never read off the screen */
   let CLIPS=[]; const shelf=c=>{ CLIPS.push(c); if(CLIPS.length>5) CLIPS.shift(); };
   function recEnd(){ if(!REC) return; const f=filmOf(REC); FILMS.push(f); shelf({F:f,swap:false}); REC=null; }

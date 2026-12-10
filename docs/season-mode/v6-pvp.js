@@ -1,7 +1,8 @@
 /* ═══ HEAD TO HEAD ═══
    A quick game against another manager, one drive at a time. You invite them with the time, the weather and how both
-   teams are built; they accept or decline. Once both teams are built, the one who sent the invite has the ball first:
-   he plays his drive, it's sent over, the other watches it in the drive view and plays his own, and so on to the end.
+   teams are built; they accept or decline. Once both teams are built there's a coin toss (games sent from 12-10 on; the
+   older ones keep the inviter's ball first, below), and whoever has the ball first:
+   plays his drive, it's sent over, the other watches it in the drive view and plays his own, and so on to the end.
 
    THE STORE. The only Season Mode feature that touches Firestore, and it keeps that small:
      live/pvp_<id>      one game: the invite, the rules, both teams and every drive so far (one document)
@@ -65,7 +66,7 @@ async function pvpBoxGet(tid){ const r=await fetch(pvpUrl(PVP_NS+'box_'+tid),{ca
   const d=await r.json(), games=[]; let tour=null; Object.entries(d.fields||{}).forEach(([k,v])=>{ if(k.startsWith('g_')) try{ games.push(JSON.parse(v.stringValue)); }catch(e){} if(k==='tour') try{ tour=JSON.parse(v.stringValue); }catch(e){} });
   if(String(tid)===pvpTid()) games.forEach((g,i)=>{ try{ const o=JSON.parse(localStorage.getItem(pvpOwnKey(g.id))||'null'); if(!o) return; if((o.at||0)>(g.at||0)&&Date.now()-(o.at||0)<PVP_OWN_FOR) games[i]=o; else localStorage.removeItem(pvpOwnKey(g.id)); }catch(e){} });
   return {games:games.sort((x,y)=>(y.at||0)-(x.at||0)),tour}; }
-async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,n:(g.drives||[]).length,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},g.ff?{ff:g.ff}:{},patch||{}); };
+async function pvpBoxes(g,patch,only){ const ent=side=>{ const o=g[side==='a'?'b':'a']; return Object.assign({id:g.id,opp:{tid:o.tid,name:o.name,logo:o.logo},role:side,st:g.status,n:(g.drives||[]).length,turn:g.status==='invited'?g.b.tid:g.status==='active'?g[g.next].tid:'',score:g.score||null,time:g.time,wx:g.wx,at:Date.now()},g.tour?{tour:1}:{},g.status==='active'&&g.toss&&!g.toss.pick?{toss:1}:{},g.ff?{ff:g.ff}:{},patch||{}); };
   const mine=g.a.tid===pvpTid()?ent('a'):g.b.tid===pvpTid()?ent('b'):null;
   if(only==='me'){ if(mine) await pvpBoxSet(pvpTid(),mine); }
   else if(only==='opp'&&mine){ const other=mine.role==='a'?'b':'a'; await pvpBoxSet(g[other].tid,ent(other)); pvpOwnSet(mine); }
@@ -143,7 +144,7 @@ async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=t
   const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
     o[x.ff?(x.ff===x.role?'l':'w'):a>b?'w':a<b?'l':'t']++; if(!x.ff){ o.pf+=a; o.pa+=b; } });   /* a forfeit counts as a loss for whoever forfeited, whatever the score */
   const recs=Object.values(rec), row=x=>{ const yours=x.turn===me, sc=x.score?`${x.score[x.role]}–${x.score[x.role==='a'?'b':'a']}`:'';
-    const st=(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?(x.ff?(x.ff===x.role?'You forfeited':'They forfeited'):'Final '+sc):yours?'Your move':'Their move');   /* no score till it's final (user 12-07) */
+    const st=(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?(x.ff?(x.ff===x.role?'You forfeited':'They forfeited'):'Final '+sc):x.toss?(yours?'Coin toss · your call':'Coin toss'):yours?'Your move':'Their move');   /* no score till it's final (user 12-07) */
     const act=x.st==='invited'&&x.role==='b'?`<button class="btn w" data-acc="${x.id}">See terms</button><button class="btn" data-dec="${x.id}">Decline</button>`:x.st==='active'||x.st==='done'?`<button class="btn${yours?' w':''}" data-open="${x.id}">${x.st==='done'?'See it':yours?'Play':'Watch'}</button>`:'';
     return `<div class="pv-g${yours&&x.st!=='done'?' you':''}"><span class="pv-c">${crest(x.opp)}</span><span class="pv-t"><b>${esc(x.opp.name)}</b><small>${st}</small></span><span class="pv-a">${act}</span></div>`; };
   $('#pv-list').innerHTML=(live.length?`<span class="qs-l">Games</span>${live.map(row).join('')}`:'')+(old.length?`<span class="qs-l">Finished</span>${old.map(row).join('')}`:'');
@@ -196,7 +197,7 @@ async function pvpNew(){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
     $('#pv-go').onclick=async()=>{ try{ const bx=await pvpBoxGet(pvpTid()); if(pvpOpenWith(bx,R.opp)) return toastS('You already have a game going with '+(opps.find(x=>x.tid===R.opp)||{}).name); }catch(e){}
       const rules={qlen:+R.qlen||420,mode:R.mode,pos:R.pos.slice(0,5).concat(R.dst),pack:{...R.pack},dst:R.mode==='gabe'?'legend':R.dst}, o=opps.find(x=>x.tid===R.opp);
       pvpBuild(rules,async team=>{ const g={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),v:1,created:Date.now(),status:'invited',time:R.time,wx:R.wx,rules,
-          a:Object.assign(pvpMe(),{team}),b:{tid:o.tid,name:o.name,logo:o.logo,team:null},next:'a',drives:[],score:{a:0,b:0}};
+          a:Object.assign(pvpMe(),{team}),b:{tid:o.tid,name:o.name,logo:o.logo,team:null},next:'a',drives:[],score:{a:0,b:0},toss:{}};
         try{ await pvpSave(g); await pvpBoxes(g); toastS('Invite sent to '+o.name); }catch(e){ toastS('Couldn’t send the invite'); } pvpHub(); }); }; };
   draw(); }
 function toastS(s){ let t=document.getElementById('pv-toast'); if(!t){ t=document.createElement('div'); t.id='pv-toast'; t.className='pv-toast'; document.body.appendChild(t); } t.textContent=s; t.classList.add('show'); clearTimeout(toastS.t); toastS.t=setTimeout(()=>t.classList.remove('show'),2400); }
@@ -241,9 +242,76 @@ async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return
     <span class="qs-l">Their terms</span>${pvpTermsHTML(g)}
     <div class="pv-acts"><button class="btn" id="pv-dec">Decline</button><button class="btn w" id="pv-acc">Accept · build my team</button></div></div>`;
   $('#pv-back').onclick=()=>pvpHub(); $('#pv-dec').onclick=()=>pvpDecline(id);
-  $('#pv-acc').onclick=()=>pvpBuild(g.rules,async team=>{ try{ const f=await pvpLoad(id); f.b=Object.assign(f.b,{team,name:ME.name,logo:ME.logo||f.b.logo}); f.status='active'; f.next='a'; await pvpSave(f); await pvpBoxes(f); toastS('Game on: their ball first');
+  $('#pv-acc').onclick=()=>pvpBuild(g.rules,async team=>{ try{ const f=await pvpLoad(id); f.b=Object.assign(f.b,{team,name:ME.name,logo:ME.logo||f.b.logo}); f.status='active'; f.next='a'; await pvpSave(f); await pvpBoxes(f); toastS(f.toss?'Game on: they call the toss':'Game on: their ball first');
       if(crossed){ try{ const c=await pvpLoad(crossed); if(c&&c.status==='invited'){ c.status='declined'; await pvpSave(c); await pvpBoxes(c,{turn:''}); } }catch(e){} } }catch(e){ toastS('Couldn’t accept'); } pvpHub(); }); }
 async function pvpDecline(id){ try{ const g=await pvpLoad(id); if(g&&g.status==='invited'){ g.status='declined'; await pvpSave(g); await pvpBoxes(g,{turn:''}); } }catch(e){ toastS('Couldn’t decline'); } pvpHub(); }
+/* ═══ THE COIN TOSS (user 12-10) ═══
+   New games only: an invite sent from v1053 on carries toss:{}, and a game without it keeps the inviter's ball first.
+   The manager who sent the invite calls heads or tails and the coin is flipped, 50/50. Whoever wins it chooses: receive,
+   and have the ball first, or defer, and have it to start the second half (the match reads toss.first at halftime). If the
+   other manager wins, the choice waits for him, and it's his move until he makes it. Each side sees the flip once on a
+   phone (remembered here), then the game opens as always.
+     toss {}                          nobody has called it: the inviter's move
+     toss {call,res,win}              called and flipped; win is the side ('a' or 'b') that chooses, and it's his move
+     toss {call,res,win,pick,first}   pick 'recv' or 'defer'; first is the side with the opening ball (g.next) */
+const pvpTossKey=id=>'gfl-pvp-toss-'+PVP_NS+'-'+id;
+/* this phone: 1 = has seen the coin land, 2 = has seen how it all came out */
+const pvpTossV=id=>{ try{ return +(localStorage.getItem(pvpTossKey(id))||0); }catch(e){ return 0; } };
+const pvpTossSeen=id=>pvpTossV(id)>=2;
+const pvpTossSaw=(id,v)=>{ if(pvpTossV(id)<(v||2)) try{ localStorage.setItem(pvpTossKey(id),String(v||2)); }catch(e){} };
+const PVP_HT={heads:'Heads',tails:'Tails'};
+function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(op.name);
+  screen('match');
+  const draw=(head,body,acts,face)=>{ $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Coin toss</b><span></span></div>
+    <div class="pv-toss"><div class="pv-tz-cr"><span class="pv-c">${crest(g.a)}</span><small>vs</small><span class="pv-c">${crest(g.b)}</span></div>
+      <div class="pv-tz-air"><div class="pv-coin" style="transform:rotateX(${face==='tails'?180:0}deg)"><i class="h">H</i><i class="t">T</i></div></div><span class="pv-tz-sh"></span>
+      <b class="pv-tz-h">${head}</b><p class="pv-tz-p">${body}</p><div class="pv-tz-a">${acts||''}</div></div></div>`;
+    $('#pv-back').onclick=()=>pvpHub(); };
+  /* the flip: up and over, eight and a half turns or eight, landing on res */
+  const flip=res=>new Promise(done=>{ const air=$('.pv-tz-air'), c=$('.pv-coin'), sh=$('.pv-tz-sh'); if(!c) return done();
+    c.style.transform='rotateX(0deg)'; void c.offsetWidth; air.classList.add('go'); sh.classList.add('go');
+    c.style.transition='transform 2.2s cubic-bezier(.15,.55,.35,1)'; c.style.transform=`rotateX(${8*360+(res==='tails'?180:0)}deg)`;
+    setTimeout(done,2350); });
+  const choose=async pick=>{ let f; try{ f=await pvpLoad(g.id); }catch(e){ return toastS('Couldn’t load the game'); }
+    if(!f||!f.toss||!f.toss.win||f.toss.win!==role||f.toss.pick){ return pvpOpen(g.id); }   /* already chosen (another phone) */
+    f.toss.pick=pick; f.toss.first=pick==='recv'?role:(role==='a'?'b':'a'); f.next=f.toss.first;
+    try{ await pvpSave(f,true); await pvpBoxes(f); }catch(e){ toastS('Couldn’t save that · try again'); return pvpOpen(g.id); }
+    pvpTossSaw(g.id); pvpOpen(g.id); };
+  const pickActs=`<button class="btn w" data-pk="recv">Receive</button><button class="btn" data-pk="defer">Defer</button>`;
+  const pickWire=()=>document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{ document.querySelectorAll('[data-pk]').forEach(x=>x.disabled=true); choose(b.dataset.pk); });
+  const pickBody='Receive and you have the ball first. Defer and you get it to start the second half.';
+  const callBy=role==='a'?'You':'They';
+  const resLine=t=>(t.win===role?'You':'They')+' won the toss';
+  /* nobody has called it */
+  if(!T.call){
+    if(role!=='a') return draw('Waiting on the toss',`${oN} sent the invite, so they call it.`,'<button class="btn" id="pv-tz-bk">Back to games</button>'),$('#pv-tz-bk').onclick=()=>pvpHub();
+    draw('Call it','You sent the invite, so you call heads or tails.','<button class="btn w" data-call="heads">Heads</button><button class="btn w" data-call="tails">Tails</button>');
+    document.querySelectorAll('[data-call]').forEach(b=>b.onclick=async()=>{ document.querySelectorAll('[data-call]').forEach(x=>x.disabled=true);
+      let f; try{ f=await pvpLoad(g.id); }catch(e){ toastS('Couldn’t load the game'); return pvpOpen(g.id); }
+      if(!f||!f.toss||f.toss.call) return pvpOpen(g.id);   /* called on another phone */
+      const call=b.dataset.call, res=Math.random()<.5?'heads':'tails', win=call===res?'a':'b';
+      f.toss={call,res,win}; if(win==='b') f.next='b';
+      /* saved before the coin lands, so closing the app mid-flip can't flip it again */
+      let ok=true; try{ await pvpSave(f,true); await pvpBoxes(f); }catch(e){ ok=false; }
+      if(!ok){ toastS('Couldn’t save the toss · try again'); return pvpOpen(g.id); }
+      $('.pv-tz-h').textContent='You called '+PVP_HT[call].toLowerCase(); $('.pv-tz-p').textContent=' '; $('.pv-tz-a').innerHTML='';
+      await flip(res); g.toss=f.toss; g.next=f.next;
+      if(win==='a'){ draw('You won the toss','It’s '+PVP_HT[res].toLowerCase()+'. '+pickBody,pickActs,res); pickWire(); }
+      else { pvpTossSaw(g.id,1); draw('They won the toss','It’s '+PVP_HT[res].toLowerCase()+'. '+oN+' will choose to receive or defer.','<button class="btn" id="pv-tz-bk">Back to games</button>',res); $('#pv-tz-bk').onclick=()=>pvpHub(); } });
+    return; }
+  /* called, not yet chosen */
+  if(!T.pick){
+    const wait=()=>{ draw('They won the toss','It’s '+PVP_HT[T.res].toLowerCase()+'. '+oN+' will choose to receive or defer.','<button class="btn" id="pv-tz-bk">Back to games</button>',T.res); $('#pv-tz-bk').onclick=()=>pvpHub(); };
+    if(T.win!==role){ if(pvpTossV(g.id)>=1) return wait(); draw(callBy+' called '+PVP_HT[T.call].toLowerCase(),' ','',null); pvpTossSaw(g.id,1); return void flip(T.res).then(wait); }
+    const show=()=>{ draw('You won the toss',(role==='b'?oN+' called '+PVP_HT[T.call].toLowerCase()+'. ':'')+'It’s '+PVP_HT[T.res].toLowerCase()+'. '+pickBody,pickActs,T.res); pickWire(); };
+    if(pvpTossV(g.id)>=1||role==='a') return show();
+    draw(callBy+' called '+PVP_HT[T.call].toLowerCase(),' ','',null); pvpTossSaw(g.id,1); flip(T.res).then(show); return; }
+  /* chosen: the flip once on this phone, then the game */
+  const fst=T.first===role, how='It’s '+PVP_HT[T.res].toLowerCase()+'. '+(T.win===role?'You':oN)+' chose to '+(T.pick==='recv'?'receive':'defer')+'.';
+  const recap=()=>{ draw(resLine(T),how+' '+(fst?'Your ball first.':'Their ball first.'),'<button class="btn w" id="pv-tz-go">'+(fst?'Play':'Start')+'</button>',T.res);
+    $('#pv-tz-go').onclick=()=>{ pvpTossSaw(g.id); pvpOpen(g.id); }; };
+  if(pvpTossV(g.id)>=1) return recap();
+  draw(callBy+' called '+PVP_HT[T.call].toLowerCase(),' ','',null); pvpTossSaw(g.id,1); flip(T.res).then(recap); }
 async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpLeave(g);
   const role=pvpRoleOf(g), me=g[role], op=g[role==='a'?'b':'a'];
   if(g.status==='active'){ const e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===g.id); if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me').catch(()=>{}); }   /* a stale entry heals on opening */
@@ -251,6 +319,7 @@ async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return t
      manager's list saying it was still ours, so both sides waited on each other. Once a drive, from this phone (user 12-03) */
   if(g.status==='active'&&g.next!==role){ const k='gfl-pvp-oppfix-'+PVP_NS+'-'+g.id, n=(g.drives||[]).length; let had=-1; try{ had=+(localStorage.getItem(k)||-1); }catch(e){}
     if(had!==n) pvpBoxes(g,null,'opp').then(()=>{ try{ localStorage.setItem(k,String(n)); }catch(e){} }).catch(()=>{}); }
+  if(g.status==='active'&&g.toss&&!(g.toss.pick&&pvpTossSeen(g.id))) return pvpToss(g,role);
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};

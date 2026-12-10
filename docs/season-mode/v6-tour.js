@@ -152,10 +152,17 @@ function tMvp(T){ return tLeaders(T).P.filter(p=>p.g>0).map(p=>Object.assign({pt
 /* what the history keeps of him (12-10): enough for Seasons History with no read of the games */
 function tMvpRec(T){ const m=tMvp(T)[0]; if(!m) return null; const tm=T.teams[m.tid]||{};
   return {id:m.id,n:m.n,pos:m.pos,season:m.season,r:m.r,tid:m.tid,team:tm.name||'',logo:tm.logo||null,pts:Math.round(m.pts*10)/10,g:m.g,line:typeof shLines==='function'?shLines(m,m)[0]:''}; }
-function tMvpHTML(T){ const L=tMvp(T), m=L[0]; if(!m) return ''; const done=T.status==='done', tm=T.teams[m.tid]||{name:'?'}, f1=v=>v.toFixed(1), me=pvpTid();
-  const ln=typeof shLines==='function'?shLines(m,m)[0]:'', pn=r=>String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n;
-  return `<div class="lead tr-mvp${done?' gold':''}${m.tid===me?' me':''}" style="--p:${done?'#F0CE26':tColOf(m.tid)||'#5b6270'}"><img class="ph" src="${SHOT(m.id)}" alt=""><div class="tx"><span class="tag">${done?'Tournament MVP':'MVP race · leader'}</span><b>${esc(m.n)}</b><small>${esc(m.pos+' · '+tm.name+' · '+m.g+' game'+(m.g===1?'':'s'))}</small><span class="big">${f1(m.pts)}<span>pts${ln?' · '+esc(ln):''}</span></span></div></div>`
-    +(!done&&L.length>1?`<div class="tr-mvp-n">${L.slice(1,3).map((r,i)=>`${i+2}. ${esc(pn(r))} <b>${f1(r.pts)}</b>`).join(' · ')}</div>`:''); }
+/* (12-10 restyle) the photo with his team's badge on the corner, his name and position, then the numbers in a row of cells;
+   while it's on, 2nd and 3rd as two short rows under it */
+function tMvpHTML(T){ const L=tMvp(T), m=L[0]; if(!m) return ''; const done=T.status==='done', tm=T.teams[m.tid]||{name:'?'}, f1=v=>v.toFixed(1), n0=v=>(v||0).toLocaleString(), me=pvpTid();
+  const pn=r=>String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n;
+  const S=m.pos==='QB'?[[m.py,'Pass yds'],[m.ptd,'Pass TD']]:m.pos==='RB'?[[m.ry,'Rush yds'],[m.rushtd,'Rush TD']]:[[m.recy,'Rec yds'],[m.rtd,'Rec TD']];
+  const cells=[[f1(m.pts),'Points'],...S.map(([v,l])=>[n0(v),l]),[m.g,m.g===1?'Game':'Games']];
+  return `<div class="tmv${done?' gold':''}${m.tid===me?' me':''}" style="--p:${done?'#F0CE26':tColOf(m.tid)||'#5b6270'}">
+    <div class="tmv-h"><span class="tmv-ph"><img src="${SHOT(m.id)}" alt=""><span class="tmv-bd">${crest(tm)}</span></span>
+      <div class="tmv-tx"><span class="tag">${done?'Tournament MVP':'MVP race · leader'}</span><b>${esc(m.n)}</b><small>${esc(m.pos+' · '+tm.name)}</small></div></div>
+    <div class="tmv-st">${cells.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${!done&&L.length>1?`<div class="tmv-nx">${L.slice(1,3).map((r,k)=>`<div${r.tid===me?' class="me"':''}><span class="rk">${k+2}</span><img src="${SHOT(r.id)}" alt=""><span class="tmv-nn"><b>${esc(pn(r))}</b><small>${esc(r.pos+' · '+tAbOf(T,r.tid))}</small></span><em>${f1(r.pts)}</em></div>`).join('')}</div>`:''}</div>`; }
 
 /* ═══ THE STORE ═══ */
 let TOUR_BTX=null, TOUR=null, TOUR_OK=false, TOUR_AT=0, TOUR_BUSY=false, TOUR_TAB=null, TOUR_SORT={tab:'pass',k:-1}, TOUR_SEL=null, TOUR_ORDER=null;
@@ -275,7 +282,7 @@ async function tourHistHTML(){ if(!TOUR_OK) await tourGet();
   const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s&&!all.some(h=>h.id===s.id)) all.push(s); }
   all.sort((a,b)=>(b.done||0)-(a.done||0));
   const row=s=>{ const m=s.mvp, x=s.pl&&s.pl[me], c=s.champ||{};
-    return `<div class="hs-row"><div class="hs-on"><span class="hs-cr">${crest(c)}</span><canvas class="trophy"></canvas>${m?`<span class="hs-ph"><img src="${SHOT(m.id)}" alt=""><i>MVP</i></span>`:'<span></span>'}</div>
+    return `<div class="hs-row"><div class="hs-on"><span class="hs-cr">${crest(c)}</span><canvas class="trophy"></canvas>${m?`<span class="hs-ph"><img src="${SHOT(m.id)}" alt=""><i>MVP</i><span class="hs-bd">${crest({name:m.team,logo:m.logo})}</span></span>`:'<span></span>'}</div>
       <div class="hs-plank"></div><div class="hs-plate"><span class="tag">Tournament · ${s.size} teams · ${troDay(s.done)}</span><b>${esc(c.name||'Champion')}</b>
       ${s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc((s.opp&&s.opp.name)||'')}</em>`:''}
       ${m?`<span class="hs-m">MVP · <b>${esc(m.n)}</b> · ${m.pos} · ${esc(m.team)}<br>${m.pts} pts${m.line?' · '+esc(m.line):''}</span>`:''}</div>

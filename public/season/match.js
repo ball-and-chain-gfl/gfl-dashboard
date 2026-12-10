@@ -371,13 +371,16 @@ function makeMatch(){
     let sp=1, skip=false, wake=null; const old=$('#rpbar'); if(old) old.remove();
     const bar=document.createElement('div'); bar.id='rpbar'; bar.innerHTML='<span class="rp-l"></span><button class="btn" id="rp-sp">2×</button><button class="btn" id="rp-sk">Skip</button>'; $('#fw').appendChild(bar);
     bar.querySelector('#rp-sp').onclick=()=>{ sp=sp===1?2:1; bar.querySelector('#rp-sp').textContent=sp===1?'2×':'1×'; GAME.filmSpeed(sp); };
-    bar.querySelector('#rp-sk').onclick=()=>{ skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
+    /* (user 12-10) THE TOUCHDOWN LOCK: the side that gave it up can't skip the scoring play. Skip still skips the rest of the
+       drive, but the touchdown always plays, and Skip stays off until the celebration is done. A spectator can skip it all. */
+    const lockTD=!P.spec, sk=bar.querySelector('#rp-sk'); let locked=false; const lock=on=>{ locked=on; sk.disabled=on; };
+    sk.onclick=()=>{ if(locked) return; skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
     const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length, NP=d.plays.filter(p=>p.kind!=='two').length;
-    for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i];
-      if(!skip){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(p.kind==='two'?' · two-point try':' · play '+(i+1)+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(p.kind==='two'?'Two-point try':P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
+    for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i], tdL=lockTD&&p.kind==='td';
+      if(!skip||tdL){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(p.kind==='two'?' · two-point try':' · play '+(i+1)+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(p.kind==='two'?'Two-point try':P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
-        if(film&&!skip) await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); });
-        else if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
+        if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); }); if(tdL) lock(false); }
+        else if(!skip||tdL){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
       if(!own&&p.kind!=='two') MATCH.cpuTick(p.s||5,p); }
     if(GAME.filmPlaying()) GAME.filmAbort(); bar.remove(); $('#res').className='result'; view('sim'); driveBar(false);
     replayEnd(d,rOf(d,q0),P,b0,tos0,q0); }
@@ -494,7 +497,7 @@ function makeMatch(){
     if(M.q===4&&M.score[0]===M.score[1]){ const first=Math.random()<.5?'a':'b'; M.otS={n:1,playoff:true,college:true,first,had:{a:0,b:0}}; M.ot=true; M.clock=0; M.stop=false; M.run=false; M.tos=1; M.otos=1; bug();
       if(P.mine) pvpSend(first,75,{ot:true});
       return banner({art:'kick',tag:'Overtime',title:M.score[0]+' – '+M.score[1],sub:(first===P.role?'They win the toss and defend first: your ball. ':'You win the toss and defend first. ')+'College rules: each team gets the ball on the other\'s 25. Outscore them and it\'s over.',btn:first===P.role?'Your ball':'Their ball'},()=>{ if(first===P.role) myDrive(75); else pvpWait(); }); }
-    if(M.q===2){ M.q=3; M.clock=QLEN; M.stop=false; M.tos=3; M.otos=3; bug(); const rcv='b';   /* the side that didn't have the ball first */
+    if(M.q===2){ M.q=3; M.clock=QLEN; M.stop=false; M.tos=3; M.otos=3; bug(); const T0=P.doc&&P.doc.toss, rcv=T0&&T0.first?oppR(T0.first):'b';   /* the side that didn't have the ball first (the coin toss's, from 12-10) */
       if(P.mine) pvpSend(rcv,25);
       return banner({art:'kick',tag:'Halftime',title:`${M.score[0]} – ${M.score[1]}`,sub:rcv===P.role?'You get the ball to start the second half.':'They get the ball to start the second half.',btn:'Second half'},()=>{ if(rcv===P.role) myDrive(25); else pvpWait(); }); }
     M.q=5; bug(); if(P.mine) pvpSend(oppR(P.role),25,{done:true}); final(); }
