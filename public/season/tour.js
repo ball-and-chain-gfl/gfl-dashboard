@@ -145,6 +145,14 @@ function tLeaders(T){ const P={}, D={};
         const s=P[key]||(P[key]=Object.assign({key,tid,id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,g:0},Object.fromEntries(T_PK.map(k=>[k,0]))));
         s.g++; T_PK.forEach((k,j)=>{ if(k==='long') s.long=Math.max(s.long,a[j]||0); else s[k]+=a[j]||0; }); }); }); });
   return {P:Object.values(P),D:Object.values(D)}; }
+/* THE TOURNAMENT MVP (user 12-10): the Season MVP's fantasy points (shScore) over every tournament game, any team's five.
+   While it's on, the Leaders tab leads with the race; when it's done, the champion's page names him. */
+const tPts=s=>typeof shScore==='function'?shScore(s):(s.py||0)/25+(s.ptd||0)*4-(s.int||0)*2+(s.ry||0)/10+(s.rushtd||0)*6+(s.recy||0)/10+(s.rtd||0)*6+(s.rec||0)*.5-(s.fum||0)*2;
+function tMvp(T){ return tLeaders(T).P.filter(p=>p.g>0).map(p=>Object.assign({pts:tPts(p)},p)).filter(p=>p.pts>0).sort((a,b)=>b.pts-a.pts); }
+function tMvpHTML(T){ const L=tMvp(T), m=L[0]; if(!m) return ''; const done=T.status==='done', tm=T.teams[m.tid]||{name:'?'}, f1=v=>v.toFixed(1), me=pvpTid();
+  const ln=typeof shLines==='function'?shLines(m,m)[0]:'', pn=r=>String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n;
+  return `<div class="lead tr-mvp${done?' gold':''}${m.tid===me?' me':''}" style="--p:${done?'#F0CE26':tColOf(m.tid)||'#5b6270'}"><img class="ph" src="${SHOT(m.id)}" alt=""><div class="tx"><span class="tag">${done?'Tournament MVP':'MVP race · leader'}</span><b>${esc(m.n)}</b><small>${esc(m.pos+' · '+tm.name+' · '+m.g+' game'+(m.g===1?'':'s'))}</small><span class="big">${f1(m.pts)}<span>pts${ln?' · '+esc(ln):''}</span></span></div></div>`
+    +(!done&&L.length>1?`<div class="tr-mvp-n">${L.slice(1,3).map((r,i)=>`${i+2}. ${esc(pn(r))} <b>${f1(r.pts)}</b>`).join(' · ')}</div>`:''); }
 
 /* ═══ THE STORE ═══ */
 let TOUR_BTX=null, TOUR=null, TOUR_OK=false, TOUR_AT=0, TOUR_BUSY=false, TOUR_TAB=null, TOUR_SORT={tab:'pass',k:-1}, TOUR_SEL=null, TOUR_ORDER=null;
@@ -408,7 +416,7 @@ function tBracketTab(T){ const adm=tourAdmin();
     return `<div class="sh">Seeds</div>${tTeamsList(T,true)}<button class="btn w tr-act" id="tr-lock">Lock the bracket</button><button class="btn tr-act" id="tr-cancel">Cancel tournament</button>`; }
   if(T.status==='groups'){ const P=Object.assign({},T,{seeds:tGroupSeeds(T)}), v=tBracketView(P,true); return tBracketHero(P,true)+'<!--/hero-->'+v.pills+v.list+'<div class="sh">Full <b>bracket</b></div>'+v.tree; }
   const champ=T.status==='done'?T.teams[T.champ]:null, s=champ?tSummary(T):null;
-  return (champ?`<div class="tr-champ">${sceneImg('champ')}<canvas class="trophy big"></canvas><span class="tag">Champions</span><div class="tr-cw">${crest(champ)}<b>${esc(champ.name)}</b></div>${s&&s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc(s.opp.name)}</em>`:''}${tPrize(T.prize)?`<span class="tr-won">+${tPrizeTxt(T)} GFL Bucks</span>`:''}</div>`:'')
+  return (champ?`<div class="tr-champ">${sceneImg('champ')}<canvas class="trophy big"></canvas><span class="tag">Champions</span><div class="tr-cw">${crest(champ)}<b>${esc(champ.name)}</b></div>${s&&s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc(s.opp.name)}</em>`:''}${tPrize(T.prize)?`<span class="tr-won">+${tPrizeTxt(T)} GFL Bucks</span>`:''}</div>`+tMvpHTML(T):'')
     +(champ?'':tBracketHero(T,false))+'<!--/hero-->'+(v=>`${champ?'<div class="sh">Playoff <b>bracket</b></div>':''}${v.pills}${v.list}<div class="sh">Full <b>bracket</b></div>${v.tree}`)(tBracketView(T,false))+(adm&&T.status==='done'?'<button class="btn w tr-act" id="tr-new">Start new tournament</button>':''); }
 /* ═══ THE BRACKET (user 12-03: "make it look good and usable") ═══
    On a phone a bracket is two things: the games of one round, big enough to read and act on, and the shape of the whole
@@ -511,7 +519,7 @@ function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid
     recv:{rows:P.filter(p=>p.rec>0),cols:[['Yds',p=>p.recy],['Rec',p=>p.rec],['Tgt',p=>p.tgt],['Avg',p=>p.recy/p.rec,p=>f1(p.recy/p.rec)],['TD',p=>p.rtd]]},
     def:{rows:D.filter(d=>d.g>0),cols:[['Sacks',d=>d.sk],['Int',d=>d.int],['Fum',d=>d.fum],['PA/g',d=>-(d.pg?d.pa/d.pg:0),d=>f1(d.pg?d.pa/d.pg:0)]]}}[tab];
   const by=TOUR_SORT.k<0?0:TOUR_SORT.k, cols=V.cols, rows=V.rows.slice().sort((a,b)=>cols[by][1](b)-cols[by][1](a)), isP=tab!=='def';
-  if(!rows.length) return tLeadersHero(T)+pills+'<div class="lg-empty">No games played yet</div>';
+  if(!rows.length) return tLeadersHero(T)+tMvpHTML(T)+pills+'<div class="lg-empty">No games played yet</div>';
   const pn=r=>String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n, sub=r=>isP?r.pos+' · '+nm(r.tid).name:r.dst?r.dst.season+' '+r.dst.n:'';
   const c=cols[by], val=r=>(c[2]||c[1])(r);
   const pod=(r,rk)=>!r?'<div class="pd empty"></div>':`<div class="pd pd${rk}${r.tid===me?' me':''}"><span class="pd-rk">${rk}</span>
@@ -519,4 +527,4 @@ function tLeadersHTML(T){ const {P,D}=tLeaders(T), f1=v=>v.toFixed(1), me=pvpTid
     <b>${esc(isP?pn(r):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):(r.dst?r.dst.season+' '+r.dst.n:''))}</small><em>${val(r)}</em><span class="pd-l">${c[0]}</span></div>`;
   const tbl=`<div class="tbl tl-tbl" style="--n:${cols.length}"><div class="tr th"><span>#</span><span>${isP?'Player':'Team'}</span>${cols.map((x,j)=>`<button data-ts="${j}" class="${j===by?'on':''}">${x[0]}</button>`).join('')}</div>
     ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.tid===me?' me':''}" style="--p:${tColOf(r.tid)||'#5b6270'}" data-tcol="${r.tid}"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?`<img class="tl-ph" src="${SHOT(r.id)}" alt="">`:crest(nm(r.tid))}<span><b>${esc(isP?lastN(r.n):nm(r.tid).name)}</b><small>${esc(isP?r.pos+' · '+tAbOf(T,r.tid):sub(r))}</small></span></span>${cols.map((x,j)=>`<span class="${j===by?'on':''}">${(x[2]||x[1])(r)}</span>`).join('')}</div>`).join('')}</div>`;
-  return tLeadersHero(T)+pills+`<div class="ld-pod">${pod(rows[1],2)}${pod(rows[0],1)}${pod(rows[2],3)}</div><div class="sh">All <b>${TT.find(t=>t[0]===tab)[1].toLowerCase()}</b></div>`+tbl; }
+  return tLeadersHero(T)+tMvpHTML(T)+pills+`<div class="ld-pod">${pod(rows[1],2)}${pod(rows[0],1)}${pod(rows[2],3)}</div><div class="sh">All <b>${TT.find(t=>t[0]===tab)[1].toLowerCase()}</b></div>`+tbl; }
