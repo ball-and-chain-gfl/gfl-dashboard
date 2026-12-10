@@ -246,8 +246,9 @@ async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return
       if(crossed){ try{ const c=await pvpLoad(crossed); if(c&&c.status==='invited'){ c.status='declined'; await pvpSave(c); await pvpBoxes(c,{turn:''}); } }catch(e){} } }catch(e){ toastS('Couldn’t accept'); } pvpHub(); }); }
 async function pvpDecline(id){ try{ const g=await pvpLoad(id); if(g&&g.status==='invited'){ g.status='declined'; await pvpSave(g); await pvpBoxes(g,{turn:''}); } }catch(e){ toastS('Couldn’t decline'); } pvpHub(); }
 /* ═══ THE COIN TOSS (user 12-10) ═══
-   New games only: an invite sent from v1053 on carries toss:{}, and a game without it keeps the inviter's ball first.
-   The manager who sent the invite calls heads or tails and the coin is flipped, 50/50. Whoever wins it chooses: receive,
+   New games only: an invite sent from v1053 on carries toss:{}, and a game without it keeps the inviter's ball first. A
+   tournament game made from v1054 on has one too, toss:{by:'seed'|'home'}: side a calls it there, the higher seed in the
+   knockout rounds, the home team (picked at random) in a group. The manager who sent the invite calls heads or tails and the coin is flipped, 50/50. Whoever wins it chooses: receive,
    and have the ball first, or defer, and have it to start the second half (the match reads toss.first at halftime). If the
    other manager wins, the choice waits for him, and it's his move until he makes it. Each side sees the flip once on a
    phone (remembered here), then the game opens as always.
@@ -284,13 +285,14 @@ function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(o
   const resLine=t=>(t.win===role?'You':'They')+' won the toss';
   /* nobody has called it */
   if(!T.call){
-    if(role!=='a') return draw('Waiting on the toss',`${oN} sent the invite, so they call it.`,'<button class="btn" id="pv-tz-bk">Back to games</button>'),$('#pv-tz-bk').onclick=()=>pvpHub();
-    draw('Call it','You sent the invite, so you call heads or tails.','<button class="btn w" data-call="heads">Heads</button><button class="btn w" data-call="tails">Tails</button>');
+    const why=T.by==='seed'?'the higher seed':T.by==='home'?'the home team':null;
+    if(role!=='a') return draw('Waiting on the toss',why?`They’re ${why}, so they call it.`:`${oN} sent the invite, so they call it.`,'<button class="btn" id="pv-tz-bk">Back to games</button>'),$('#pv-tz-bk').onclick=()=>pvpHub();
+    draw('Call it',why?`You’re ${why}, so you call heads or tails.`:'You sent the invite, so you call heads or tails.','<button class="btn w" data-call="heads">Heads</button><button class="btn w" data-call="tails">Tails</button>');
     document.querySelectorAll('[data-call]').forEach(b=>b.onclick=async()=>{ document.querySelectorAll('[data-call]').forEach(x=>x.disabled=true);
       let f; try{ f=await pvpLoad(g.id); }catch(e){ toastS('Couldn’t load the game'); return pvpOpen(g.id); }
       if(!f||!f.toss||f.toss.call) return pvpOpen(g.id);   /* called on another phone */
       const call=b.dataset.call, res=Math.random()<.5?'heads':'tails', win=call===res?'a':'b';
-      f.toss={call,res,win}; if(win==='b') f.next='b';
+      f.toss=Object.assign({},f.toss,{call,res,win}); if(win==='b') f.next='b';
       /* saved before the coin lands, so closing the app mid-flip can't flip it again */
       let ok=true; try{ await pvpSave(f,true); await pvpBoxes(f); }catch(e){ ok=false; }
       if(!ok){ toastS('Couldn’t save the toss · try again'); return pvpOpen(g.id); }

@@ -83,7 +83,8 @@ function tTree(T){ const N=T.seeds.length, P=tBracketP(N), pos=T_POS[P], sd=s=>s
   return R; }
 function tRoundName(R,r){ const n=R[r].length*2; if(r===0&&R[0].some(m=>m.bye)) return 'First round'; return n===2?'Final':n===4?'Semifinals':n===8?'Quarterfinals':'Round of '+n; }
 function tGameLabel(T,G){ if(G.grp!=null) return 'Group '+'ABCD'[G.grp]; try{ return tRoundName(tTree(T),G.r); }catch(e){ return 'Tournament'; } }
-/* a game: the higher seed is the home team and has the ball first; the time and the weather are rolled for every game */
+/* a game: the higher seed is the home team (side a) and calls the coin toss (12-10; before, it had the ball first). A group game
+   has no seeds yet, so its home team is picked at random; the time and the weather are rolled for every game */
 function tMkG(T,k,a,b,x,now){ const tm=['day','dusk','night'][Math.floor(Math.random()*3)], q=Math.random(), wx=q<.6?'clear':q<.85?'rain':'snow';
   return Object.assign({k,id:'tr'+T.id+k.replace('-','x'),a,b,time:tm,wx,at:now,due:now+TOUR_DUE},x||{}); }
 /* the bracket fills: start it once the last team is in */
@@ -180,7 +181,7 @@ async function tourWrite(fn){ for(let k=0;k<5;k++){ const T=await pvpGet(tourDoc
   throw new Error('busy'); }
 /* a game's head-to-head document, made only if it isn't there yet; both managers' lists get it */
 function tPvpDoc(T,G){ const side=t=>{ const x=T.teams[t]; return {tid:x.tid,name:x.name,logo:x.logo||null,team:x.team}; };
-  return {id:G.id,v:1,created:Date.now(),status:'active',time:G.time,wx:G.wx,rules:T.rules,a:side(G.a),b:side(G.b),next:'a',drives:[],score:{a:0,b:0},tour:{id:T.id,k:G.k,lab:tGameLabel(T,G)}}; }
+  return {id:G.id,v:1,created:Date.now(),status:'active',time:G.time,wx:G.wx,rules:T.rules,a:side(G.a),b:side(G.b),next:'a',drives:[],score:{a:0,b:0},tour:{id:T.id,k:G.k,lab:tGameLabel(T,G)},toss:{by:G.grp!=null?'home':'seed'}}; }
 async function tMake(T,G){ const g=tPvpDoc(T,G);
   const r=await fetch(pvpUrl(PVP_NS+'_'+g.id)+'&currentDocument.exists=false',{method:'PATCH',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({fields:{kind:{stringValue:PVP_NS},j:{stringValue:JSON.stringify(g)},at:{stringValue:String(Date.now())}}})});
@@ -415,7 +416,7 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
 function tYoursHTML(T,groups){ const me=pvpTid(), now=Date.now(), mine=(T.games||[]).filter(g=>!g.res&&(g.a===me||g.b===me)&&(groups?g.grp!=null:g.grp==null)); if(!mine.length) return '';
   const left=G=>{ const h=Math.max(0,Math.ceil((G.due-now)/36e5)); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };
   return `<div class="tr-yours"><div class="sh">Your <b>games</b></div><div class="pv-list">${mine.map(G=>{ const op=T.teams[G.a===me?G.b:G.a]||{}, e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===G.id), yours=!e||e.turn===me;
-    return `<div class="pv-g${yours?' you':''}"><span class="pv-c">${crest(op)}</span><span class="pv-t"><b>${esc(op.name||'')}</b><small>${tGameLabel(T,G)} · ${yours?'Your move':'Their move'} · ${left(G)}</small></span><span class="pv-a"><button class="btn${yours?' w':''}" data-play="${G.k}">${yours?'Play':'Watch'}</button></span></div>`; }).join('')}</div></div>`; }
+    return `<div class="pv-g${yours?' you':''}"><span class="pv-c">${crest(op)}</span><span class="pv-t"><b>${esc(op.name||'')}</b><small>${tGameLabel(T,G)} · ${e&&e.toss?(yours?'Coin toss · your call':'Coin toss'):yours?'Your move':'Their move'} · ${left(G)}</small></span><span class="pv-a"><button class="btn${yours?' w':''}" data-play="${G.k}">${yours?'Play':'Watch'}</button></span></div>`; }).join('')}</div></div>`; }
 function tTeamsList(T,seeding){ const ids=seeding?TOUR_ORDER:T.invite==='direct'?(T.invited||[]):T.order, me=pvpTid();
   const nm=t=>T.teams[t]||(seeding?null:[pvpMe(),...pvpTeams()].find(o=>o.tid===t))||{name:'Team '+t};
   return `<div class="pv-list${seeding?' tr-seed':''}">${ids.map((t,i)=>{ const x=nm(t), inn=!!T.teams[t];
