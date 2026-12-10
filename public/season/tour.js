@@ -275,12 +275,12 @@ async function tourHistHTML(){ if(!TOUR_OK) await tourGet();
   const T=TOUR, me=pvpTid(), all=[...((T&&T.hist)||[])]; if(T&&T.status==='done'){ const s=tSummary(T); if(s&&!all.some(h=>h.id===s.id)) all.push(s); }
   all.sort((a,b)=>(b.done||0)-(a.done||0));
   const row=s=>{ const m=s.mvp, x=s.pl&&s.pl[me], c=s.champ||{};
-    return `<div class="wc-row"><div class="wc-on"><span class="wc-cr">${crest(c)}</span><canvas class="trophy"></canvas>${m?`<span class="wc-ph"><img src="${SHOT(m.id)}" alt=""><i>MVP</i></span>`:'<span></span>'}</div>
-      <div class="wc-plank"></div><div class="wc-plate"><span class="tag">Tournament · ${s.size} teams · ${troDay(s.done)}</span><b>${esc(c.name||'Champion')}</b>
+    return `<div class="hs-row"><div class="hs-on"><span class="hs-cr">${crest(c)}</span><canvas class="trophy"></canvas>${m?`<span class="hs-ph"><img src="${SHOT(m.id)}" alt=""><i>MVP</i></span>`:'<span></span>'}</div>
+      <div class="hs-plank"></div><div class="hs-plate"><span class="tag">Tournament · ${s.size} teams · ${troDay(s.done)}</span><b>${esc(c.name||'Champion')}</b>
       ${s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc((s.opp&&s.opp.name)||'')}</em>`:''}
-      ${m?`<span class="wc-m">MVP · <b>${esc(m.n)}</b> · ${m.pos} · ${esc(m.team)}<br>${m.pts} pts${m.line?' · '+esc(m.line):''}</span>`:''}</div>
-      ${x?`<div class="wc-you">You · ${esc(x.p)} · ${x.rec}</div>`:''}</div>`; };
-  return `<div class="wc"><div class="wc-top"><span class="wc-name">Tournament champions</span></div><div class="wc-in">${all.length?all.map(row).join(''):'<div class="wc-none">No tournaments finished yet</div>'}</div><div class="wc-foot"></div></div>`; }
+      ${m?`<span class="hs-m">MVP · <b>${esc(m.n)}</b> · ${m.pos} · ${esc(m.team)}<br>${m.pts} pts${m.line?' · '+esc(m.line):''}</span>`:''}</div>
+      ${x?`<div class="hs-you">You · ${esc(x.p)} · ${x.rec}</div>`:''}</div>`; };
+  return `<div class="hs-case"><div class="hs-top"><span class="hs-name">Tournament champions</span></div><div class="hs-in">${all.length?all.map(row).join(''):'<div class="hs-none">No tournaments finished yet</div>'}</div><div class="hs-foot"></div></div>`; }
 
 /* ═══ THE MENU TILE ═══ */
 function tourTile(){ if(!TOUR_OK) return ''; const T=TOUR, live=tourLive(T), adm=tourAdmin();

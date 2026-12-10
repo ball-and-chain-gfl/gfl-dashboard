@@ -757,15 +757,15 @@ function trophyCaseHTML(back){ const tabs=[['tour','Tournaments'],['h2h','Head t
 const troDay=t=>new Date(t||Date.now()).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
 /* your seasons on the shelf: a title's gold cup, the final's silver, another playoff exit's bronze, a plaque with the record
    for a season that missed the playoffs; under it the brass plate, the five and the leaders */
-function seasonShelfHTML(S){ const cup=t=>!t.kind?'<canvas class="trophy"></canvas>':t.fin==='Runner-up'?'<canvas class="trophy sv"></canvas>':t.po?'<canvas class="trophy bz"></canvas>':`<span class="ss-plq">${t.rec}</span>`;
-  const row=t=>`<div class="wc-row"><div class="wc-on"><span class="wc-cr">${crest({name:t.name,logo:t.logo})}</span>${cup(t)}${t.mvp?`<span class="wc-ph"><img src="${SHOT(t.mvp.id)}" alt=""><i>MVP</i></span>`:'<span></span>'}</div>
-    <div class="wc-plank"></div><div class="wc-plate"><span class="tag">${esc(t.league)} · ${t.teams} teams · ${troDay(t.at)}</span><b>${esc(t.name)}</b>
+function seasonShelfHTML(S){ const cup=t=>!t.kind?'<canvas class="trophy"></canvas>':t.fin==='Runner-up'?'<canvas class="trophy sv"></canvas>':t.po?'<canvas class="trophy bz"></canvas>':`<span class="hs-plq">${t.rec}</span>`;
+  const row=t=>`<div class="hs-row"><div class="hs-on"><span class="hs-cr">${crest({name:t.name,logo:t.logo})}</span>${cup(t)}${t.mvp?`<span class="hs-ph"><img src="${SHOT(t.mvp.id)}" alt=""><i>MVP</i></span>`:'<span></span>'}</div>
+    <div class="hs-plank"></div><div class="hs-plate"><span class="tag">${esc(t.league)} · ${t.teams} teams · ${troDay(t.at)}</span><b>${esc(t.name)}</b>
     <em>${!t.kind?'Champions':esc(t.fin)}${t.kind&&!t.po&&t.place?' · '+ordinal(t.place)+' of '+t.teams:''} · ${t.rec}${t.pf!=null?` · ${t.pf}–${t.pa} pts`:''}</em>
     ${t.final?`<em>Won the final ${t.final.m}–${t.final.t} over ${esc(t.final.opp)}</em>`:t.out?`<em>${t.fin==='Runner-up'?'Lost the final':'Lost'} ${t.out.m}–${t.out.t} to ${esc(t.out.opp)}</em>`:''}
-    ${t.mvp?`<span class="wc-m">Season MVP · <b>${esc(t.mvp.n)}</b> · ${t.mvp.pos} · ${t.mvp.r}<br>${esc((t.mvp.lines||[])[0]||'')}</span>`:''}</div>
-    ${t.roster&&t.roster.length?`<div class="tro-five ss-five">${t.roster.map(p=>`<div class="t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>`:''}
-    ${t.leaders&&t.leaders.length?`<div class="ss-ld">${t.leaders.map(l=>`<span><b>${l.v}</b> ${l.l} · ${esc(lastN(l.n))}</span>`).join('')}</div>`:''}</div>`;
-  return `<div class="wc ss"><div class="wc-top"><span class="wc-name">Your seasons</span></div><div class="wc-in">${S.length?S.map(row).join(''):'<div class="wc-none">No seasons finished yet. Finish one and it goes on the shelf.</div>'}</div><div class="wc-foot"></div></div>`; }
+    ${t.mvp?`<span class="hs-m">Season MVP · <b>${esc(t.mvp.n)}</b> · ${t.mvp.pos} · ${t.mvp.r}<br>${esc((t.mvp.lines||[])[0]||'')}</span>`:''}</div>
+    ${t.roster&&t.roster.length?`<div class="tro-five hs-five">${t.roster.map(p=>`<div class="t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt=""><span>${p.pos}</span><b>${esc(lastN(p.n))}</b><em>${p.r}</em></div>`).join('')}</div>`:''}
+    ${t.leaders&&t.leaders.length?`<div class="hs-ld">${t.leaders.map(l=>`<span><b>${l.v}</b> ${l.l} · ${esc(lastN(l.n))}</span>`).join('')}</div>`:''}</div>`;
+  return `<div class="hs-case hs-shelf"><div class="hs-top"><span class="hs-name">Your seasons</span></div><div class="hs-in">${S.length?S.map(row).join(''):'<div class="hs-none">No seasons finished yet. Finish one and it goes on the shelf.</div>'}</div><div class="hs-foot"></div></div>`; }
 function troPane(){ const P=$('#tro-pane'); if(!P) return; const L=trophies(), tab=TRO_TAB, live=()=>P.isConnected&&TRO_TAB===tab;
   document.querySelectorAll('[data-trt]').forEach(b=>b.classList.toggle('on',b.dataset.trt===tab));
   if(tab==='sea'){ P.innerHTML=seasonShelfHTML(L.filter(t=>!t.kind||t.kind==='res').sort((a,b)=>(b.at||0)-(a.at||0))); return paintTrophies(); }
