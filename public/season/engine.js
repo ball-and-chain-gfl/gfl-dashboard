@@ -263,7 +263,9 @@ const TIERC={legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
 /* (12-10) a tag's plate, baked once per tag, colour and size: the icon (tag-icons.mjs, as window.TAG_ICONS) in the cards' dark on
      the tier colour, corners stepped like the card's. Null until its picture has loaded; the next frame has it. */
 const TAGP={};
-const tagLook=w=>{ if(!w||w.id==null||typeof POOL==='undefined'||!POOL) return null; const q=POOL.find(x=>String(x.id)===String(w.id)&&String(x.season)===String(w.season)&&x.pos===w.pos); return q&&q.tag||null; };
+const tagLook=w=>{ if(!w||w.id==null) return null; if(typeof POOL==='undefined'||!POOL) return null; const q=POOL.find(x=>String(x.id)===String(w.id)&&String(x.season)===String(w.season)&&x.pos===w.pos); return q&&q.tag||null; };
+/* a man's tag on the field: Gabe's star wherever he plays (12-11), else his own, looked up when a saved team lost it */
+const tagOf=w=>!w?null:(typeof isPurp==='function'&&isPurp(w))?'Gabe':(w.tag||tagLook(w)||null);
 function tagPlate(tag,col,px){ const k=tag+'|'+col+'|'+px, e=TAGP[k]; if(e) return e.cv; const body=window.TAG_ICONS&&TAG_ICONS[tag]; if(!body) return null;
     const o=TAGP[k]={cv:null}, im=new Image();
     im.onload=()=>{ const dp=Math.min(2,devicePixelRatio||1), d=Math.max(8,Math.round(px*dp)), n=Math.max(1,Math.round(dp)), c=document.createElement('canvas'); c.width=c.height=d; const x=c.getContext('2d');
@@ -516,7 +518,7 @@ function makeGame(){
     /* each of your five in his own skin tone */
     [[QB,qb],[RB,rb],[WA,wa],[WB,wb],[TE,te]].forEach(([p,w])=>{ const sk=w&&(w.sk!=null?w.sk:((typeof POOL!=='undefined'&&POOL.find(x=>x.id===w.id))||{}).sk); if(sk!=null) p.si=sk; });
     WA.name=wa.n; WB.name=wb.n; TE.name=te.n; RB.name=rb.n; QB.name=qb.n; [QB,RB,WA,WB,TE].forEach((p,i)=>p.ri=i);
-    QB.a=qb.a; RB.a=rb.a; WA.a=wa.a; WB.a=wb.a; TE.a=te.a; QB.slot=0; RB.slot=1; WA.slot=2; WB.slot=3; TE.slot=4; [[QB,qb],[RB,rb],[WA,wa],[WB,wb],[TE,te]].forEach(([p,w])=>{ if(typeof isPurp==='function'&&isPurp(w)) p.purp=true; p.tag=(w&&(w.tag||tagLook(w)))||null; });   /* his kind of player (12-10), drawn under his ring; (12-11) looked up when a saved team lost it, in every mode */
+    QB.a=qb.a; RB.a=rb.a; WA.a=wa.a; WB.a=wb.a; TE.a=te.a; QB.slot=0; RB.slot=1; WA.slot=2; WB.slot=3; TE.slot=4; [[QB,qb],[RB,rb],[WA,wa],[WB,wb],[TE,te]].forEach(([p,w])=>{ if(typeof isPurp==='function'&&isPurp(w)) p.purp=true; p.tag=tagOf(w); });   /* his kind of player (12-10), drawn under his ring; (12-11) looked up when a saved team lost it, in every mode */
     /* speed: legs for the QB, speed for the rest; elusiveness makes the back sharper in and out of cuts */
     QB.vmax=5.1+A(QB,2)*2.1; QB.acc=14+A(QB,2)*12;
     /* (12-10) one scale: his Speed is his top speed through fromU, no position band; a card without ratings keeps the old way */
@@ -1271,8 +1273,8 @@ function makeGame(){
     dd.filter(p=>p.pos==='DL').forEach((p,i)=>put(p,x0+(i-1.5)*1.3,.95,'stance','down'));
     const ds=[[-3.25,1],[3.25,1],[-4.6,1.1],[4.6,1.1],[.2,6.4],[6,1.4]]; dd.filter(p=>p.pos!=='DL').forEach((p,i)=>{ const q=ds[i]||[(i%2?1:-1)*7,1.5]; put(p,x0+q[0],q[1],'stance','down'); });
     K.base=S.P.map(p=>[p,p.x,p.y]); }
-  function fgStart(d,pat){ if(S.phase!=='pre'||S.kick) return; const old=document.getElementById('fgm'); if(old) old.remove();
-    const wd=windNow(), de=clamp(d-wd.y*.35,18,72), x0=FC+BF, c=clamp(-wd.x*.018,-.5,.5);
+  function fgStart(d,pat,rep){ if(S.phase!=='pre'||S.kick) return; const old=document.getElementById('fgm'); if(old) old.remove();
+    const wd=(rep&&rep.wind)||windNow(), de=clamp(d-wd.y*.35,18,72), x0=FC+BF, c=clamp(-wd.x*.018,-.5,.5);
     const K=S.kick={d,st:'meter',w:fgZone(de),w0:fgZone(d),c,wind:wd,per:fgPer(de),m0:performance.now(),x0,hold:S.QB,kicker:S.RB,conf:[],pat:pat||null};
     const g=K.w0*50, pc=v=>clamp(v,0,100).toFixed(1)+'%', grad=`linear-gradient(90deg,#D9325E 0%,#D9325E ${pc(50-g*2.2)},#F0CE26 ${pc(50-g)},#4ade80 ${pc(50-g*.3)},#4ade80 ${pc(50+g*.3)},#F0CE26 ${pc(50+g)},#D9325E ${pc(50+g*2.2)},#D9325E 100%)`;
     S.windTxt=windWords(wd); S.phase='kick'; S.ball.holder=null; S.ball.air=null; hint(''); fgSet(K);
@@ -1281,14 +1283,18 @@ function makeGame(){
     const o=document.createElement('div'); o.id='fgm';
     o.style.cssText='position:absolute;inset:0;z-index:3;display:flex;align-items:flex-end;justify-content:center;padding:0 12px 14px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;';
     o.innerHTML='<div style="width:100%;max-width:420px;background:rgba(14,15,17,.9);border:1px solid var(--ln2,#2E2E2E);padding:10px 12px 10px;">'
-      +'<div style="display:flex;justify-content:space-between;gap:8px;font:500 10.5px/1 var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--text3,#9a9a9a)"><span>'+(pat?'Extra point':'Field goal')+' · '+d+' yards</span><span id="fgw" style="color:#FDFEFC">Tap to kick</span></div>'
+      +'<div style="display:flex;justify-content:space-between;gap:8px;font:500 10.5px/1 var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--text3,#9a9a9a)"><span>'+((rep?rep.pat:pat)?'Extra point':'Field goal')+' · '+d+' yards</span><span id="fgw" style="color:#FDFEFC">'+(rep?'':'Tap to kick')+'</span></div>'
       +'<div style="position:relative;height:16px;margin-top:9px;background:#26282c;">'
       +'<div style="position:absolute;inset:0;background:'+grad+';opacity:.9"></div>'
       +'<div style="position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(0,0,0,.45)"></div>'
       +'<div id="fgn" style="position:absolute;top:-3px;bottom:-3px;left:0;width:3px;margin-left:-1.5px;background:#FDFEFC;box-shadow:0 0 0 1px #111"></div></div>'
       +'<div id="fgwd" style="display:flex;align-items:center;gap:6px;margin-top:8px;font:500 10px/1.2 var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase;color:'+(wm>=10?'#F0CE26':'var(--text3,#9a9a9a)')+'">'
       +(wm>=3?'<svg width="12" height="12" viewBox="0 0 10 10" style="flex:none;transform:rotate('+wa.toFixed(0)+'deg)"><path d="M5 0L9.2 5H6.2V10H3.8V5H.8Z" fill="currentColor"/></svg>':'')+'<span>Wind · '+S.windTxt+'</span></div></div>';
-    $('#fw').appendChild(o); o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(); }); }
+    $('#fw').appendChild(o);
+    /* (user 12-11: "you need to be able to see everything that your opponent does") a kick played back: the needle where they
+       stopped it, a beat on the meter, then the kick as it went */
+    if(rep){ o.style.cursor='default'; Object.assign(K,{rep:true,pos:rep.pos,good:!!rep.good,st:'run',t1:performance.now()+650}); if(rep.c!=null) K.c=rep.c; if(rep.w!=null) K.w=rep.w; const n=document.getElementById('fgn'); if(n) n.style.left=(50+K.pos*50)+'%'; return; }
+    o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(); }); }
   function fgTap(){ const K=S.kick; if(!K||K.st!=='meter') return; K.pos=fgNeedle(K); K.good=Math.abs(K.pos-K.c)<=K.w; K.st='run'; K.t1=performance.now();
     const w=document.getElementById('fgw'); if(w) w.textContent=''; const n=document.getElementById('fgn'); if(n) n.style.left=(50+K.pos*50)+'%'; }
   /* after the snap: the line sets and holds, their front pushes and the two in the middle go up with their arms high, the
@@ -1424,7 +1430,7 @@ function makeGame(){
     /* the cut in from the field above */
     const ci=1-(now-Kk.m0)/260; if(ci>0){ ctx.fillStyle='rgba(8,9,11,'+ci.toFixed(2)+')'; ctx.fillRect(0,0,W,H); } }
   function fgEnd(){ const Kk=S.kick; if(!Kk) return; const o=document.getElementById('fgm'); if(o) o.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility='';
-    if(Kk.pat) return Kk.pat(Kk.good); if(MATCH&&MATCH.kick) MATCH.kick(Kk.d,Kk.good); }
+    if(Kk.pat) return Kk.pat(Kk.good,Kk); if(MATCH&&MATCH.kick) MATCH.kick(Kk.d,Kk.good,Kk); }
   /* ═══ RETURNS AND THE ONSIDE KICK (12-08) ═══ They kick off or punt to you and you run it back with the taps of a run:
      either side of him to cut, ahead of him to truck. Your other men block for him, each taking the man in his lane and
      holding him for as long as he wins the block; the coverage runs at him and tackles the way a defense does on a play.
@@ -1453,7 +1459,7 @@ function makeGame(){
   function retPick(){ const c=[['RB',who(1)],['WR',who(2)],['WR',who(3)]].map(([pos,w])=>({pos,w,v:retSpd({pos,a:w&&w.a,r:(w&&w.r)||ST_R})}));
     return c.sort((a,b)=>b.v-a.v)[0]; }
   function retYou(qb,noRet){ const out=[], add=(pos,num,w)=>{ const p=mk('o',pos,num,w?w.r:ST_R,0,0,4.6,9);
-      if(w){ p.name=w.n; p.a=w.a; const sk=w.sk!=null?w.sk:((typeof POOL!=='undefined'&&POOL.find(x=>x.id===w.id))||{}).sk; if(sk!=null) p.si=sk; if(typeof isPurp==='function'&&isPurp(w)) p.purp=true; p.tag=w.tag||null; }   /* his kind of player under his ring too (12-10) */
+      if(w){ p.name=w.n; p.a=w.a; const sk=w.sk!=null?w.sk:((typeof POOL!=='undefined'&&POOL.find(x=>x.id===w.id))||{}).sk; if(sk!=null) p.si=sk; if(typeof isPurp==='function'&&isPurp(w)) p.purp=true; p.tag=tagOf(w); }   /* his kind of player under his ring too (12-10) */
       p.vmax=w?RET_BAND[0]+clamp((retSpd(p)-5.92)/1.58,0,1)*(RET_BAND[1]-RET_BAND[0]):stMid(pos); p.acc=pos==='OL'?10:15; out.push(p); return p; };
     const rp=noRet?null:retPick(), slots=[['RB',28],['WR',13],['WR',16]]; let R=null;
     if(rp){ const i=rp.pos==='RB'?0:1; R=add(rp.pos,slots[i][1],rp.w); slots.splice(i,1); }
@@ -2325,7 +2331,7 @@ function makeGame(){
      back from the lineup that ran it, matched on spot and rating, written into the film's first frame so clips keep it too */
   function filmTags(F,five){ const f0=F.fr[0]; if(!f0||!f0.p||!five) return; const used=new Set();
     for(let j=0;j<f0.p.length;j+=2){ const ch=f0.p[j+1]; if(!ch||ch.side!=='o'||ch.tag||!/^(QB|RB|WR|TE)$/.test(ch.pos)) continue;
-      let k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos&&Math.round(w.r)===Math.round(ch.r)); if(k<0) k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos); if(k<0) continue;   /* a rating since refreshed: his spot */ used.add(k); const t=five[k].tag||tagLook(five[k]); if(t) ch.tag=t; } }
+      let k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos&&Math.round(w.r)===Math.round(ch.r)); if(k<0) k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos); if(k<0) continue;   /* a rating since refreshed: his spot */ used.add(k); const t=tagOf(five[k]); if(t) ch.tag=t; } }
   function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; } if(opt.five) filmTags(F,opt.five); if(opt.keep) shelf({F,swap:!!opt.swap});
     const X=[]; let acc=null; F.fr.forEach(fr=>{ acc=acc?acc.map((v,i)=>v+fr.q[i]):fr.q.slice(); X.push(acc); });
     const k0={o:KIT.o,d:KIT.d}; if(opt.swap) setKits(k0.d,k0.o);
@@ -2545,6 +2551,12 @@ function makeGame(){
     /* (12-10) the extra point on the kick meter: from their 15, the ball in the middle; cb(good) when it lands */
     pat(cb){ BF=0; S.nextBF=null; S.kick=null; sitOnly(85,1,10); fgStart(S.goal+17,cb); }, regroup, refresh(){ buttons(); },
     filmOn(b){ FILMON=!!b; if(!b) REC=null; },
+    /* a kick of the drive being watched, on the meter: o = {pat, yd, d, pos, c, w, good, wind, swap, five}; cb when it lands */
+    kickShow(o,cb){ if(FP) filmEnd(false); const k0={o:KIT.o,d:KIT.d}, R0=roster; if(o.swap) setKits(k0.d,k0.o); if(o.five&&o.five.length===5&&o.five.every(Boolean)) roster=o.five;
+      let back=false; const fin=good=>{ if(back) return; back=true; roster=R0; if(o.swap) setKits(k0.o,k0.d); if(cb) cb(good); };
+      BF=0; S.nextBF=null; S.kick=null; S.ret=null; sitOnly(o.pat?85:clamp(o.yd||70,1,99),1,10); fgStart(o.pat?S.goal+17:(o.d||S.goal+17),fin,{pat:!!o.pat,pos:o.pos||0,c:o.c,w:o.w,good:o.good,wind:o.wind});
+      if(!S.kick) fin(o.good); },
+    kickAbort(){ const K=S.kick; if(!K||!K.rep) return; const el=document.getElementById('fgm'); if(el) el.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility=''; if(K.pat) K.pat(K.good,K); },
     /* clips: the shelf, finishing the play still recording, and putting the field back as it was after a clip plays on it */
     clips(){ if(REC&&S.phase==='done') recEnd(); return CLIPS.slice(); }, filmDone(){ return !!(FP&&FP.shown); },
     snap(){ const el=document.querySelector('#res'); return {S:Object.assign({},S,{cam:Object.assign({},S.cam)}),VIEW,FC,BF,res:el?{h:el.innerHTML,c:el.className}:null}; },

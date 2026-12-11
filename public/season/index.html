@@ -1399,7 +1399,7 @@ let TEAMS,POOL,DEFS,ME,CPU,GAME,SIM,MATCH;
     const k=p.pos==='QB'?2:null; if(k!=null){ p.a[k]=Math.round(clamp(raw[k],50,99));
       const W=POSW[p.pos], o=[0,1,2,3].filter(i=>i!==k), wo=o.reduce((x,i)=>x+W[i],0), d=(p.r-W.reduce((x,w,i)=>x+w*p.a[i],0))/wo;
       o.forEach(i=>p.a[i]=Math.round(clamp(p.a[i]+d,50,99))); } });
-  POOL.forEach(p=>{ if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); } });   /* Gabe Davis: 99 in all four */
+  POOL.forEach(p=>{ if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); p.tag='Gabe'; } });   /* Gabe Davis: 99 in all four, and his own star (12-11) */
   /* OFFENSIVE SPEED TOPS OUT AT 96 (user 12-01): anyone above it comes down to 96; nobody else moves and nothing is rescaled.
      Speed sits outside the overall for backs, receivers and tight ends, so no overall changes. */
   POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });   /* Gabe Davis keeps his 99 (user 12-01) */

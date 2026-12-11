@@ -405,11 +405,13 @@ function makeMatch(){
     const C=M.otS&&M.otS.college, win=C&&M.otS.had[otKey('cpu')]&&M.score[0]>M.score[1];
     if(C&&(win||M.otS.n>=2)) return banner({art:'td',drive:1,tag:'Touchdown',title:'Touchdown',sub:body+(win?' That wins it.':' From the 2nd overtime on, it has to be two.'),col:'var(--green)',btn:win?'Final':'Go for two'},win?()=>{ M.pk={t:'end',yd:25}; if(M.pvp&&M.pvp.mine) pvpCk(); after(()=>{}); }:()=>goTwo(97,3));
     return banner({art:'td',drive:1,tag:'Touchdown',title:'Touchdown',sub:body,col:'var(--green)',btn:'Kick the extra point',btn2:'Go for two'},
-      ()=>patKick(good=>{ if(good) M.score[0]+=1; bug(); M.pk={t:'end',yd:25,kick:KO}; if(M.pvp&&M.pvp.mine) pvpCk(); banner({tag:'Extra point',title:good?'It\'s good':'No good',sub:good?'Seven points on the drive.':'Wide. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25,KO)),()=>after(()=>onside())); }),
+      ()=>patKick((good,K)=>{ if(good) M.score[0]+=1; bug(); M.pk={t:'end',yd:25,kick:KO}; if(M.pvp&&M.pvp.mine){ pvpRec({from:85,to:85,kind:'pat',good,call:good?'Extra point good':'Extra point no good',sub:((K&&K.d)||32)+' yards',...kkOf(K)}); pvpCk(); } banner({tag:'Extra point',title:good?'It\'s good':'No good',sub:good?'Seven points on the drive.':'Wide. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25,KO)),()=>after(()=>onside())); }),
       ()=>goTwo(98,2)); }
   /* (12-10) you kick your own extra points on the kick meter, wind and all (user: "i want people kicking them themselves").
      Simming to the end still takes the old 96%. */
-  function patKick(cb){ if(M.simAll||!GAME.pat) return cb(Math.random()<.96); M.pat=true; view('snap'); ddMe(); GAME.pat(good=>{ M.pat=false; cb(good); }); }
+  function patKick(cb){ if(M.simAll||!GAME.pat) return cb(Math.random()<.96); M.pat=true; view('snap'); ddMe(); GAME.pat((good,K)=>{ M.pat=false; cb(good,K); }); }
+  /* (user 12-11) how a kick went, so the other side sees it kicked: where the needle stopped, the window and the wind */
+  const kkOf=K=>K&&K.pos!=null?{kk:{pos:+(+K.pos).toFixed(3),c:+(+K.c).toFixed(3),w:+(+K.w).toFixed(3),good:!!K.good,wind:K.wind?{x:+(+K.wind.x||0).toFixed(2),y:+(+K.wind.y||0).toFixed(2)}:null}}:{};
   /* THE DAILY DRILL (user 12-08): one drive, late in the 4th, from the same spot for the whole league. It starts at the snap
      with the clock, the score and the timeouts already set; whatever ends the drive (a score, a turnover, the clock) ends it. */
   function drillStart(D){ M.drill={day:D.day,yd0:D.yd,reach:D.yd,s0:D.s0,need:D.def,last:null,over:false}; M.q=4; M.clock=D.clock; M.score=[D.s0,D.s0+D.def];
@@ -435,10 +437,13 @@ function makeMatch(){
     /* (user 12-10) THE TOUCHDOWN LOCK: the side that gave it up can't skip the scoring play. Skip still skips the rest of the
        drive, but the touchdown always plays, and Skip stays off until the celebration is done. A spectator can skip it all. */
     const lockTD=!P.spec, sk=bar.querySelector('#rp-sk'); let locked=false; const lock=on=>{ locked=on; sk.disabled=on; };
-    sk.onclick=()=>{ if(locked) return; skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
+    sk.onclick=()=>{ if(locked) return; skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(GAME.kickAbort) GAME.kickAbort(); if(wake) wake(); };
     const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length, NP=d.plays.filter(p=>!stPlay(p)).length; let pi=0;
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i], tdL=lockTD&&p.kind==='td', lab=stLab(p); if(!lab) pi++;
       if(!skip||tdL){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(lab?' · '+lab.toLowerCase():' · play '+pi+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(lab?lab:P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
+        if((p.kind==='pat'||p.kind==='fg')&&p.kk&&GAME.kickShow){ if(GAME.filmPlaying()) GAME.filmAbort(); view('snap'); await new Promise(res=>{ wake=res; GAME.kickShow(Object.assign({},p.kk,{pat:p.kind==='pat',yd:p.from,d:p.d||(100-p.from+17),swap:!own,five:own?(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)):CPU.roster}),res); }); if(GAME.kickAbort) GAME.kickAbort();
+          if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1300/sp); el.className='result'; }
+          if(!own&&!stPlay(p)) MATCH.cpuTick(p.s||5,p); continue; }
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
         if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res,five:own?(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)):CPU.roster}); }); if(tdL) lock(false);
           /* a return or an onside kick has no result line of its own on the film: say how it went */
@@ -448,9 +453,9 @@ function makeMatch(){
     if(GAME.filmPlaying()) GAME.filmAbort(); bar.remove(); $('#res').className='result'; view('sim'); driveBar(false);
     replayEnd(d,rOf(d,q0),P,b0,tos0,q0); }
   /* (12-11) the plays of a drive that aren't snaps: a two-point try, a return (a return touchdown too) and an onside kick */
-  const stPlay=p=>p.kind==='two'||p.kind==='ret'||p.kind==='onside'||!!p.ret;
-  const stLab=p=>p.kind==='two'?'Two-point try':p.kind==='onside'?'Onside kick':p.ret?(p.ret==='ko'?'Kick return':'Punt return'):null;
-  function rOf(d,q0){ const PL=d.plays.filter(p=>p.kind!=='two'&&p.kind!=='ret'&&p.kind!=='onside'), L=PL[PL.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
+  const stPlay=p=>p.kind==='two'||p.kind==='pat'||p.kind==='ret'||p.kind==='onside'||!!p.ret;
+  const stLab=p=>p.kind==='two'?'Two-point try':p.kind==='pat'?'Extra point':p.kind==='onside'?'Onside kick':p.ret?(p.ret==='ko'?'Kick return':'Punt return'):null;
+  function rOf(d,q0){ const PL=d.plays.filter(p=>p.kind!=='two'&&p.kind!=='pat'&&p.kind!=='ret'&&p.kind!=='onside'), L=PL[PL.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
     if(L.kind==='to') return {kind:'to',call:/Fumble|Strip/.test(L.call||'')?'Fumble':'Intercepted'};
     return {kind:(d.done||d.otStart||!d.after||d.after.q!==q0||d.after.clock===QLEN)?'end':'downs'}; }
   /* ── CLIPS (user 11-30): the last 1, 3 or 5 plays as a short video for the group text ────────────────────
@@ -537,18 +542,21 @@ function makeMatch(){
     if(P.doc.next===P.role){ const yd=last?last.nextYd:25, tr=M.otS&&M.otS.college&&M.otS.n>=3; return pvpMyTurn(yd,tr,last?(last.kick?{k:last.kick,len:last.plen}:null):KO); }   /* no drive yet: the opening kickoff */
     pvpWait(); }
   function pvpReplaySim(d,own){ const P=M.pvp, b0=[...M.score], tos0=M.tos, q0=M.q; own=!!own; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('sim'); driveBar(own);
-    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.filter(p=>p.kind!=='two'&&p.kind!=='ret'&&p.kind!=='onside').map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
+    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.filter(p=>p.kind!=='two'&&p.kind!=='pat'&&p.kind!=='ret'&&p.kind!=='onside').map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
+  /* (user 12-11: their two-point try was stopped and it said "No extra point") the try after a touchdown, as the drive logged it */
+  function tryLine(d,pts){ const L=d.plays||[], two=L.find(p=>p.kind==='two'), pat=L.find(p=>p.kind==='pat');
+    if(two||pts===8) return two&&!two.good?'Two-point try no good.':'Two-point try good.'; if(pts===7) return 'Extra point good.'; return pat?'Extra point no good.':'No extra point.'; }
   function replayEnd(d,r,P,b0,tos0,q0){ if(M.pvp!==P) return;
     if(P.spec){ const own=d.by===P.role, nm=((P.doc&&P.doc[d.by])||{}).name||''; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); if(own){ if(d.st) M.st=d.st; linesFrom(d); } pvpOppSync();
       const pts=own?M.score[0]-b0[0]:M.score[1]-b0[1], saf=own?M.score[1]-b0[1]:M.score[0]-b0[0], TD=own?'td':'td_them';
-      const t=d.tr?{art:pts===2?TD:'kick',title:'Two-point try',sub:pts===2?'Good.':'No good.'}:pts>=6?{art:TD,title:'Touchdown',sub:pts===8?'Two-point try good.':pts===7?'Extra point good.':'No extra point.'}
+      const t=d.tr?{art:pts===2?TD:'kick',title:'Two-point try',sub:pts===2?'Good.':'No good.'}:pts>=6?{art:TD,title:'Touchdown',sub:tryLine(d,pts)}
         :pts===3?{art:'fg',title:'Field goal',sub:'Good.'}:saf===2?{art:'safety',title:'Safety',sub:''}:r.kind==='punt'?{art:'punt',title:'Punt',sub:''}:r.kind==='to'?{art:own?'downs':'downs_us',title:r.call==='Fumble'?'Fumble':'Intercepted',sub:''}
         :r.kind==='downs'?{art:own?'downs':'downs_us',title:'Turnover on downs',sub:''}:r.kind==='miss'?{art:'nofg',title:'Missed field goal',sub:''}:{art:'kick',title:d.done?'That\u2019s the game':'End of the half',sub:''};
       if(d.otStart){ t.title='Overtime'; t.sub='Tied after four.'; }
       stNote(d,t,nm);
       return banner(Object.assign({drive:1,tag:nm,btn:'Continue'},t),()=>pvpPump()); }
     M.opp.drives++; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); pvpOppSync(); const them=M.score[1]-b0[1], us=M.score[0]-b0[0];
-      const t=them>=6?{art:'td_them',title:'Touchdown',sub:them===8?'Two-point try good.':them===7?'Extra point good.':'No extra point.',col:'var(--red)'}:them===3?{art:'fg',title:'Field goal',sub:'Good.',col:'var(--yellow)'}
+      const t=them>=6?{art:'td_them',title:'Touchdown',sub:tryLine(d,them),col:'var(--red)'}:them===3?{art:'fg',title:'Field goal',sub:'Good.',col:'var(--yellow)'}
         :us===2?{art:'safety',title:'Safety',sub:'Two points to you.',col:'var(--green)'}:r.kind==='punt'?{art:'punt',title:'They punt',sub:''}:r.kind==='to'?{art:r.call==='Fumble'?'fumble_us':'int_us',title:r.call==='Fumble'?'Fumble':'Intercepted',sub:'',col:'var(--green)'}
         :r.kind==='downs'?{art:'downs_us',title:'Turnover on downs',sub:'',col:'var(--green)'}:r.kind==='miss'?{art:'nofg',title:'Missed field goal',sub:'',col:'var(--green)'}:{art:'kick',title:d.done?'That\u2019s the game':'End of the half',sub:''};
       if(d.tr) Object.assign(t,{art:them===2?'td_them':'kick',title:'Their two-point try',sub:them===2?'Good.':'No good.',col:them===2?'var(--red)':'var(--green)'});
@@ -642,8 +650,8 @@ function makeMatch(){
     punt(){ const H=!!(M.pvp&&M.pvp.mine&&stOK()), net=H?Math.round(40+gauss()*6):Math.round(42+gauss()*5), land=M.yd+net, yd=land>=100?20:100-land, kick=H&&land<100&&yd>=5?{k:'punt',len:net}:null; M.run=false; tick(10); M.pk={t:'end',yd,kick};
       if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:Math.min(100,land),kind:'punt',call:'Punt',sub:net+' yards'}); if(M.pvp&&M.pvp.mine) pvpCk();
       banner({art:'punt',drive:1,tag:'Punt',title:`${net}-yard punt`,sub:land>=100?'Into the end zone: touchback. Their ball on their 20.':kick?`To ${theirs(yd)}. They can run it back.`:`Their ball on ${theirs(yd)}.`,btn:'Their ball'},()=>after(()=>cpuDrive(yd,kick))); },
-    kick(dist,g){ const good=g!=null?!!g:Math.random()<fgOdds(dist);   /* (12-08) the kick meter's result when there is one */ M.run=false; tick(6);
-      if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:M.yd,kind:'fg',good,call:good?'Field goal good':'No good',sub:dist+' yards'}); if(good) M.score[0]+=3; M.pk={t:'end',yd:good?25:Math.max(20,100-M.yd),...(good?{kick:KO}:{})}; if(M.pvp&&M.pvp.mine) pvpCk();
+    kick(dist,g,K){ const good=g!=null?!!g:Math.random()<fgOdds(dist);   /* (12-08) the kick meter's result when there is one */ M.run=false; tick(6);
+      if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:M.yd,kind:'fg',good,call:good?'Field goal good':'No good',sub:dist+' yards',d:dist,...kkOf(K)}); if(good) M.score[0]+=3; M.pk={t:'end',yd:good?25:Math.max(20,100-M.yd),...(good?{kick:KO}:{})}; if(M.pvp&&M.pvp.mine) pvpCk();
       if(good){ bug(); banner({art:'fg',drive:1,tag:'Field goal',title:'It\'s good',sub:`${dist} yards. Three points.`,col:'var(--green)',btn:'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25,KO)),()=>after(()=>onside())); }
       else { const yd=Math.max(20,100-M.yd); banner({art:'nofg',drive:1,tag:'Field goal',title:'No good',sub:`${dist} yards, wide. Their ball on ${theirs(yd)}.`,col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(yd))); } },
     meTick(s,p){ const ps=M.ps, Q=ps[0], y=p.to-p.from, pick=()=>{ const w=[0,.18,.3,.3,.22], R=Math.random()*1; let a=0; for(let i=1;i<5;i++){ a+=w[i]; if(R<a) return i; } return 2; };
