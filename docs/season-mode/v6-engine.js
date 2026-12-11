@@ -365,10 +365,10 @@ function makeGame(){
        is his overall, his other two trail it. Tackling has to beat his others by a clear margin to be his best (the
        missed-tackle numbers are thin). Speed is his real 40. The card itself is unchanged. A defense with no real ten
        (none today) gets the made-up ten. */
-    /* (user 12-11) CORNERS AND SAFETIES RUN 90 TO 96: the slowest is brought up to 90, the fastest down to 96 (the fastest
-       offense card's speed; only Gabe is quicker). Everyone between keeps his real 40. Tested over 12,000 plays: fewer
-       breakaways and long touchdowns, a touch fewer yards a play. */
-    const DB_SPD=(pos,v)=>(pos==='CB'||pos==='S')?clamp(v,90,96):v;
+    /* (user 12-11) CORNERS AND SAFETIES RUN 92 TO 96: the slowest is brought up to 92 (90 at first, raised the same day),
+       the fastest down to 96 (the fastest offense card's speed; only Gabe is quicker). Everyone between keeps his real 40.
+       Tested over 12,000 plays: fewer breakaways and long touchdowns, a touch fewer yards a play. */
+    const DB_SPD=(pos,v)=>(pos==='CB'||pos==='S')?clamp(v,92,96):v;
     const rid=(String(d.id).match(/^d(-?\d+)-\d{4}$/)||[])[1]||String(d.id), RM=typeof window!=='undefined'&&window.DMEN&&window.DMEN[rid+'-'+d.season];   /* a card's id is d<id>-<season> */
     if(RM&&RM.length===10){ const w=clamp(Math.min((99-R)/12,(R-62)/14),0,1), mo=RM.reduce((a,m)=>a+m.o,0)/10, ovr=fitAvg(RM.map(m=>R+clamp((m.o-mo)*.7,-14,12)*w),R,62,99), U={DL:[],LB:[],CB:[],S:[]};
       RM.forEach((m,i)=>{ const pos=m.p, O=ovr[i], g=GAPS[clamp(O,68,99)-68], lv=k=>m.s[k]-(k==='tkl'?8:0), ks=Object.keys(m.s).sort((a,b)=>lv(b)-lv(a)), s={};
