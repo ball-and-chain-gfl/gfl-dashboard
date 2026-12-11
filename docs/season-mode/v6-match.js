@@ -45,7 +45,7 @@ function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', L=ATTR[p.pos]||[], a=p.
   return `<div class="cd nc2 t-${t}${PURP(p)}"><div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="">`}
     <div class="nc-ovr"><b class="rt" data-r="${p.r}">??</b><span>${p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
     <div class="nc-nm"><b>${esc(p.n)}</b></div>
-    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${!fx.includes(k)&&a[k]===best?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em data-v="${v}">–</em><i><b data-v="${v}"></b></i></div>`; }).join('')}</div></div>`; }
+    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${!fx.includes(k)&&a[k]===best?' class="hi-w"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em data-v="${v}">–</em><i><b data-v="${v}"></b></i></div>`; }).join('')}</div></div>`; }
 function stageSpin(){
   slotsHTML(); if(DR.i>=SLOTS.length) return stageRoster();
   const pos=SLOTS[DR.i], land=(typeof PVP_FORCE!=='undefined'&&PVP_FORCE&&PVP_FORCE[DR.i])||roll(pos), N=64, AT=56, W=98, tiers=[];
@@ -76,7 +76,8 @@ function stageChoose(pos,tier){
   if(rsp) $('#keep').addEventListener('click',()=>respinDone(true));
   const cs=[...document.querySelectorAll('#stage .cd')]; cs.forEach((c,i)=>setTimeout(()=>{ c.classList.add('in'); setTimeout(()=>PFX.burst(c,tier,10,{sp:120,up:40,life:.7}),260); },120+i*170));
   cs.forEach((c,i)=>c.addEventListener('click',()=>{ if(DR.got[DR.i]) return; DR.got[DR.i]=opts[i]; PFX.burst(c,TIER(opts[i]),TIER(opts[i])==='legend'?90:50,{sp:260,up:110,life:1.2});
-    cs.forEach((o,j)=>{ o.classList.add(j===i?'picked':'dim'); const r=o.querySelector('.rt'); setTimeout(()=>{ r.classList.add('flip'); setTimeout(()=>r.textContent=r.dataset.r,200);
+    /* (user 12-11) his best is lit only when his numbers show: before the pick it would give the card away */
+    cs.forEach((o,j)=>{ o.classList.add(j===i?'picked':'dim'); const r=o.querySelector('.rt'); setTimeout(()=>{ r.classList.add('flip'); setTimeout(()=>r.textContent=r.dataset.r,200); o.querySelectorAll('.at .hi-w').forEach(x=>x.className='hi');
       o.querySelectorAll('.at em, .spd em').forEach(e=>e.textContent=e.dataset.v); o.querySelectorAll('.at b').forEach(b=>b.style.width=((+b.dataset.v-50)/49*100)+'%'); },j===i?0:260); });
     slotsHTML(); if(rsp){ $('#keep').style.display='none'; $('#next').textContent='Add to your team'; $('#next').style.visibility='visible'; return; } $('#next').textContent=DR.i<5?'Next: '+(SLOTS[DR.i+1]==='D/ST'?(typeof dLabel==='function'?dLabel():'Defense'):SLOTS[DR.i+1]):'Your roster'; $('#next').style.visibility='visible'; }));
   $('#next').addEventListener('click',()=>{ if(rsp) return respinDone(false); DR.i++; stageSpin(); });

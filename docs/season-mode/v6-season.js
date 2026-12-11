@@ -163,7 +163,7 @@ function seasonDeal(gen){ const five=DR.deal;
   const fcs=[...document.querySelectorAll('#stage .fc')]; let left=fcs.length;
   fcs.forEach((f,i)=>f.addEventListener('click',()=>{ if(f.classList.contains('open')) return; f.classList.add('open'); DR.got[i]=five[i]; slotsHTML(); const c=f.querySelector('.cd'), t=TIER(five[i].r);
     setTimeout(()=>{ if(gen!==DR.gen) return; c.classList.add('in'); PFX.burst(c,t,t==='legend'?110:t==='gold'?70:36,{sp:t==='legend'?320:240,up:110,life:1.2});
-      const rt=c.querySelector('.rt'); setTimeout(()=>{ rt.classList.add('flip'); setTimeout(()=>rt.textContent=rt.dataset.r,200); c.querySelectorAll('.at em, .spd em').forEach(e=>e.textContent=e.dataset.v); c.querySelectorAll('.at b').forEach(b=>b.style.width=((+b.dataset.v-50)/49*100)+'%'); },260);
+      const rt=c.querySelector('.rt'); setTimeout(()=>{ rt.classList.add('flip'); setTimeout(()=>rt.textContent=rt.dataset.r,200); c.querySelectorAll('.at .hi-w').forEach(x=>x.className='hi'); c.querySelectorAll('.at em, .spd em').forEach(e=>e.textContent=e.dataset.v); c.querySelectorAll('.at b').forEach(b=>b.style.width=((+b.dataset.v-50)/49*100)+'%'); },260);
       if(--left===0){ const n=$('#next'); n.style.visibility='visible'; n.onclick=()=>{ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD){ DR.i=5; return stageSpin(); } DR.i=SLOTS.length; stageRoster(); }; } },180); })); }
 async function newLeague(preset){
   const P=PRESETS.find(p=>p.id===preset)||PRESETS[1], opp=leaguePool().sort(()=>Math.random()-.5).slice(0,P.teams-1);
