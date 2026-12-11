@@ -121,7 +121,7 @@ async function pvpWatch(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return 
   if(!g||!g.tour||!g.a||!g.b||!g.a.team||!g.b.team) return toastS('That game hasn’t started');
   if(String(g.a.tid)===pvpTid()||String(g.b.tid)===pvpTid()) return pvpOpen(id);   /* your own game plays as yours */
   const home=g.a, away=g.b;
-  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [home,away].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
+  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [home,away].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; } })); }   /* and his overall and tag (12-11) */
   pvpSpecEnd(); PVP_SPEC_ME=ME; ME=Object.assign({},PVP_SPEC_ME,{name:home.name,logo:home.logo||null});
   DR.got=[...home.team.five,home.team.dst]; QUICK=false;
   CPU={name:away.name,logo:away.logo,roster:away.team.five,dst:away.team.dst};
@@ -322,7 +322,7 @@ async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return t
   if(g.status==='active'&&g.next!==role){ const k='gfl-pvp-oppfix-'+PVP_NS+'-'+g.id, n=(g.drives||[]).length; let had=-1; try{ had=+(localStorage.getItem(k)||-1); }catch(e){}
     if(had!==n) pvpBoxes(g,null,'opp').then(()=>{ try{ localStorage.setItem(k,String(n)); }catch(e){} }).catch(()=>{}); }
   if(g.status==='active'&&g.toss&&!(g.toss.pick&&pvpTossSeen(g.id))) return pvpToss(g,role);
-  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos) p.a=q.a.slice(); })); }
+  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [me,op].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; } })); }   /* and his overall and tag (12-11) */
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};
   const meT=Object.assign({},ME,{name:me.name,logo:me.logo||ME.logo});

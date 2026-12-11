@@ -263,6 +263,7 @@ const TIERC={legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
 /* (12-10) a tag's plate, baked once per tag, colour and size: the icon (tag-icons.mjs, as window.TAG_ICONS) in the cards' dark on
      the tier colour, corners stepped like the card's. Null until its picture has loaded; the next frame has it. */
 const TAGP={};
+const tagLook=w=>{ if(!w||w.id==null||typeof POOL==='undefined'||!POOL) return null; const q=POOL.find(x=>String(x.id)===String(w.id)&&String(x.season)===String(w.season)&&x.pos===w.pos); return q&&q.tag||null; };
 function tagPlate(tag,col,px){ const k=tag+'|'+col+'|'+px, e=TAGP[k]; if(e) return e.cv; const body=window.TAG_ICONS&&TAG_ICONS[tag]; if(!body) return null;
     const o=TAGP[k]={cv:null}, im=new Image();
     im.onload=()=>{ const dp=Math.min(2,devicePixelRatio||1), d=Math.max(8,Math.round(px*dp)), n=Math.max(1,Math.round(dp)), c=document.createElement('canvas'); c.width=c.height=d; const x=c.getContext('2d');
@@ -515,7 +516,7 @@ function makeGame(){
     /* each of your five in his own skin tone */
     [[QB,qb],[RB,rb],[WA,wa],[WB,wb],[TE,te]].forEach(([p,w])=>{ const sk=w&&(w.sk!=null?w.sk:((typeof POOL!=='undefined'&&POOL.find(x=>x.id===w.id))||{}).sk); if(sk!=null) p.si=sk; });
     WA.name=wa.n; WB.name=wb.n; TE.name=te.n; RB.name=rb.n; QB.name=qb.n; [QB,RB,WA,WB,TE].forEach((p,i)=>p.ri=i);
-    QB.a=qb.a; RB.a=rb.a; WA.a=wa.a; WB.a=wb.a; TE.a=te.a; QB.slot=0; RB.slot=1; WA.slot=2; WB.slot=3; TE.slot=4; [[QB,qb],[RB,rb],[WA,wa],[WB,wb],[TE,te]].forEach(([p,w])=>{ if(typeof isPurp==='function'&&isPurp(w)) p.purp=true; p.tag=(w&&w.tag)||null; });   /* his kind of player (12-10), drawn under his ring */
+    QB.a=qb.a; RB.a=rb.a; WA.a=wa.a; WB.a=wb.a; TE.a=te.a; QB.slot=0; RB.slot=1; WA.slot=2; WB.slot=3; TE.slot=4; [[QB,qb],[RB,rb],[WA,wa],[WB,wb],[TE,te]].forEach(([p,w])=>{ if(typeof isPurp==='function'&&isPurp(w)) p.purp=true; p.tag=(w&&(w.tag||tagLook(w)))||null; });   /* his kind of player (12-10), drawn under his ring; (12-11) looked up when a saved team lost it, in every mode */
     /* speed: legs for the QB, speed for the rest; elusiveness makes the back sharper in and out of cuts */
     QB.vmax=5.1+A(QB,2)*2.1; QB.acc=14+A(QB,2)*12;
     /* (12-10) one scale: his Speed is his top speed through fromU, no position band; a card without ratings keeps the old way */
@@ -2320,7 +2321,12 @@ function makeGame(){
     if(F.p) for(let j=0;j<F.p.length;j+=2){ const p=FP.P[F.p[j]], ch=F.p[j+1]; for(const k in ch){ if(ch[k]===null) delete p[k]; else p[k]=ch[k]; } p.ri=null; }
     if(F.s) for(const k in F.s) S[k]=fres(F.s[k]);
     if(S.phase==='done'&&!FP.shown){ FP.shown=true; const el=document.querySelector('#res'); if(el&&FP.F.res){ el.innerHTML=FP.F.res; el.className='result show'; } } }
-  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; } if(opt.keep) shelf({F,swap:!!opt.swap});
+  /* (user 12-11) a drive filmed before its team carried tags (an h2h team saved before 12-10): each of the five gets his tag
+     back from the lineup that ran it, matched on spot and rating, written into the film's first frame so clips keep it too */
+  function filmTags(F,five){ const f0=F.fr[0]; if(!f0||!f0.p||!five) return; const used=new Set();
+    for(let j=0;j<f0.p.length;j+=2){ const ch=f0.p[j+1]; if(!ch||ch.side!=='o'||ch.tag||!/^(QB|RB|WR|TE)$/.test(ch.pos)) continue;
+      let k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos&&Math.round(w.r)===Math.round(ch.r)); if(k<0) k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos); if(k<0) continue;   /* a rating since refreshed: his spot */ used.add(k); const t=five[k].tag||tagLook(five[k]); if(t) ch.tag=t; } }
+  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; } if(opt.five) filmTags(F,opt.five); if(opt.keep) shelf({F,swap:!!opt.swap});
     const X=[]; let acc=null; F.fr.forEach(fr=>{ acc=acc?acc.map((v,i)=>v+fr.q[i]):fr.q.slice(); X.push(acc); });
     const k0={o:KIT.o,d:KIT.d}; if(opt.swap) setKits(k0.d,k0.o);
     FC=F.m.fc; BF=F.m.bf;

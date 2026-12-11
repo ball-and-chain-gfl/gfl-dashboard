@@ -452,12 +452,12 @@ const lastN=n=>{ const w=String(n).split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|i
 /* (user 12-11: "the GFL season section didn't get any of the updates") the season's cards are the new card (cardHTML's look,
    its numbers showing): the art with his overall over his slot, his season and his kind of player, his name, his four in a
    two-by-two with his best lit; then what only the season has: this week's line, stamina, an injury, his bye, the buttons */
-function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos]||[], fx=CARD_FIX[p.pos]||[], free=[0,1,2,3].filter(k=>!fx.includes(k)&&a[k]!=null), best=free.length?Math.max(...free.map(k=>a[k])):null;
+function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos]||[], fx=CARD_FIX[p.pos]||[], lit=litOf(p,a,fx);
   return `<div class="tc nc2 t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="">`}
     <div class="nc-ovr"><b class="rt">${p.r}</b><span>${o.pos||p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
     <div class="nc-nm"><b>${esc(p.n)}</b></div>
     <div class="tc-b">${o.stat?`<small${o.cls?' class="'+o.cls+'"':''}>${esc(o.stat)}</small>`:''}
-    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${!fx.includes(k)&&a[k]===best?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em>${v}</em><i><b style="width:${Math.max(4,(v-50)/49*100)}%"></b></i></div>`; }).join('')}</div>
+    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${k===lit?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em>${v}</em><i><b style="width:${Math.max(4,(v-50)/49*100)}%"></b></i></div>`; }).join('')}</div>
     ${p.pos!=='D/ST'?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
     ${p.inj?`<div class="tc-inj"><b>Out · ${injShort(p.inj)}</b><span>${esc(p.inj.n)}</span></div>`:''}
     ${byeWeek(p)!=null&&p.pos!=='D/ST'?(onBye(p)?`<div class="tc-bye now"><b>On bye this week</b><span>${esc(p.tm)}</span></div>`:`<div class="tc-bye"><span>${esc(p.tm)} · bye ${esc(LG.rounds[byeWeek(p)].label)}</span></div>`):''}

@@ -40,12 +40,16 @@ const SKILLS=p=>ATTR[p.pos].map((l,i)=>[l,i]).filter(([,i])=>i!==SPD_I(p));
    Blocking, stand apart and are never lit). The reveal is the old one: the overall flips from ?? and the four fill in. */
 const CARD_SH={Arm:'ARM',Accuracy:'ACC',Legs:'LEGS',Escape:'ESC',Speed:'SPD',Elusiveness:'ELU',Power:'POW',Receiving:'REC',Hands:'HND','Route running':'RTE',Contested:'CON',Blocking:'BLK','Pass rush':'RUSH',Coverage:'COV','Run stop':'STOP','Ball hawk':'HAWK'};
 const CARD_FIX={QB:[],RB:[0],WR:[0],TE:[0,2],'D/ST':[]};
+/* (user 12-11: a Burner had his Hands lit) each tag is one of his four (build-ratings: TAGS in ATTR order), so the lit rating
+   is the one his tag names; a card without a tag lights his best as before */
+const TAG_AT={Cannon:0,Surgeon:1,'Dual Threat':2,'Escape Artist':3,'Home-Run Hitter':0,'Ankle Breaker':1,'Wrecking Ball':2,'Swiss Army Knife':3,Burner:0,'Route Artist':1,Velcro:2,'Jump Ball King':3,'Sixth Lineman':0,'Safety Blanket':1,'Seam Ripper':2,'Vertical Threat':3};
+const litOf=(p,a,fx)=>{ if(p&&p.tag&&TAG_AT[p.tag]!=null) return TAG_AT[p.tag]; const free=[0,1,2,3].filter(k=>!fx.includes(k)&&a[k]!=null); if(!free.length) return -1; const best=Math.max(...free.map(k=>a[k])); return free.find(k=>a[k]===best); };
 const cardTag=t=>window.TAG_ICONS&&TAG_ICONS[t]?`<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAG_ICONS[t]}</svg>`:'';
-function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', L=ATTR[p.pos]||[], a=p.a||[], fx=CARD_FIX[p.pos]||[], free=[0,1,2,3].filter(k=>!fx.includes(k)&&a[k]!=null), best=free.length?Math.max(...free.map(k=>a[k])):null;
+function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', L=ATTR[p.pos]||[], a=p.a||[], fx=CARD_FIX[p.pos]||[], lit=litOf(p,a,fx);
   return `<div class="cd nc2 t-${t}${PURP(p)}"><div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="">`}
     <div class="nc-ovr"><b class="rt" data-r="${p.r}">??</b><span>${p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
     <div class="nc-nm"><b>${esc(p.n)}</b></div>
-    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${!fx.includes(k)&&a[k]===best?' class="hi-w"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em data-v="${v}">–</em><i><b data-v="${v}"></b></i></div>`; }).join('')}</div></div>`; }
+    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${k===lit?' class="hi-w"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em data-v="${v}">–</em><i><b data-v="${v}"></b></i></div>`; }).join('')}</div></div>`; }
 function stageSpin(){
   slotsHTML(); if(DR.i>=SLOTS.length) return stageRoster();
   const pos=SLOTS[DR.i], land=(typeof PVP_FORCE!=='undefined'&&PVP_FORCE&&PVP_FORCE[DR.i])||roll(pos), N=64, AT=56, W=98, tiers=[];
@@ -83,7 +87,7 @@ function stageChoose(pos,tier){
   $('#next').addEventListener('click',()=>{ if(rsp) return respinDone(false); DR.i++; stageSpin(); });
 }
 function stageRoster(){
-  $('#stage').innerHTML=`<span class="q">Your roster</span><div class="roster">${DR.got.map((p,i)=>`<div class="p">${SLOTS[i]==='D/ST'&&typeof dLabel==='function'&&dLabel()!=='Defense'?'D/ST<br>'+dLabel().replace(' defense',''):SLOTS[i]}</div><div>${p.pos==='D/ST'?nflImg(p.n,'rl'):''}${esc(p.n)} <span class="tag">${p.season}</span><span class="ra">${p.a?ATTR[p.pos].map((l,k)=>l.split(' ')[0].slice(0,3)+' '+p.a[k]).join(' · '):''}</span></div><div class="r t-${TIER(p)}${PURP(p)}">${p.r}</div>`).join('')}</div>
+  $('#stage').innerHTML=`<span class="q">Your roster</span><div class="roster">${DR.got.map((p,i)=>`<div class="p">${SLOTS[i]==='D/ST'&&typeof dLabel==='function'&&dLabel()!=='Defense'?'D/ST<br>'+dLabel().replace(' defense',''):SLOTS[i]}</div><div>${p.pos==='D/ST'?nflImg(p.n,'rl'):''}${esc(p.n)} <span class="tag">${p.season}</span>${p.tag&&p.pos!=='D/ST'?`<span class="rtag t-${TIER(p)}${PURP(p)}">${cardTag(p.tag)}<b>${esc(p.tag)}</b></span>`:''}<span class="ra">${p.a?ATTR[p.pos].map((l,k)=>l.split(' ')[0].slice(0,3)+' '+p.a[k]).join(' · '):''}</span></div><div class="r t-${TIER(p)}${PURP(p)}">${p.r}</div>`).join('')}</div>
     <button class="btn w" id="kick" style="width:220px">${typeof draftLabel==='function'?draftLabel():'Kick off'}</button>`;
   GAME.roster(DR.got);
   $('#kick').addEventListener('click',()=>{ if(typeof afterDraft==='function') return afterDraft(); screen('game'); MATCH.start(); });
@@ -436,7 +440,7 @@ function makeMatch(){
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i], tdL=lockTD&&p.kind==='td', lab=stLab(p); if(!lab) pi++;
       if(!skip||tdL){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(lab?' · '+lab.toLowerCase():' · play '+pi+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(lab?lab:P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
-        if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); }); if(tdL) lock(false);
+        if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res,five:own?(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)):CPU.roster}); }); if(tdL) lock(false);
           /* a return or an onside kick has no result line of its own on the film: say how it went */
           if(!skip&&(p.kind==='ret'||p.kind==='onside')){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1400/sp); el.className='result'; } }
         else if(!skip||tdL){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
