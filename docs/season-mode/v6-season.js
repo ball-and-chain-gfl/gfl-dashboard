@@ -11,7 +11,7 @@ const PRESETS=[
 let LG=null;
 const OSLOTS=['QB','RB','WR','WR','TE'];
 const pois=l=>{ let L=Math.exp(-l), k=0, p=1; do{ k++; p*=Math.random(); }while(p>L); return k-1; };
-const slim=p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,a:p.a,sk:p.sk,tm:p.tm});
+const slim=p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,a:p.a,sk:p.sk,tm:p.tm,...(p.tag?{tag:p.tag}:{})});   /* his kind of player goes with him (12-11) */
 const save=()=>{ if(!LG) return; if(!LG.sid){ LG.sid=Date.now().toString(36)+Math.random().toString(36).slice(2,6); LG.started=LG.started||Date.now(); } LG.rev=(LG.rev||0)+1;
   try{ localStorage.setItem(SEASON_KEY,JSON.stringify(LG)); }catch(e){} seasonCloudPut(); };
 const scKey=()=>typeof ACCT!=='undefined'&&ACCT&&typeof pvpPut==='function'?((typeof PVP_NS!=='undefined'&&PVP_NS==='pvptest')?'seasontest_':'season_')+ACCT:null;
@@ -449,10 +449,15 @@ function hubSched(){ const R=LG.rounds, strip=R.map((x,k)=>{ const r=myRes(myGam
    each with a button to start him in place of a starter at his position. Then your defense. */
 const ABR={'Arm':'Arm','Accuracy':'Acc','Legs':'Leg','Escape':'Esc','Speed':'Spd','Elusiveness':'Elu','Power':'Pow','Hands':'Hnd','Receiving':'Rec','Route running':'Rte','Contested':'Con','Blocking':'Blk','Pass rush':'Rush','Coverage':'Cov','Run stop':'Stop','Ball hawk':'Hawk'};
 const lastN=n=>{ const w=String(n).split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x)); return w[w.length-1]||n; };
-function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70];
-  return `<div class="tc t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="tc-top">${d?nflImg(p.n,'lgo'):`<img src="${SHOT(p.id)}" alt="">`}<span class="pos">${o.pos||p.pos}</span><span class="ovr">${p.r}</span>${SPD_I(p)!=null?`<span class="spd"><span>${SPD_L(p)}</span><em>${a[SPD_I(p)]}</em></span>`:''}</div>
-    <div class="tc-b"><b>${esc(d?p.season+' '+p.n:p.n)}</b><small${o.cls?' class="'+o.cls+'"':''}>${esc(o.stat||p.season)}</small>
-    <div class="tc-a">${SKILLS(p).map(([l,k])=>`<div><span>${ABR[l]||l}</span><i><b style="width:${Math.max(4,(a[k]-50)/49*100)}%"></b></i><em>${a[k]}</em></div>`).join('')}</div>
+/* (user 12-11: "the GFL season section didn't get any of the updates") the season's cards are the new card (cardHTML's look,
+   its numbers showing): the art with his overall over his slot, his season and his kind of player, his name, his four in a
+   two-by-two with his best lit; then what only the season has: this week's line, stamina, an injury, his bye, the buttons */
+function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos]||[], fx=CARD_FIX[p.pos]||[], free=[0,1,2,3].filter(k=>!fx.includes(k)&&a[k]!=null), best=free.length?Math.max(...free.map(k=>a[k])):null;
+  return `<div class="tc nc2 t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="">`}
+    <div class="nc-ovr"><b class="rt">${p.r}</b><span>${o.pos||p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
+    <div class="nc-nm"><b>${esc(p.n)}</b></div>
+    <div class="tc-b">${o.stat?`<small${o.cls?' class="'+o.cls+'"':''}>${esc(o.stat)}</small>`:''}
+    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${!fx.includes(k)&&a[k]===best?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em>${v}</em><i><b style="width:${Math.max(4,(v-50)/49*100)}%"></b></i></div>`; }).join('')}</div>
     ${p.pos!=='D/ST'?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
     ${p.inj?`<div class="tc-inj"><b>Out · ${injShort(p.inj)}</b><span>${esc(p.inj.n)}</span></div>`:''}
     ${byeWeek(p)!=null&&p.pos!=='D/ST'?(onBye(p)?`<div class="tc-bye now"><b>On bye this week</b><span>${esc(p.tm)}</span></div>`:`<div class="tc-bye"><span>${esc(p.tm)} · bye ${esc(LG.rounds[byeWeek(p)].label)}</span></div>`):''}
@@ -791,18 +796,29 @@ function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen(
   const status=!L?'':L.phase==='done'?(fin?fin.f:'Season over')+' · '+recTxt(me.st):esc(R.label)+' · '+recTxt(me.st)+' · '+place;
   /* THE HOME (12-10, live v1056): one stadium picture behind the whole screen, each section a pixel glass tile a
      row tall with a big headline, its text and buttons on a dark side that fades into its picture, the bento centred */
-  $('#scr-match').innerHTML=`<div class="hm-sky" aria-hidden="true"></div><div class="mu menu hm"><div class="hm-wm" role="img" aria-label="GFL Seasons"><b class="hm-wm-g" aria-hidden="true"><i>GFL</i><i>GFL</i></b><span class="hm-wm-s" aria-hidden="true">Seasons</span></div><div class="bento${QUICK_ONLY?' q':''}">
-    ${QUICK_ONLY?'':`<section class="bt bt-season">${sceneImg('runout',tint)}<div class="bt-in"><div class="hm-hd"><h2 class="hm-h">GFL Season</h2>${L?`<span class="hm-lg">${esc(L.name)}</span>`:''}</div>
+  $('#scr-match').innerHTML=`<div class="hm-sky" aria-hidden="true"></div><div class="mu menu hm"><div class="hm-fit"><div class="hm-wm" role="img" aria-label="GFL Seasons"><b class="hm-wm-g" aria-hidden="true"><i>GFL</i><i>GFL</i></b><span class="hm-wm-s" aria-hidden="true">Seasons</span></div><div class="bento${QUICK_ONLY?' q':''}">
+    ${QUICK_ONLY?'':`<section class="bt bt-season">${sceneImg('runout',tint)}<div class="bt-in"><div class="hm-hd"><h2 class="hm-h">GFL Season</h2></div>
       <div class="bt-me"><div class="bt-crest">${crest(ME)}</div><div class="bt-nm"><b>${esc(ME.name)}</b>${status?`<small>${status}</small>`:''}</div></div>
       <div class="bt-acts">${L?'<button class="btn w" id="bt-cont">Continue</button><button class="btn" id="bt-new">New season</button>':'<button class="btn w" id="bt-new">New season</button>'}</div></div></section>`}
     <section class="bt bt-quick bt-tour">${sceneImg('bracket')}<div class="bt-in"><h2 class="hm-h">Tournament</h2><div class="bt-acts col" id="tour-acts">${typeof tourTile==='function'?tourTile():''}</div></div></section>
     <section class="bt bt-h2h">${sceneImg('faceoff')}<div class="bt-in"><h2 class="hm-h">Head to head</h2><div class="bt-acts col"><button class="btn w" id="qgpvp" data-pvp>Play a friend</button></div></div></section>
     <section class="bt bt-tro">${sceneImg('trophy',tint)}<div class="bt-in"><h2 class="hm-h">Seasons History</h2><div class="bt-acts"><button class="btn w" id="st-tro">View history</button>${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="bt-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}</div></div></section>
-  </div></div>`;
-  paintArt();
+  </div></div></div>`;
+  paintArt(); hmFit(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(hmFit);
   const nb=$('#bt-new'); if(nb) nb.onclick=()=>{ if(L&&L.phase!=='done'&&!confirm('Start a new season? This one will be gone.')) return; if(L) newSeason(true); leaguePicker(); };
   const cb=$('#bt-cont'); if(cb) cb.onclick=()=>hub('next');
   if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
+/* (user 12-11: "doesn't actually fit on my phone") the home fits the frame the app gives it under its nav: the wordmark
+   shrinks first (down to 56px letters), then the whole column scales down (to 80%), so every tile and the players along
+   the foot of the picture show without scrolling. Shorter than that, it scrolls. */
+function hmFit(){ const m=document.querySelector('.mu.menu.hm'), f=m&&m.querySelector('.hm-fit'), w=f&&f.querySelector('.hm-wm'), b=f&&f.querySelector('.bento'); if(!b) return;
+  f.style.zoom=''; const gmax=Math.min(innerWidth*.4,200), gmin=56; w.style.setProperty('--g',gmax+'px');
+  const cs=getComputedStyle(m), avail=m.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom), ws=getComputedStyle(w),
+    wh=w.offsetHeight+parseFloat(ws.marginBottom), k=wh/gmax, g=Math.max(gmin,Math.min(gmax,Math.floor((avail-b.offsetHeight)/k)));
+  w.style.setProperty('--g',g+'px'); let need=f.offsetHeight;
+  if(need>avail&&g>gmin){ w.style.setProperty('--g',Math.max(gmin,Math.floor(g-(need-avail)/k)-1)+'px'); need=f.offsetHeight; }   /* a little over: the wordmark gives first */
+  if(need>avail) f.style.zoom=String(Math.max(.8,Math.floor(avail/need*1000)/1000)); }
+if(!window.__hmFitOn){ window.__hmFitOn=true; addEventListener('resize',()=>hmFit()); }
 const HOME_ICON=`<svg viewBox="0 0 576 512" aria-hidden="true"><path fill="currentColor" d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.1c-1.5 0-3-.1-4.5-.2-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1 0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>`;
 const ACH_ICON=`<svg viewBox="0 0 576 512" aria-hidden="true"><path fill="currentColor" d="M552 64H448V24c0-13.3-10.7-24-24-24H152c-13.3 0-24 10.7-24 24v40H24C10.7 64 0 74.7 0 88v56c0 35.7 22.5 72.4 61.9 100.7 31.5 22.7 69.8 37.1 110 41.7C203.3 338.5 240 360 240 360v72h-48c-35.3 0-64 20.7-64 56v12c0 6.6 5.4 12 12 12h296c6.6 0 12-5.4 12-12v-12c0-35.3-28.7-56-64-56h-48v-72s36.7-21.5 68.1-73.6c40.3-4.6 78.6-19 110-41.7 39.3-28.3 61.9-65 61.9-100.7V88c0-13.3-10.7-24-24-24zM99.3 192.8C74.9 175.2 64 155.6 64 144v-16h64.2c1 32.6 5.8 61.2 12.8 86.2-15.1-5.2-29.2-12.4-41.7-21.4zM512 144c0 16.1-17.7 36.1-35.3 48.8-12.5 9-26.7 16.2-41.8 21.4 7-25 11.8-53.6 12.8-86.2H512v16z"/></svg>`;
 /* ACHIEVEMENTS (the BFT's for now, like Build a Manager's): the list comes later; the section is here, from the menu and the hub */
@@ -932,7 +948,7 @@ function newSeason(quiet){ try{ localStorage.removeItem(SEASON_KEY); localStorag
 function resume(){ if(QUICK_ONLY){ LG=null; return false; } try{ LG=JSON.parse(localStorage.getItem(SEASON_KEY)||'null'); }catch(e){ LG=null; }
   if(!LG||LG.v!==1||!LG.teams) { LG=null; return false; }
   LG.teams.forEach(t=>{ if(t.faab==null) t.faab=100; t.bench=t.bench||[]; }); if(!LG.wire) LG.wire=[];
-  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])), fresh=p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a) p.a=q.a.slice(); };
+  { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])), fresh=p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; else delete p.tag; } };   /* and his overall and his kind of player (12-11), from the new ratings */
     LG.teams.forEach(t=>{ t.roster.forEach(fresh); t.bench.forEach(fresh); }); LG.wire.forEach(fresh);
     const DA=new Map(DEFS.map(d=>['d'+d.id+'-'+d.season,d])); LG.teams.forEach(t=>{ const d=t.dst&&DA.get(t.dst.id); if(d){ t.dst.r=d.r; t.dst.a=d.a&&d.a.slice(); } }); }
   DR.got=[...LG.teams[0].roster,LG.dstRound===LG.cur?LG.teams[0].dst:null]; DR.i=6; return true; }
