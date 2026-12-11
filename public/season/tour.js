@@ -292,8 +292,10 @@ async function tourHistHTML(){ if(!TOUR_OK) await tourGet();
 
 /* ═══ THE MENU TILE ═══ */
 function tourTile(){ if(!TOUR_OK) return ''; const T=TOUR, live=tourLive(T), adm=tourAdmin();
-  const view=live?`<button class="btn w" id="tour-view" data-tour>View tournament</button>`:'';
-  const start=adm&&(!live||T.status==='done')?`<button class="btn${live?'':' w'}" id="tour-new">Start new tournament</button>`:'';
+  const canNew=adm&&(!live||T.status==='done'), both=live&&canNew;
+  /* both buttons share the tile's dark side, so they take short names (user 12-10) */
+  const view=live?`<button class="btn w" id="tour-view" data-tour>${both?'View':'View tournament'}</button>`:'';
+  const start=canNew?`<button class="btn${live?'':' w'}" id="tour-new">${both?'Start new':'Start new tournament'}</button>`:'';
   return view||start?view+start:'<span class="bt-none">No tournament in progress</span>'; }
 function tourWire(){ const box=$('#tour-acts'); if(!box) return; box.innerHTML=tourTile();
   const v=$('#tour-view'); if(v) v.onclick=()=>tourOpen(); const n=$('#tour-new'); if(n) n.onclick=()=>tourNew(); tourBadge();

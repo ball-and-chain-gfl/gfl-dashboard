@@ -479,6 +479,27 @@
   /* the attribute bars in pixel segments, like the win probability */
   :where(#app) .cd .at i{height:4px;background:repeating-linear-gradient(90deg,var(--hl) 0 4px,transparent 4px 6px);}
   :where(#app) .cd .at b{background:repeating-linear-gradient(90deg,var(--tc) 0 4px,transparent 4px 6px);}
+  /* (12-10) THE NEW CARD (cardHTML): the same box, reveal and animations as before, the ratings page's look inside */
+  .cd.nc2{background:linear-gradient(var(--p1),var(--p1)) padding-box,var(--tc) border-box;}
+  .cd.nc2 .nc-art{position:relative;height:112px;flex:0 0 auto;background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 22%,var(--p2)),var(--p2) 70%);overflow:hidden;border-bottom:1px dashed color-mix(in srgb,var(--tc) 60%,transparent);}
+  .cd.nc2 .nc-dots{position:absolute;inset:0;background:color-mix(in srgb,var(--tc) 55%,transparent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Crect width='2' height='2' fill='%23fff'/%3E%3C/svg%3E") 0 0/6px 6px repeat,linear-gradient(#000,transparent 85%);-webkit-mask-composite:source-in;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Crect width='2' height='2' fill='%23fff'/%3E%3C/svg%3E") 0 0/6px 6px repeat,linear-gradient(#000,transparent 85%);mask-composite:intersect;}
+  .cd.nc2 .nc-ph{position:absolute;left:50%;bottom:0;height:100px;width:auto;transform:translateX(-50%);}
+  .cd.nc2 .nc-lg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;} .cd.nc2 .nc-lg img{width:70px;height:70px;margin-left:18px;}
+  .cd.nc2 .nc-ovr{position:absolute;left:7px;top:6px;z-index:1;display:flex;flex-direction:column;align-items:center;gap:4px;}
+  .cd.nc2 .rt{position:static;font:400 30px/1 var(--px);letter-spacing:0;text-shadow:0 2px 0 rgba(0,0,0,.6);} .cd.nc2 .rt.flip{color:var(--tc);}
+  .cd.nc2 .nc-ovr span{font:700 10px/1 var(--sans);letter-spacing:.08em;color:var(--text2);background:var(--night);padding:4px 5px;clip-path:var(--notch2);}
+  .cd.nc2 .nc-tier{position:absolute;right:7px;top:8px;z-index:1;font:600 9.5px/1 var(--mono);letter-spacing:.06em;color:var(--tc);border:1px solid color-mix(in srgb,var(--tc) 50%,transparent);padding:3px 4px;background:var(--night);}
+  .cd.nc2 .nc-tag{position:absolute;left:6px;bottom:6px;z-index:1;display:flex;align-items:center;gap:4px;max-width:calc(100% - 12px);padding:3px 5px 3px 4px;background:var(--tc);color:#0E1013;clip-path:var(--notch2);white-space:nowrap;}
+  .cd.nc2 .nc-tag svg{flex:0 0 auto;width:11px;height:11px;} .cd.nc2 .nc-tag b{font:800 7.5px/1.15 var(--sans);letter-spacing:.05em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;}
+  .cd.nc2 .nc-nm{display:flex;margin:7px 7px 5px;padding:5px 7px;background:var(--p2);box-shadow:inset 2px 0 0 var(--tc);}
+  .cd.nc2 .nc-nm b{font:700 13px/1.2 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .cd.nc2 .at{flex:1;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:3px;padding:0 7px 7px;background:none;}
+  .cd.nc2 .at div{background:var(--p3);padding:6px 6px 6px 7px;display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:5px;gap:0;clip-path:var(--notch2);font:700 9px/1 var(--sans);letter-spacing:.06em;color:var(--text3);white-space:nowrap;}
+  .cd.nc2 .at span{font:700 9px/1 var(--sans);letter-spacing:.06em;color:var(--text3);}
+  .cd.nc2 .at em{font:400 15px/1 var(--px);font-style:normal;color:var(--text);text-align:right;}
+  .cd.nc2 .at i{grid-column:1/-1;display:block;height:4px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.1) 0 3px,transparent 3px 5px);}
+  .cd.nc2 .at b{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--tc) 0 3px,transparent 3px 5px);transition:width .6s;}
+  .cd.nc2 .at .hi{background:color-mix(in srgb,var(--tc) 22%,var(--p2));box-shadow:inset 2px 0 0 var(--tc);} .cd.nc2 .at .hi span,.cd.nc2 .at .hi em{color:var(--tc);}
   :where(#app) .roster{border:0;row-gap:2px;}
   :where(#app) .roster div{background:var(--p1);border:0;}
   :where(#app) .roster .p{font:600 10px var(--sans);letter-spacing:.08em;}
@@ -681,6 +702,7 @@
   .dmen{display:flex;flex-direction:column;gap:3px;margin-bottom:10px;}
   .dm{display:grid;grid-template-columns:24px 24px repeat(4,minmax(0,1fr));align-items:center;gap:8px;background:var(--p2);padding:8px 10px;}
   .dm .p{font:700 10px/1 var(--sans);letter-spacing:.06em;color:var(--text3);}
+  .dm .nm{grid-column:1/-1;font:600 12.5px/1.2 var(--sans);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:-2px;}   /* the real man's name (12-10) */
   .dm>b{font:800 15px/1 var(--sans);}
   .dm i{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-style:normal;min-width:0;}
   .dm small{font:700 9px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--text3);}
@@ -726,13 +748,13 @@
   .tc-s em{font:700 11px/1 var(--sans);font-style:normal;color:var(--text);text-align:right;}
   /* THE MAIN MENU, a bento: 4 columns, 5 rows */
   .mu.menu{justify-content:flex-start;align-items:stretch;padding:12px 12px max(34px,calc(14px + env(safe-area-inset-bottom,0px)));overflow:hidden;min-height:0;height:100%;box-sizing:border-box;}
-  .bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr)) minmax(0,.62fr);gap:8px;width:100%;max-width:560px;margin:0 auto;flex:1 1 auto;min-height:0;}
-  .bento.q{grid-template-rows:repeat(2,minmax(0,1fr)) minmax(0,.62fr);}
+  .bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr)) minmax(0,.62fr) minmax(0,.62fr);gap:8px;width:100%;max-width:560px;margin:0 auto;flex:1 1 auto;min-height:0;}
+  .bento.q{grid-template-rows:repeat(2,minmax(0,1fr)) minmax(0,.62fr) minmax(0,.62fr);}
   .bt{position:relative;overflow:hidden;clip-path:var(--notch);background:#0b0e14;border:0;padding:0;color:var(--text);text-align:left;font:inherit;}
   .bt canvas.scn{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;image-rendering:crisp-edges;}
   .bt-in{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:10px;}
-  .bt-season{grid-area:1/1/3/5;} .bt-quick{grid-area:3/1/5/3;} .bt-h2h{grid-area:3/3/5/5;} .bt-tro{grid-area:5/1/6/5;cursor:pointer;}
-  .bento.q .bt-quick{grid-area:1/1/3/3;} .bento.q .bt-h2h{grid-area:1/3/3/5;} .bento.q .bt-tro{grid-area:3/1/4/5;}
+  .bt-season{grid-area:1/1/3/5;} .bt-quick{grid-area:3/1/5/3;} .bt-h2h{grid-area:3/3/5/5;} .bt-drill{grid-area:5/1/6/5;} .bt-tro{grid-area:6/1/7/5;cursor:pointer;}
+  .bento.q .bt-quick{grid-area:1/1/3/3;} .bento.q .bt-h2h{grid-area:1/3/3/5;} .bento.q .bt-drill{grid-area:3/1/4/5;} .bento.q .bt-tro{grid-area:4/1/5/5;}
   .bt-me{display:flex;align-items:center;gap:12px;}
   .bt-crest{width:64px;height:64px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:rgba(8,9,11,.78);clip-path:var(--notch2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.14);}
   .bt-crest img,.bt-crest .ini{width:54px;height:54px;object-fit:contain;}
@@ -742,8 +764,70 @@
   .bento .btn::before{content:'';position:absolute;inset:2px;z-index:-1;background:var(--fill);clip-path:var(--notch);}
   .bento .btn.w{--bd:#08090b;--fill:var(--text);color:#111;} .bento .btn:not(.w){--bd:rgba(255,255,255,.6);--fill:#0e1013;color:var(--text);}
   .bt-acts{display:flex;gap:8px;flex-wrap:wrap;} .bt-acts.col{flex-direction:column;gap:10px;} .bt-acts .btn{padding:10px 12px;font-size:13px;} .bt-acts.col .btn{width:100%;}
+  /* the daily drill's tile: the day's situation, or how your try went, and one button */
+  .bt-drill .bt-in{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;}
+  .dr-t{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;} .dr-t b{font:800 14px/1.15 var(--sans);text-shadow:0 2px 0 #000,0 0 12px rgba(0,0,0,.7);}
+  .bento .bt-drill .btn{flex:0 0 auto;padding:10px 14px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;}
+  /* its board */
+  .champ.dr{gap:10px;} .dr-sub{position:relative;font:600 13px/1.4 var(--sans);color:var(--text2);}
+  .dr-h{position:relative;align-self:flex-start;margin-top:4px;}
+  .dr-board{position:relative;display:flex;flex-direction:column;gap:2px;width:100%;}
+  .dr-row{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--p1,#14171c);text-align:left;font:600 12px/1.3 var(--sans);color:var(--text2);}
+  .dr-row.me{box-shadow:inset 2px 0 0 var(--fc);}
+  .dr-row img,.dr-row .ini{width:22px;height:22px;object-fit:contain;flex:0 0 auto;}
+  .dr-n{font:400 14px/1 var(--px,Silkscreen);color:var(--text);width:16px;flex:0 0 auto;}
+  .dr-d{width:50px;flex:0 0 auto;color:var(--text3);font:700 11px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;}
+  .dr-nm{flex:1 1 auto;min-width:0;color:var(--text);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .dr-row b{margin-left:auto;flex:0 0 auto;text-align:right;white-space:nowrap;color:var(--text);font-weight:700;} .dr-row.past b{white-space:normal;flex:1 1 auto;}
+  .champ.dr>.btn{position:relative;width:100%;}
   .bt-tro .bt-in{flex-direction:row;align-items:center;} .bt-n{font:400 26px/1 var(--px,Silkscreen);text-shadow:0 2px 0 #000;color:var(--text);}
   .bt-tro .bt-in{justify-content:flex-start;gap:10px;} .bt-trob{margin-right:auto;padding:10px 14px!important;font-size:12px!important;font-weight:800!important;letter-spacing:.1em!important;text-transform:uppercase;}
+  /* THE HOME (12-10, live v1056): one stadium picture behind the screen; pixel glass tiles a row tall, centred */
+  .hm-sky{position:absolute;inset:0;z-index:0;pointer-events:none;background:#1c0c58;}
+  /* ONE PICTURE (user 12-10): sky and lights, the stadium, and the play along its foot. It scrolls with the page and sits on
+     the page's bottom edge, and the page keeps a band free at the bottom so the play always shows just under the last card;
+     above the picture the sky's own colour carries on */
+  .mu.menu.hm{position:relative;z-index:1;justify-content:flex-start;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+    background:#1c0c58 url(art2/home-bg.png) 50% 100%/100% auto no-repeat local;padding-bottom:calc(20% + env(safe-area-inset-bottom,0px));}
+  .mu.menu.hm::-webkit-scrollbar{display:none;}
+  /* THE WORDMARK (user 12-10): GFL in the footer's big letters and its dot spacing (one every 6px, nothing filling the letters),
+     the dots doubled to 2px so they read over the sky, and white (art2/wm-dots.svg) where the footer's are grey, over SEASONS in the promo's pixel letters and hard drop shadow, the two words the same width */
+  .hm-wm{--g:clamp(120px,40vw,200px);flex:0 0 auto;margin:auto auto 12px;display:flex;flex-direction:column;align-items:center;pointer-events:none;user-select:none;}
+  .hm-wm-g{display:grid;font:700 var(--g)/.84 Inter,sans-serif;letter-spacing:-.06em;}
+  .hm-wm-g i{grid-area:1/1;font-style:normal;padding-right:.06em;}
+  .hm-wm-g i:first-child{color:transparent;}
+  .hm-wm-g i:last-child{color:transparent;-webkit-text-fill-color:transparent;background:url(art2/wm-dots.svg) 0 0/6px 6px repeat;-webkit-background-clip:text;background-clip:text;}
+  .hm-wm-s{display:block;margin-top:4px;font:400 calc(var(--g)*.334)/1 var(--px,Silkscreen);letter-spacing:.01em;text-transform:uppercase;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.45);}
+  .hm .bento{flex:0 0 auto;margin:0 auto;gap:8px;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto;}
+  .hm .bento.q{grid-template-rows:none;}
+  .hm .bt-season{grid-area:1/1/2/2;} .hm .bt-quick{grid-area:2/1/3/2;} .hm .bt-h2h{grid-area:3/1/4/2;} .hm .bt-tro{grid-area:4/1/5/2;cursor:default;}
+  .hm .bento.q .bt-quick{grid-area:1/1/2/2;} .hm .bento.q .bt-h2h{grid-area:2/1/3/2;} .hm .bento.q .bt-tro{grid-area:3/1/4/2;}
+  /* each section its own colour: the season sunset orange, the tournament blue, head to head red, the history gold */
+  .hm .bt{--e:3px;--dk:6,8,16;--c:255,255,255;padding:var(--e);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+    background:linear-gradient(135deg,rgba(var(--c),.95),rgba(var(--c),.5));}
+  .hm .bt-season{--c:255,140,66;} .hm .bt-tour{--c:74,158,255;} .hm .bt-h2h{--c:255,82,96;} .hm .bt-tro{--c:255,200,64;}
+  /* each picture fills the right of its card, cropped to what it is about */
+  .hm .bt canvas.scn{inset:var(--e) var(--e) var(--e) auto;width:60%;height:calc(100% - var(--e)*2);clip-path:var(--notch);opacity:.92;}
+  .hm .bt-season canvas.scn{object-position:50% 60%;} .hm .bt-tour canvas.scn{object-position:50% 40%;} .hm .bt-h2h canvas.scn{object-position:50% 70%;} .hm .bt-tro canvas.scn{object-position:50% 50%;}
+  .hm .bt::after{content:'';position:absolute;inset:var(--e);z-index:2;pointer-events:none;clip-path:var(--notch);animation:hmGlint 8s ease-in-out infinite;
+    background:linear-gradient(115deg,transparent 0 40%,rgba(255,255,255,.18) 40% 44%,transparent 44% 47%,rgba(255,255,255,.1) 47% 49%,transparent 49%) no-repeat,
+      linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 20%),linear-gradient(120deg,rgba(var(--c),.16),rgba(var(--c),0) 60%);
+    background-size:300% 100%,100% 100%,100% 100%;background-position:100% 0,0 0,0 0;}
+  @keyframes hmGlint{0%,60%{background-position:100% 0,0 0,0 0;}90%,100%{background-position:0 0,0 0,0 0;}}
+  .hm .bt-in{padding:10px 14px;gap:6px;justify-content:center;align-items:flex-start;clip-path:var(--notch);
+    background:linear-gradient(90deg,rgba(var(--dk),.94) 0 40%,rgba(var(--dk),.8) 40% 44%,rgba(var(--dk),.62) 44% 48%,rgba(var(--dk),.44) 48% 52%,rgba(var(--dk),.26) 52% 56%,rgba(var(--dk),.1) 56% 60%,transparent 60%);}
+  .hm .bt-in>*{max-width:62%;} .hm .bt-in>.hm-hd{max-width:none;}
+  /* a title stays in the dark side of its card: a long one takes two lines rather than run over the picture (user 12-10) */
+  .hm .bt-in>.hm-h{max-width:60%;}
+  .hm .bt-tro .bt-in{flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;} .hm .bt-tro .bt-acts{align-items:center;}
+  .hm .bt-acts.col{flex-direction:row;flex-wrap:wrap;gap:8px;} .hm .bt-acts.col .btn{width:auto;}
+  .hm-hd{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+  .hm-h{margin:0;font:400 28px/1.05 var(--px,Silkscreen);letter-spacing:.02em;text-transform:uppercase;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.7);}
+  .hm-h::after{content:'';display:block;width:40px;height:3px;margin-top:6px;background:rgb(var(--c));}
+  @media (max-width:420px){ .hm-h{font-size:22px;} }
+  .hm-lg{margin-top:4px;font:800 10px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--text);background:rgba(255,255,255,.14);padding:6px 8px;clip-path:var(--notch2);}
+  .hm .bt-crest{width:36px;height:36px;} .hm .bt-crest img,.hm .bt-crest .ini{width:30px;height:30px;} .hm .bt-me{gap:10px;} .hm .bt-nm b{font-size:17px;} .hm .bt-nm small{margin-top:4px;}
+  .hm .bt-acts .btn{padding:9px 11px;font-size:12px;}
   .ach-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;} .ach-sum div{background:var(--p2);padding:12px;display:flex;flex-direction:column;gap:4px;clip-path:var(--notch2);}
   .ach-sum b{font:400 24px/1 var(--px,Silkscreen);} .ach-sum span{font:700 11px var(--sans);color:var(--text3);letter-spacing:.08em;text-transform:uppercase;}
   .mu.ach{justify-content:flex-start;align-items:stretch;gap:12px;padding:16px;}
@@ -1241,7 +1325,7 @@ const PURP_IDS=new Set([4243537]), isPurp=p=>!!(p&&PURP_IDS.has(+p.id)), PURP=p=
 const TIER=(r,isD)=>{ if(r&&typeof r==='object'){ isD=r.pos==='D/ST'; r=r.r; }
   return isD?(r>=93?'legend':r>=88?'gold':r>=81?'silver':'bronze'):(r>=96?'legend':r>=88?'gold':r>=80?'silver':'bronze'); };
 const RESC=r=>r>=88?r:r>=76?Math.round(80+(r-76)*7/11):Math.round(68+(Math.max(60,r)-60)*11/15);
-const ATTR={QB:['Arm','Accuracy','Legs','Escape'],RB:['Speed','Elusiveness','Power','Hands'],WR:['Speed','Route running','Hands','Contested'],TE:['Blocking','Hands','Speed','Contested'],'D/ST':['Pass rush','Coverage','Run stop','Ball hawk']};
+const ATTR={QB:['Arm','Accuracy','Legs','Escape'],RB:['Speed','Elusiveness','Power','Receiving'],WR:['Speed','Route running','Hands','Contested'],TE:['Blocking','Hands','Speed','Contested'],'D/ST':['Pass rush','Coverage','Run stop','Ball hawk']};
 const ini=n=>String(n).replace(/[^A-Za-z0-9 ]/g,'').split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
 const crest=t=>t&&t.logo?`<img src="${t.logo}" alt="">`:`<span class="ini">${ini(t?t.name:'?')}</span>`;
 const gauss=()=>{ let u=0,v=0; while(!u) u=Math.random(); while(!v) v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
@@ -1259,6 +1343,7 @@ function screen(n){ document.querySelectorAll('.scr').forEach(s=>s.classList.tog
   x.putImageData(d,0,0); document.documentElement.style.setProperty('--grain',`url(${c.toDataURL()})`); })();
 let TEAMS,POOL,DEFS,ME,CPU,GAME,SIM,MATCH;
 </script>
+<script src="tags.js"></script>
 <script src="sprites.js"></script>
 <script src="painted.js"></script>
 <script src="engine.js"></script>
@@ -1274,12 +1359,16 @@ let TEAMS,POOL,DEFS,ME,CPU,GAME,SIM,MATCH;
   if(!full&&!quick){ document.getElementById('app').innerHTML='<div class="closed">GFL Seasons isn\'t open yet</div>'; return; }
   QUICK_ONLY=!full; window.ACH_ON=!!me&&me.k1==='bft'; window.ACCT=me&&me.k1?String(me.k1):null;   /* the account the season's cloud copy is kept under */   /* achievements: the BFT's for now */
   const j=u=>fetch(u).then(r=>r.json());
-  let ATT; [TEAMS,POOL,DEFS,ATT]=await Promise.all([j('teams.json'),j('rated.json'),j('defenses.json'),j('attrs.json')]);
+  let ATT, NEWR; [TEAMS,POOL,DEFS,ATT,NEWR,window.DMEN]=await Promise.all([j('teams.json'),j('rated.json'),j('defenses.json'),j('attrs.json'),j('ratings.json'),j('defmen.json').catch(()=>null)]);   /* defmen: each defense's real ten (12-10) */
+  /* THE NEW OFFENSE RATINGS (12-10, build-ratings.mjs): each card's overall, four and tag come ready made, on the game's
+     68-99 card scale; his best rating is his overall, Speed is his 40 on the one scale everyone runs on. They replace
+     the old shaping below for every offense card that has them. */
+  POOL.forEach(p=>{ const q=NEWR[p.id+'-'+p.season]; if(q){ p.r1=q.r; p.a1=q.a; p.tag=q.t; } });
   /* A PLAYER'S ATTRIBUTES AVERAGE TO HIS OVERALL. The stats and the 40 say what he's better and worse at; the overall (his
      fantasy finish) says how good he is. So each player keeps the shape of his four, centred on his overall: a 94 averages
      about 94, a 70 about 70. */
   const DSET0=new Set(DEFS);
-  [...POOL,...DEFS].forEach(p=>{ p.r=RESC(p.r); if(DSET0.has(p)){ if(p.r>88) p.r=Math.round(88+(p.r-88)*7/11); else if(p.r<88) p.r=Math.round(72+(p.r-68)*.8); }   /* defenses run 72 to 95 */ const raw=(ATT[p.id+'-'+p.season]||{}).a; if(!raw){ p.a=null; return; }
+  [...POOL,...DEFS].forEach(p=>{ if(p.a1){ p.r=p.r1; p.a=p.a1.slice(); return; } p.r=RESC(p.r); if(DSET0.has(p)){ if(p.r>88) p.r=Math.round(88+(p.r-88)*7/11); else if(p.r<88) p.r=Math.round(72+(p.r-68)*.8); }   /* defenses run 72 to 95 */ const raw=(ATT[p.id+'-'+p.season]||{}).a; if(!raw){ p.a=null; return; }
     const ks=SPI[p.pos];
     /* SPEED STANDS APART from the overall for backs, receivers and tight ends: it's his 40 and nothing else, and his
        overall (his fantasy finish) is the weighted average of his three skills alone, each keeping its shape around it */

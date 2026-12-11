@@ -1030,8 +1030,14 @@ function marks(q){ const P=buildSide(q[2],[[q[3],q[4]],[q[5],q[6]]],[[q[7],q[8]]
   const pt=p=>[r2(p[0]*PU_),r2(p[1]*PU_+dy)], H=P.legs[0][0], S=P.arms[0][0];
   const lean=Math.atan2(S[0]-H[0],-(S[1]-H[1]))-Math.atan2(.5,30);
   const leg=(l,s)=>({knee:[...pt(l[1]),s*ZD.kR],ankle:[...pt(l[2]),s*ZD.aR],toe:[...pt(l[3]),s*ZD.tR]});
-  const arm=(a,s)=>({elbow:[...pt(a[1]),s*ZD.eR],hand:[...pt(a[2]),s*ZD.hR]});
-  return {hip:pt(H),lean:r2(lean),legR:leg(P.legs[0],1),legL:leg(P.legs[1],-1),armR:arm(P.arms[0],1),armL:arm(P.arms[1],-1),lie:1}; }
+  /* (12-11) a keyframe may carry five more numbers: roll (the body tipped toward the camera), twist (the shoulders turned,
+     near one forward when positive), yaw (the whole man turned on the spot), and how far each hand comes in across the body
+     (near, far). The arms ride with the shoulders when they twist, so a turn throws the arms with it. */
+  const tw=q[13]||0, th=Math.asin(Math.max(-.95,Math.min(.95,tw/5.5))), sx=Math.cos(lean)*5.5*Math.sin(th), sy=Math.sin(lean)*5.5*Math.sin(th);
+  const pa=(p,s)=>{ const v=pt(p); return [r2(v[0]+s*sx),r2(v[1]+s*sy)]; };
+  const arm=(a,s,dz)=>({elbow:[...pa(a[1],s),r2(s*ZD.eR+dz*.5)],hand:[...pa(a[2],s),r2(s*ZD.hR+dz)]});
+  const F={hip:pt(H),lean:r2(lean),legR:leg(P.legs[0],1),legL:leg(P.legs[1],-1),armR:arm(P.arms[0],1,q[15]||0),armL:arm(P.arms[1],-1,q[16]||0),lie:1};
+  if(q[12]) F.roll=r2(q[12]); if(tw) F.tw=r2(tw); return F; }
 /* one number's path through its keys: a monotone cubic, through every key without overshooting between two, moving
    through a key rather than stopping at it, at rest at the start and the end. At a hit it arrives fast, leaves gently. */
 function path(ts,vs,hits){ const n=ts.length; if(n===1) return ()=>vs[0];
@@ -1051,12 +1057,12 @@ function smooth(kfs,len){ const ts=kfs.map(k=>k[0]), n=Math.ceil(len*FPS)+1, hip
   /* where he lands: the hip at a low point it came down to. Everything but his travel arrives there moving, so the
      body stops dead on the grass and the limbs, still swinging, flop on past and settle */
   const hits=hip.map((v,i)=>i>0&&i<hip.length-1&&v<hip[i-1]-3&&v<=hip[i+1]+1.5);
-  const P=[]; for(let j=1;j<=11;j++) P[j]=path(ts,kfs.map(k=>k[j]),j<=10?hits:null);
+  const W=Math.max(...kfs.map(k=>k.length-1)), P=[]; for(let j=1;j<=W;j++) P[j]=path(ts,kfs.map(k=>k[j]||0),j<=10||j===13?hits:null);
   const sp={}; for(const j in SPR) sp[j]={x:P[j](0),v:0};
   const out=[]; let tt=0;
   for(let i=0;i<n;i++){ const t=Math.min(len,i/FPS);
     while(tt<t-1e-9){ const h=Math.min(1/480,t-tt); tt+=h; for(const j in SPR){ const w=2*Math.PI*SPR[j][0], z=SPR[j][1], s=sp[j]; s.v+=(w*w*(P[j](tt)-s.x)-2*z*w*s.v)*h; s.x+=s.v*h; } }
-    const q=[t]; for(let j=1;j<=11;j++) q[j]=P[j](t);
+    const q=[t]; for(let j=1;j<=W;j++) q[j]=P[j](t);
     /* standing, his feet stay where the scene puts them; going down, his legs trail too */
     const low=Math.max(0,Math.min(1,(34-q[1])/12));
     for(const j in SPR){ q[j]+=(sp[j].x-q[j])*(+j<=6?low:1); }
@@ -1130,13 +1136,24 @@ function scenePic(k,si,kind,role,i,view,tilt){ const c=KIT[k], e=sceneBase(kind,
   if(!by){ const live=new Set(Object.values(KIT)); for(const q of [...SIMG.keys()]) if(!live.has(q)) SIMG.delete(q); by=new Map(); SIMG.set(kk,by); }
   const ik=e.key+'|'+si; let img=by.get(ik); if(!img){ img=P.color(e.pic,c,SKIN[si]); by.set(ik,img); }
   return {pts:e.pts,hR:e.hR,hL:e.hL,img}; }
+/* (12-11, user: "we have the ability to have 45-degree angles") a man in a scene can turn his whole body: a keyframe's turn
+   (its 15th number) in eighths of a circle to his right, minus to his left, up to a quarter turn, swaps his picture for the
+   three-quarter or the square-on one. Side on, to his right opens him to us. Side on the man behind is behind him, from
+   behind he is beside him, so a keyframe may give the side-on turn apart (its 18th number). */
+/* (12-11, spectacular plays) a keyframe's 19th number steps him sideways, to his right (who.lat -1 mirrors a scene: steps and turns the other way). The turn goes on round: past a quarter turn he shows the other side, a half turn has his back where his chest was, so a spin can go right round (8 = all the way). */
+const TRING=[['side',1],['qfront',1],['front',1],['qfront',-1],['side',-1],['qback',-1],['back',1],['qback',1]], TBASE={side:0,front:2,back:6}, turnView=(base,n)=>TRING[((TBASE[base]+Math.round(n||0))%8+8)%8];
 window.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=dir==='up'||dir==='down', ds=sceneDir(dir); let hand=null;
   const it=['A','B'].filter(role=>sc[role]).map(role=>{ const R=sc[role], T=SCENES3.track(kind,role), i=Math.max(0,Math.min(T.frames.length-1,Math.round(Math.min(t,sc.len)*SCENES3.FPS))), q=T.qs[i];
-    const m=ds*R.face, tilt=role==='A'?-1:1, view=v?(m>0?'back':'front'):'side', dx=v?0:ds*q[11]*s, dy=v?-ds*q[11]*s*DK:0;
-    return {role,q,m,e:scenePic(who[role].k,who[role].si,kind,role,i,view,tilt),bx:x+dx+(v&&role==='A'?9*s:0),gy:y+dy}; });
+    const m=ds*R.face, tilt=role==='A'?-1:1, base=v?(m>0?'back':'front'):'side', L=(who&&who.lat)||1, ln=q.length>18?q[18]*L:0, [view,f]=turnView(base,(!v&&q.length>17?q[17]:q[14])*L), dx=v?ds*ln*s:ds*q[11]*s, dy=v?-ds*q[11]*s*DK:ds*ln*s*DK;
+    return {role,q,m,f,e:scenePic(who[role].k,who[role].si,kind,role,i,view,tilt),bx:x+dx+(v&&role==='A'?(sc.wide||9)*s:0),gy:y+dy}; });
+  /* (12-11) where on the screen the scene's men are (head, hands, feet), so the callout can sit clear of them */
+  { let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const {m,f,e,bx,gy} of it){ const mx=(v?1:m)*f; for(const pt of [...e.pts,e.hR,e.hL]){ const X=bx+mx*pt[0]*s, Y=gy+pt[1]*s; x0=Math.min(x0,X); x1=Math.max(x1,X); y0=Math.min(y0,Y); y1=Math.max(y1,Y); } }
+    window.drawScene.box=it.length?{x0:x0-6*s,x1:x1+6*s,y0:y0-7*s,y1}:null; }
   /* standing, the man further up the field goes behind; once they're going down, the scene's own order (who lands on top) */
-  const order=v&&it.length>1&&it.every(i=>i.q[1]>28)?[...it].sort((a,b)=>a.gy-b.gy).map(i=>i.role):sc.order;
-  for(const role of order){ const {q,m,e,bx,gy}=it.find(i=>i.role===role), mx=v?1:m;
+  /* (12-11) a scene with flip: from that moment the man who went down is not under the other, he is beside him: side on the
+     order turns round, and up or down the field it goes by who is nearer the camera even on the grass */
+  const fl=sc.flip!=null&&t>=sc.flip, order=v&&it.length>1&&(fl||it.every(i=>i.q[1]>28))?[...it].sort((a,b)=>a.gy-b.gy).map(i=>i.role):fl?[...sc.order].reverse():sc.order;
+  for(const role of order){ const {q,m,f,e,bx,gy}=it.find(i=>i.role===role), mx=(v?1:m)*f;
     /* the shadow covers the body where it's on the ground */
     const xs=e.pts.map(p=>p[0]*s*mx), lo=Math.min(...xs), hi=Math.max(...xs); ctx.fillStyle='rgba(0,0,0,.4)';
     if(v&&q[1]<26){ const ys=e.pts.map(p=>gy+p[1]*s), y0=Math.min(...ys), y1=Math.max(...ys); ctx.globalAlpha=.6; ctx.beginPath(); ctx.ellipse(bx+(lo+hi)/2,(y0+y1)/2+3*s,(hi-lo)*.36+s,Math.max(2*s,(y1-y0)*.28),0,0,P2); ctx.fill(); ctx.globalAlpha=1; }

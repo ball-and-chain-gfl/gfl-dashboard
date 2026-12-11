@@ -447,7 +447,7 @@ function hubSched(){ const R=LG.rounds, strip=R.map((x,k)=>{ const r=myRes(myGam
 `; }
 /* YOUR TEAM: each player a card with his four ratings. Your lineup on top, then the bench: every player you've added,
    each with a button to start him in place of a starter at his position. Then your defense. */
-const ABR={'Arm':'Arm','Accuracy':'Acc','Legs':'Leg','Escape':'Esc','Speed':'Spd','Elusiveness':'Elu','Power':'Pow','Hands':'Hnd','Route running':'Rte','Contested':'Con','Blocking':'Blk','Pass rush':'Rush','Coverage':'Cov','Run stop':'Stop','Ball hawk':'Hawk'};
+const ABR={'Arm':'Arm','Accuracy':'Acc','Legs':'Leg','Escape':'Esc','Speed':'Spd','Elusiveness':'Elu','Power':'Pow','Hands':'Hnd','Receiving':'Rec','Route running':'Rte','Contested':'Con','Blocking':'Blk','Pass rush':'Rush','Coverage':'Cov','Run stop':'Stop','Ball hawk':'Hawk'};
 const lastN=n=>{ const w=String(n).split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x)); return w[w.length-1]||n; };
 function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70];
   return `<div class="tc t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="tc-top">${d?nflImg(p.n,'lgo'):`<img src="${SHOT(p.id)}" alt="">`}<span class="pos">${o.pos||p.pos}</span><span class="ovr">${p.r}</span>${SPD_I(p)!=null?`<span class="spd"><span>${SPD_L(p)}</span><em>${a[SPD_I(p)]}</em></span>`:''}</div>
@@ -461,7 +461,7 @@ function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70];
 const menHTML=d=>{ if(typeof GAME==='undefined'||!GAME.men||!d) return ''; const U=GAME.men(d);
   return `<div class="tc-men">${['DL','LB','CB','S'].flatMap(k=>U[k]).map(m=>`<div><span>${m.lab||m.pos}</span><b style="color:${TCOL[TIER(m.r)]}">${m.r}</b></div>`).join('')}</div>`; };
 const menList=d=>{ if(typeof GAME==='undefined'||!GAME.men||!d) return ''; const U=GAME.men(d), L=GAME.dlab;
-  return `<div class="dmen">${['DL','LB','CB','S'].flatMap(k=>U[k]).map(m=>`<div class="dm"><span class="p">${m.lab||m.pos}</span><b style="color:${TCOL[TIER(m.r)]}">${m.r}</b>${m.k.map(k=>`<i><small>${L[k]}</small><em>${m.s[k]}</em></i>`).join('')}</div>`).join('')}</div>`; };
+  return `<div class="dmen">${['DL','LB','CB','S'].flatMap(k=>U[k]).map(m=>`<div class="dm">${m.name?`<span class="nm">${esc(m.name)}</span>`:''}<span class="p">${m.lab||m.pos}</span><b style="color:${TCOL[TIER(m.r)]}">${m.r}</b>${m.k.map(k=>`<i><small>${L[k]}</small><em>${m.s[k]}</em></i>`).join('')}</div>`).join('')}</div>`; };
 function hubTeam(){ LSEL=null; const me=LG.teams[0], B=me.bench||[], nw=new Set(LG.newIds||[]), P=LG.pl||{};
   const line=(p,k)=>{ const s=P['0:'+p.id+'-'+p.season]||(k!=null&&P['0:'+k]&&P['0:'+k].id===p.id?P['0:'+k]:null);
     if(!s||!s.g) return p.season+' · no games yet';
@@ -789,18 +789,20 @@ function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen(
   const L=!QUICK_ONLY&&LG?LG:null, me=L?L.teams[0]:null, R=L?L.rounds[L.cur]:null;
   const place=L?ordinal(standings().findIndex(x=>x.i===0)+1):'', fin=L&&typeof myFinish==='function'?myFinish():null;
   const status=!L?'':L.phase==='done'?(fin?fin.f:'Season over')+' · '+recTxt(me.st):esc(R.label)+' · '+recTxt(me.st)+' · '+place;
-  $('#scr-match').innerHTML=`<div class="mu menu"><div class="bento${QUICK_ONLY?' q':''}">
-    ${QUICK_ONLY?'':`<section class="bt bt-season">${sceneImg('dusk',tint)}<div class="bt-in"><div class="hv-tags"><span>GFL Season</span>${L?`<span>${esc(L.name)}</span>`:''}</div>
+  /* THE HOME (12-10, live v1056): one stadium picture behind the whole screen, each section a pixel glass tile a
+     row tall with a big headline, its text and buttons on a dark side that fades into its picture, the bento centred */
+  $('#scr-match').innerHTML=`<div class="hm-sky" aria-hidden="true"></div><div class="mu menu hm"><div class="hm-wm" role="img" aria-label="GFL Seasons"><b class="hm-wm-g" aria-hidden="true"><i>GFL</i><i>GFL</i></b><span class="hm-wm-s" aria-hidden="true">Seasons</span></div><div class="bento${QUICK_ONLY?' q':''}">
+    ${QUICK_ONLY?'':`<section class="bt bt-season">${sceneImg('runout',tint)}<div class="bt-in"><div class="hm-hd"><h2 class="hm-h">GFL Season</h2>${L?`<span class="hm-lg">${esc(L.name)}</span>`:''}</div>
       <div class="bt-me"><div class="bt-crest">${crest(ME)}</div><div class="bt-nm"><b>${esc(ME.name)}</b>${status?`<small>${status}</small>`:''}</div></div>
       <div class="bt-acts">${L?'<button class="btn w" id="bt-cont">Continue</button><button class="btn" id="bt-new">New season</button>':'<button class="btn w" id="bt-new">New season</button>'}</div></div></section>`}
-    <section class="bt bt-quick bt-tour">${sceneImg('playoff')}<div class="bt-in"><div class="hv-tags"><span>Tournament</span></div><div class="bt-acts col" id="tour-acts">${typeof tourTile==='function'?tourTile():''}</div></div></section>
-    <section class="bt bt-h2h">${sceneImg('h2h')}<div class="bt-in"><div class="hv-tags"><span>Head to head</span></div><div class="bt-acts col"><button class="btn w" id="qgpvp" data-pvp>Play a friend</button></div></div></section>
-    <div class="bt bt-tro">${sceneImg('champ',tint)}<div class="bt-in"><button class="btn w bt-trob" id="st-tro">Seasons History</button>${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="bt-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}</div></div>
+    <section class="bt bt-quick bt-tour">${sceneImg('bracket')}<div class="bt-in"><h2 class="hm-h">Tournament</h2><div class="bt-acts col" id="tour-acts">${typeof tourTile==='function'?tourTile():''}</div></div></section>
+    <section class="bt bt-h2h">${sceneImg('faceoff')}<div class="bt-in"><h2 class="hm-h">Head to head</h2><div class="bt-acts col"><button class="btn w" id="qgpvp" data-pvp>Play a friend</button></div></div></section>
+    <section class="bt bt-tro">${sceneImg('trophy',tint)}<div class="bt-in"><h2 class="hm-h">Seasons History</h2><div class="bt-acts"><button class="btn w" id="st-tro">View history</button>${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="bt-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}</div></div></section>
   </div></div>`;
   paintArt();
   const nb=$('#bt-new'); if(nb) nb.onclick=()=>{ if(L&&L.phase!=='done'&&!confirm('Start a new season? This one will be gone.')) return; if(L) newSeason(true); leaguePicker(); };
   const cb=$('#bt-cont'); if(cb) cb.onclick=()=>hub('next');
-  if(typeof tourWire==='function') tourWire(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
+  if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
 const HOME_ICON=`<svg viewBox="0 0 576 512" aria-hidden="true"><path fill="currentColor" d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.1c-1.5 0-3-.1-4.5-.2-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1 0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>`;
 const ACH_ICON=`<svg viewBox="0 0 576 512" aria-hidden="true"><path fill="currentColor" d="M552 64H448V24c0-13.3-10.7-24-24-24H152c-13.3 0-24 10.7-24 24v40H24C10.7 64 0 74.7 0 88v56c0 35.7 22.5 72.4 61.9 100.7 31.5 22.7 69.8 37.1 110 41.7C203.3 338.5 240 360 240 360v72h-48c-35.3 0-64 20.7-64 56v12c0 6.6 5.4 12 12 12h296c6.6 0 12-5.4 12-12v-12c0-35.3-28.7-56-64-56h-48v-72s36.7-21.5 68.1-73.6c40.3-4.6 78.6-19 110-41.7 39.3-28.3 61.9-65 61.9-100.7V88c0-13.3-10.7-24-24-24zM99.3 192.8C74.9 175.2 64 155.6 64 144v-16h64.2c1 32.6 5.8 61.2 12.8 86.2-15.1-5.2-29.2-12.4-41.7-21.4zM512 144c0 16.1-17.7 36.1-35.3 48.8-12.5 9-26.7 16.2-41.8 21.4 7-25 11.8-53.6 12.8-86.2H512v16z"/></svg>`;
 /* ACHIEVEMENTS (the BFT's for now, like Build a Manager's): the list comes later; the section is here, from the menu and the hub */
@@ -844,6 +846,82 @@ async function quickKick(tm,wq){ $('#kick').disabled=true; $('#kick').textConten
   CPU=them; screen('game'); MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:'Quick game',mustWin:false,time:tm||'day',rain:wq==='rain',snow:wq==='snow'}); }
 /* after it: back to the season if there is one, otherwise the start */
 function quickDone(){ QUICK=false; resume(); setupScreen(); }
+
+/* ═══ THE DAILY DRILL (user 12-08) ═══ The whole league gets the same situation each day, for example down 4 with 1:45
+   left at your own 25 against a Legend defense, with the same five on offense. Everyone gets one try. The day turns over
+   at midnight Eastern. Always down 4 or 5, so it takes a touchdown (the kick is only offered on fourth down). The situation comes from the date alone (its own random numbers; no sort with a random comparator,
+   since Safari and Chrome sort differently), so every phone draws the same one. A try counts from the moment it starts:
+   closing the app halfway is a try that didn't finish. */
+/* (user 12-11) THE DRILL IS OFF: nothing on the home opens it; the code below waits here for later */
+const DRILL_KEY='gfl-drill-v1';
+const drillDay=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+function drillRng(day){ let a=0x9E3779B9; for(const c of 'drill|'+day) a=Math.imul(a^c.charCodeAt(0),2654435761)>>>0;
+  return ()=>{ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const drillClk=s=>{ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+const drillYd=yd=>yd>=100?'the end zone':yd===50?'midfield':yd<50?'your '+yd:'their '+(100-yd);
+function drillToday(){ const day=drillDay(), rng=drillRng(day), pick=a=>a[Math.floor(rng()*a.length)], R0=Math.random;
+  Math.random=rng; try{   /* pickTier draws with Math.random: for this, the day's numbers */
+    const def=pick([4,4,5,4,5,4]), clock=pick([105,90,118,75,100,64,112]), yd=pick([20,25,25,30,35,15]), tos=pick([3,2,2,1,1,0]), s0=14+Math.floor(rng()*11);
+    const L=DEFS.filter(d=>TIER(d.r,1)==='legend'), d=pick(L.length?L:DEFS), dst={id:'d'+d.id+'-'+d.season,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a};
+    const tiers=['legend','gold','gold','silver','bronze']; for(let i=tiers.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [tiers[i],tiers[j]]=[tiers[j],tiers[i]]; }
+    const used=new Set(), five=OSLOTS.map((pos,i)=>pickTier(pos,used,tiers[i]));
+    /* their team: from every GFL team in name order (not leaguePool, which leaves out yours); if it's yours, the next one */
+    const key=n=>String(n||'').toLowerCase().replace(/[^a-z0-9]/g,''), T=TEAMS.slice().sort((a,b)=>key(a.name)<key(b.name)?-1:key(a.name)>key(b.name)?1:0);
+    let ti=Math.floor(rng()*T.length); if(key(T[ti].name)===key(ME.name)) ti=(ti+1)%T.length; const t0=T[ti];
+    const them={name:t0.name,logo:t0.logo||null,teamId:t0.teamId,roster:OSLOTS.map(pos=>pickTier(pos,used,'gold')),dst};
+    const time=pick(['night','night','dusk','day']), wx=pick(['clear','clear','clear','clear','rain','snow']), home=rng()<.5;
+    return {day,def,clock,yd,tos,s0,five,them,time,wx,home}; } finally{ Math.random=R0; } }
+function drillStore(){ try{ const S=JSON.parse(localStorage.getItem(DRILL_KEY)||'null'); if(S&&S.days) return S; }catch(e){} return {v:1,days:{}}; }
+function drillSave(S){ try{ const k=Object.keys(S.days).sort(); k.slice(0,Math.max(0,k.length-60)).forEach(d=>delete S.days[d]); localStorage.setItem(DRILL_KEY,JSON.stringify(S)); }catch(e){} }
+/* one line for a try: what it came to */
+function drillLine(r){ if(!r) return 'Didn\'t finish';
+  if(r.won) return (r.how==='td'?'Touchdown':'Field goal')+' · '+drillClk(r.left)+' left';
+  return {fg3:'Field goal, not enough',nofg:'Missed the field goal',to:'Turned it over',downs:'Turnover on downs',punt:'Punted',safety:'Safety',clock:'Ran out of time'}[r.how]+' · reached '+drillYd(r.reach); }
+/* on the board, short: the time left on a win, otherwise how far it got */
+const drillShort=r=>!r?'Didn\'t finish':r.won?(r.how==='td'?'TD':'FG')+', '+drillClk(r.left)+' left':'Reached '+drillYd(r.reach);
+/* the order on the board: wins first, the most time left; then the farthest a drive got */
+const drillRank=r=>!r?-1:r.won?1000+r.left:r.reach;
+function drillTile(){ let T; try{ T=drillToday(); }catch(e){ return ''; } const e=drillStore().days[T.day];
+  const line=e?'Today · '+drillShort(e.res):`Down ${T.def} · ${drillClk(T.clock)} left · ${drillYd(T.yd)}`;
+  return `<section class="bt bt-drill">${sceneImg('night')}<div class="bt-in"><div class="dr-t"><div class="hv-tags"><span>Daily drill</span></div><b>${line}</b></div><button class="btn${e?'':' w'}" id="bt-drill">${e?'Board':'Play'}</button></div></section>`; }
+let DRILL=null;
+async function drillGo(){ const T=drillToday(), S=drillStore(); if(S.days[T.day]) return drillBoard(T.day);
+  const b=$('#bt-drill'); if(b){ b.disabled=true; b.textContent='Setting up'; }
+  S.days[T.day]={start:Date.now()}; drillSave(S);   /* the try counts from here */
+  SETUP=null; QUICK=true; DRILL=T; DR.got=[...T.five,null]; DR.i=SLOTS.length;
+  const them=T.them, [mine,theirs]=await Promise.all([logoColors(ME),logoColors(them)]), home=T.home;
+  const myT=pvpTid(), [hk,ak]=dressTeams(home?mine:theirs,home?theirs:mine,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
+  CPU=them; screen('game');
+  MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:'Daily drill',mustWin:false,lineup:T.five,time:T.time,rain:T.wx==='rain',snow:T.wx==='snow',
+    drill:{day:T.day,def:T.def,clock:T.clock,yd:T.yd,tos:T.tos,s0:T.s0}}); }
+/* the drive's over (MATCH calls this): keep the try, then the board */
+function drillDone(res){ const S=drillStore(); S.days[res.day]=Object.assign(S.days[res.day]||{},{res,end:Date.now()}); drillSave(S); drillBoard(res.day); }
+function drillExit(){ DRILL=null; QUICK=false; DR.i=0; DR.got=[]; resume(); setupScreen(); }
+/* THE BOARD: today's try and where it ranks, then the last week of yours */
+function drillBoard(day){ const S=drillStore(), e=S.days[day]||{}, r=e.res||null, T=drillToday(), dd=new Date(day+'T12:00:00');
+  const head=!r?'Didn\'t finish':r.won?(r.how==='td'?'Touchdown':'Field goal'):{fg3:'Not enough',nofg:'No good',to:'Turnover',downs:'Short',punt:'Punted',safety:'Safety',clock:'Out of time'}[r.how];
+  const col=!r?'var(--text2)':r.won?'var(--gold)':'var(--red)', st=r&&r.st;
+  const sub=!r?'The drive was started and not finished. That was the try.':r.won?`With ${drillClk(r.left)} left. That wins it.`:`Reached ${drillYd(r.reach)}.`;
+  const rows=[{name:ME.name,logo:ME.logo,r,me:true}].sort((a,b)=>drillRank(b.r)-drillRank(a.r));
+  const past=Object.keys(S.days).filter(d=>d!==day).sort().reverse().slice(0,7).map(d=>{ const x=S.days[d], w=new Date(d+'T12:00:00');
+    return `<div class="dr-row past"><span class="dr-d">${w.toLocaleDateString('en-US',{month:'short',day:'numeric'})}</span><b>${esc(drillLine(x.res))}</b></div>`; }).join('');
+  screen('final');
+  $('#scr-final').innerHTML=`<div class="champ dr" style="--fc:${col}"><div class="fade"><div class="dots"></div></div>
+    <span class="tag" style="position:relative;color:${col}">Daily drill · ${dd.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</span><h3>${head}</h3>
+    <span class="dr-sub">${sub}</span>
+    ${r?`<div class="fs"><div>${crest(ME)}<b>${r.score[0]}</b><span>${esc(ME.name)}</span></div><div>${crest(T.them)}<b>${r.score[1]}</b><span>${esc(T.them.name)}</span></div></div>
+    <div class="box"><div><span class="tag">The drive</span><b>${r.plays} play${r.plays===1?'':'s'}, ${Math.max(0,r.reach-r.yd0)} yds</b><span>from ${drillYd(r.yd0)}</span></div>
+      <div><span class="tag">Passing</span><b>${st.comp}/${st.att}, ${st.py} yds</b><span>${st.int} INT · ${st.sk} sacked</span></div>
+      <div><span class="tag">Rushing</span><b>${st.ra} for ${st.ry} yds</b><span>against the ${T.them.dst.season} ${esc(T.them.dst.n)}</span></div></div>`:''}
+    <div class="tag dr-h">Today's board</div>
+    <div class="dr-board">${rows.map((x,i)=>`<div class="dr-row${x.me?' me':''}"><span class="dr-n">${i+1}</span>${crest({name:x.name,logo:x.logo})}<span class="dr-nm">${esc(x.name)}</span><b>${esc(drillShort(x.r))}</b></div>`).join('')}</div>
+    ${past?`<div class="tag dr-h">Your last drills</div><div class="dr-board">${past}</div>`:''}
+    <span class="dr-sub">A new drill at midnight Eastern.</span>
+    ${/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'<button class="btn" id="dr-reset">Clear today\'s try (local test)</button>':''}
+    <button class="btn w" id="again">Back</button></div>`;
+  $('#again').onclick=()=>drillExit();
+  const rs=$('#dr-reset'); if(rs) rs.onclick=()=>{ const S2=drillStore(); delete S2.days[day]; drillSave(S2); drillExit(); }; }
+
 let SETUP=null;
 /* the packs are done: the first time, the league is made; every week after, it's time to play */
 async function afterDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpBuilt(); if(QUICK) return quickSetup(); if(SETUP){ const p=SETUP; SETUP=null; $('#kick').disabled=true; $('#kick').textContent='Building the league'; await newLeague(p); LG.dstRound=DR.got[5]?0:-1; save(); return hub('next'); }

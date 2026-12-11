@@ -34,12 +34,18 @@ function slotsHTML(){ const db=$('#dbar'); if(db){ db.innerHTML=`<span>${typeof 
   $('#slots').innerHTML=SLOTS.map((s,i)=>{ const g=DR.got[i]; return `<div class="${i===DR.i&&!g?'now':''}${g?' done t-'+TIER(g)+PURP(g):''}">${s}<b>${g?g.r:'–'}</b></div>`; }).join(''); }
 const SPD_I=p=>p&&SPI[p.pos]!=null?SPI[p.pos]:p&&p.pos==='QB'?2:null, SPD_L=p=>p&&p.pos==='QB'?'Legs':'Spd';
 const SKILLS=p=>ATTR[p.pos].map((l,i)=>[l,i]).filter(([,i])=>i!==SPD_I(p));
-function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', si=SPD_I(p);
-  return `<div class="cd t-${t}${PURP(p)}"><div class="top"><div class="fade"><div class="dots"></div></div>
-    <span class="rt" data-r="${p.r}">??</span>${si!=null?`<span class="spd"><span>${SPD_L(p)}</span><em data-v="${p.a?p.a[si]:70}">–</em></span>`:''}<span class="tier">${t}</span>
-    <div class="ph">${d?nflImg(p.n,'lg'):`<img src="${SHOT(p.id)}" alt="">`}</div></div>
-    <div class="cb"><div class="pn">${esc(p.n)}</div><div class="meta">${p.pos} · <b>${p.season}</b></div></div>
-    <div class="at">${SKILLS(p).map(([l,i])=>`<div><span>${l}</span><i><b data-v="${p.a?p.a[i]:70}"></b></i><em data-v="${p.a?p.a[i]:70}">–</em></div>`).join('')}</div></div>`; }
+/* (12-10) THE NEW CARD, in the game's own pieces (the look the ratings page settled): notched corners in his tier colour,
+   the pack cards' pixel dots, the overall in the pixel font over his position, his season top right, his kind of player
+   bottom left, then his name and his four in a two-by-two with segmented bars, his best one lit (Speed, and a tight end's
+   Blocking, stand apart and are never lit). The reveal is the old one: the overall flips from ?? and the four fill in. */
+const CARD_SH={Arm:'ARM',Accuracy:'ACC',Legs:'LEGS',Escape:'ESC',Speed:'SPD',Elusiveness:'ELU',Power:'POW',Receiving:'REC',Hands:'HND','Route running':'RTE',Contested:'CON',Blocking:'BLK','Pass rush':'RUSH',Coverage:'COV','Run stop':'STOP','Ball hawk':'HAWK'};
+const CARD_FIX={QB:[],RB:[0],WR:[0],TE:[0,2],'D/ST':[]};
+const cardTag=t=>window.TAG_ICONS&&TAG_ICONS[t]?`<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAG_ICONS[t]}</svg>`:'';
+function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', L=ATTR[p.pos]||[], a=p.a||[], fx=CARD_FIX[p.pos]||[], free=[0,1,2,3].filter(k=>!fx.includes(k)&&a[k]!=null), best=free.length?Math.max(...free.map(k=>a[k])):null;
+  return `<div class="cd nc2 t-${t}${PURP(p)}"><div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="">`}
+    <div class="nc-ovr"><b class="rt" data-r="${p.r}">??</b><span>${p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
+    <div class="nc-nm"><b>${esc(p.n)}</b></div>
+    <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${!fx.includes(k)&&a[k]===best?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em data-v="${v}">–</em><i><b data-v="${v}"></b></i></div>`; }).join('')}</div></div>`; }
 function stageSpin(){
   slotsHTML(); if(DR.i>=SLOTS.length) return stageRoster();
   const pos=SLOTS[DR.i], land=(typeof PVP_FORCE!=='undefined'&&PVP_FORCE&&PVP_FORCE[DR.i])||roll(pos), N=64, AT=56, W=98, tiers=[];
@@ -170,6 +176,8 @@ function makeMatch(){
   const mine=yd=>yd===50?'the 50':yd<50?'your '+yd:'their '+(100-yd);
   const theirs=yd=>yd===50?'the 50':yd<50?'their '+yd:'your '+(100-yd);
   /* seven-minute quarters; a forty-second play clock between plays while the game clock runs */
+  /* ?wx=rain or ?wx=snow: every game on this page in that weather, to look at it (never head to head: both phones share one) */
+  const TRY_WX=typeof location!=='undefined'?((location.search.match(/[?&]wx=(rain|snow)\b/)||[])[1]||null):null;
   let QLEN=420; const PLAYCLOCK=40, RUNOFF=6, REGROUP=2;   /* clock speed between plays: 2x walking back to the line, 6x at the line (user 12-04) */
   /* WIN PROBABILITY, yours: the score, the time left, where the ball is and whose it is, and early on how the two teams
      compare. Level at the kick it's about even; a lead counts for more the less time there is to answer it. */
@@ -218,11 +226,12 @@ function makeMatch(){
     setHTML($('#bug'),`<div class="wp"><span class="lb">Win probability</span><span class="lb wv">${esc(ini(ME.name))} ${Math.round(w*100)}%</span><div class="wpb">${Array.from({length:20},(_,i)=>`<i style="background:${i<wc?ca:cb}"></i>`).join('')}</div></div>`+b(ME,M.score[0],1)+`<div class="clk${lateH()?' late':''}"><span class="tag">${M.q>4?'Final':M.otS?(M.otS.college?'Overtime':'OT'+(M.otS.n>1?M.otS.n:'')):'Q'+M.q}</span><b class="${M.run&&M.poss==='me'&&!M.stop?'run':''}">${M.q>4?'0:00':M.otS&&M.otS.college?'OT'+M.otS.n:clk()}</b></div>`+b(CPU,M.score[1],0)); clockOnly(); }
   const strip=(los,fd)=>{ const ca=(KIT.o&&KIT.o.helmet&&KIT.o.helmet[1])||'#3f8fea', cb=(KIT.d&&KIT.d.helmet&&KIT.d.helmet[1])||'#c8233e', P=y=>((10+y)/120*100).toFixed(1)+'%';
     return `<div class="fs2"><i class="ez" style="left:0;background:${ca}"></i><i class="ez" style="right:0;background:${cb}"></i>${[1,2,3,4,5,6,7,8,9].map(k=>`<i class="yl" style="left:${P(k*10)}"></i>`).join('')}<i class="los" style="left:${P(los)}"></i>${fd!=null&&fd<100?`<i class="fdm" style="left:${P(fd)}"></i>`:''}</div>`; };
-  function ddMe(){ setHTML($('#dd'),`<span><b class="dn">${M.conv?'Two-point try':M.down>4?'Turnover on downs':ord(M.down)+' <i class="amp">&amp;</i> '+(M.togo>=100-M.yd?'Goal':M.togo)}</b> ${mine(M.yd).replace(/^./,c=>c.toUpperCase())}</span>${M.run&&!M.stop?`<span class="dv pc">Play clock :${String(Math.max(0,Math.ceil(M.pc))).padStart(2,'0')}</span>`:`<span class="dv tmlink" role="button" onclick="MATCH.teams()">${nflImg(M.oppD.n)}${M.oppD.season} ${esc(M.oppD.n)} · ${M.oppD.r} ›</span>`}`+strip(M.yd,M.yd+M.togo)); }
+  function ddMe(){ setHTML($('#dd'),`<span><b class="dn">${M.pat?'Extra point':M.conv?'Two-point try':M.down>4?'Turnover on downs':ord(M.down)+' <i class="amp">&amp;</i> '+(M.togo>=100-M.yd?'Goal':M.togo)}</b> ${mine(M.pat?85:M.yd).replace(/^./,c=>c.toUpperCase())}</span>${M.run&&!M.stop?`<span class="dv pc">Play clock :${String(Math.max(0,Math.ceil(M.pc))).padStart(2,'0')}</span>`:`<span class="dv tmlink" role="button" onclick="MATCH.teams()">${nflImg(M.oppD.n)}${M.oppD.season} ${esc(M.oppD.n)} · ${M.oppD.r} ›</span>`}`+strip(M.pat?85:M.yd,M.pat?100:M.yd+M.togo)); }
   function ddThem(st){ M.cyd=st.yd; $('#dd').innerHTML=`<span><b class="dn">${ord(st.down)} <i class="amp">&amp;</i> ${st.yd+st.togo>=100?'Goal':st.togo}</b> ${theirs(st.yd).replace(/^./,c=>c.toUpperCase())}</span><span class="dv">Their O ${M.oppO} v D ${SIM.myD()}</span>`+strip(100-st.yd,100-st.yd-st.togo); bug(); }
   function view(v){ const snap=v==='snap'; $('#fld').style.display=snap?'':'none'; $('#sim').style.display=snap?'none':''; $('#ctrl').style.display=snap?'':'none'; $('#drive').style.display=snap?'none':'';
     $('#res').className='result'; $('#call').innerHTML=''; $('#hint').style.display='none'; GAME.show(snap); if(!snap) SIM.size(); }
-  function banner(o,cb,cb2){ if(M.simAll&&!o.keep){ setTimeout(cb,250); return; } const b=$('#ban'); b.innerHTML=`<div class="bx" style="--cc:${o.col||'var(--text)'}"><small>${o.tag}</small><b>${o.title}</b>${o.sub?`<span>${o.sub}</span>`:''}${o.drive?dsum():''}<button class="btn w">${o.btn}</button>${o.btn2?`<button class="btn b2">${o.btn2}</button>`:''}</div>`;
+  function banner(o,cb,cb2){ if(M.drill&&!M.drill.over){ M.drill.last=o.tag; if(/^(Their ball|Kick off)$/.test(o.btn)){ o.btn='See how you did'; o.btn2=null; } }
+    if(M.simAll&&!o.keep){ setTimeout(cb,250); return; } const b=$('#ban'); b.innerHTML=`<div class="bx" style="--cc:${o.col||'var(--text)'}"><small>${o.tag}</small><b>${o.title}</b>${o.sub?`<span>${o.sub}</span>`:''}${o.drive?dsum():''}<button class="btn w">${o.btn}</button>${o.btn2?`<button class="btn b2">${o.btn2}</button>`:''}</div>`;
     b.className='banner show'; $('#ctrl').classList.add('lock'); $('#drive').classList.add('lock');
     const close=()=>{ b.className='banner'; $('#ctrl').classList.remove('lock'); $('#drive').classList.remove('lock'); };
     b.querySelector('button').onclick=()=>{ close(); cb(); }; const b2=b.querySelector('.b2'); if(b2) b2.onclick=()=>{ close(); cb2(); }; }
@@ -276,14 +285,14 @@ function makeMatch(){
     b.onclick=()=>{ el.className='hurtn'; }; },450); }
   function toast(s){ const t=$('#toast'); t.textContent=s; t.className='toast show'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.className='toast',2200); }
   function endPeriod(){
-    M.pend=null; M.run=false; if(M.pvp) return pvpEndPeriod();
+    M.pend=null; M.run=false; if(M.drill) return drillEnd(); if(M.pvp) return pvpEndPeriod();
     /* the end of the 4th, or of an overtime period */
     if(M.q===4&&!M.otS&&M.score[0]===M.score[1]) return startOT();
     if(M.q===4&&M.otS&&M.otS.playoff){ const O=M.otS; O.n++; M.clock=QLEN; M.stop=false; M.run=false; M.tos=2; M.otos=2; bug();
       /* the playoffs go on: the side with the ball keeps it into the next period */
       return banner({art:'kick',tag:'End of overtime',title:`${M.score[0]} – ${M.score[1]}`,sub:M.score[0]===M.score[1]?'Still tied. Another period.':'Not decided yet. Another period.',btn:'Play on'},()=>{ if(M.poss==='me'){ view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); } else cpuDrive(M.cyd||25); }); }
     if(M.q===2){ M.q=3; M.clock=QLEN; M.stop=false; M.tos=3; M.otos=3; bug();
-      return banner({art:'kick',tag:'Halftime',title:`${M.score[0]} – ${M.score[1]}`,sub:`They get the ball to start the second half.`,btn:'Second half'},()=>cpuDrive(25)); }
+      return banner({art:'kick',tag:'Halftime',title:`${M.score[0]} – ${M.score[1]}`,sub:`They get the ball to start the second half.`,btn:'Second half',btn2:stOK()?'Onside kick':null},()=>cpuDrive(25),()=>onside()); }
     M.q=5; bug(); final(); }
   function driveBar(mine){ $('#drive').innerHTML=`<span class="tb">${crest(mine?ME:CPU)}<span>${M.pvp&&M.pvp.spec?esc((mine?ME:CPU).name)+' ball':mine?'Your ball':'Their ball'}${M.simAll?' · simming':''}</span></span>${M.pvp?'<button class="btn" id="skip">Skip ahead</button>':M.simAll?'<button class="btn simall" id="simstop">Stop sim</button>':'<button class="btn" id="skip">Skip ahead</button><button class="btn simall" id="simall">Sim the rest</button>'}`;
     const sk=$('#skip'); if(sk) sk.onclick=()=>{ SIM.skip(); sk.disabled=true; };
@@ -310,8 +319,12 @@ function makeMatch(){
   function benchHurt(){ (M.out||[]).forEach(k=>{ const i=(M.lineup||[]).findIndex(p=>p&&!isBackup(p)&&keyOf(p)===k); if(i>=0){ const p=subFor(M.lineup[i].pos,M.lineup,null); M.lineup[i]=p; GAME.sub(i,p); } }); }
   const subRec=()=>(M.subLog||[]).map(x=>({i:x.i,id:x.p.id,season:x.p.season,n:x.p.n,pos:x.p.pos,s:Object.assign({},x.s)}));
   function linesFrom(d){ if(d.ps) M.ps=JSON.parse(JSON.stringify(d.ps)); if(d.sub) M.subLog=d.sub.map(x=>({i:x.i,p:{id:x.id,season:x.season,n:x.n,pos:x.pos},s:Object.assign({},x.s)})); }
-  function myDrive(yd){ if(M.pvp){ benchHurt(); M.pvp.mine=true; M.pvp.plays=[]; M.pvp.start=yd; M.pvp.lastG=gsec(); const P=M.pvp; P.fk=Date.now().toString(36)+Math.random().toString(36).slice(2,6); P.n0=((P.doc&&P.doc.drives)||[]).length; P.fz=[]; P.fzFin=[]; P.fzBase=0; GAME.filmReset(); GAME.filmOn(true); M.pk={t:'drive'}; } else if(M.simAll) return mySimDrive(yd); if(!M.pvp&&GAME.filmReset) GAME.filmReset(); newDrive(true,yd); M.poss='me'; M.run=false; M.yd=yd; M.down=1; M.togo=Math.min(10,100-yd); bug(); view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); }
+  function pvpInit(yd){ benchHurt(); M.pvp.mine=true; M.pvp.plays=[]; M.pvp.start=yd; M.pvp.lastG=gsec(); const P=M.pvp; P.fk=Date.now().toString(36)+Math.random().toString(36).slice(2,6); P.n0=((P.doc&&P.doc.drives)||[]).length; P.fz=[]; P.fzFin=[]; P.fzBase=0; GAME.filmReset(); GAME.filmOn(true); M.pk={t:'drive'}; }
+  /* kept: head to head, the drive was already started by the return that set it up (its film is the drive's first) */
+  function myDrive(yd,kept){ if(M.pvp){ if(kept) M.pvp.start=yd; else pvpInit(yd); } else if(M.simAll) return mySimDrive(yd); if(!M.pvp&&GAME.filmReset) GAME.filmReset(); newDrive(true,yd); M.poss='me'; M.run=false; M.yd=yd; M.down=1; M.togo=Math.min(10,100-yd); bug(); view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); }
   const oppR=r=>r==='a'?'b':'a';
+  /* a repeatable random roll from a string (FNV-1a into a small mixer) */
+  const seedR=s=>{ let h=2166136261; for(const c of String(s)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return ()=>{ h=Math.imul(h^(h>>>15),2246822507); h=Math.imul(h^(h>>>13),3266489909); h^=h>>>16; h=Math.imul(h,1597334677)+1013904223|0; return (h>>>0)/4294967296; }; };
   /* ── FILM AND CHECKPOINT (user 11-25) ─────────────────────────────────────────────────────────────────────
      Each manager has ONE film document per game (live/<ns>film_<game>_<role>), written only by him: the films of his last
      three drives (a side can have two in a row at the half or in overtime) and, while he has the ball, a checkpoint of the
@@ -323,11 +336,11 @@ function makeMatch(){
     const buf=new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); let b=''; for(let i=0;i<buf.length;i+=0x8000) b+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000)); return 'z:'+btoa(b); }
   async function unzipJ(z){ if(!z) return null; if(z.startsWith('j:')) return JSON.parse(z.slice(2)); const bin=atob(z.slice(2)), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
     return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()); }
-  async function pvpFilmSave(ck){ const P=M.pvp; if(!P||!P.fk) return; const fl=GAME.films?GAME.films():[], fk=P.fk;
-    for(let i=0;i<fl.length;i++){ const j=(P.fzBase||0)+i; if(!P.fzFin[j]){ try{ P.fz[j]=await zipJ(fl[i]); P.fzFin[j]=!fl[i].part; }catch(e){} } }
-    const ring=(P.ring||[]).filter(x=>x.fk!==fk).slice(-2).concat([{fk,z:P.fz.slice()}]); if(!ck) P.ring=ring;
+  async function pvpFilmSave(ck){ const P=M.pvp; if(!P||!P.fk) return; const fl=GAME.films?GAME.films():[], fk=P.fk, FZ=P.fz, FIN=P.fzFin, B=P.fzBase||0;
+    for(let i=0;i<fl.length;i++){ const j=B+i; if(!FIN[j]){ try{ FZ[j]=await zipJ(fl[i]); FIN[j]=!fl[i].part; }catch(e){} } }
+    const ring=(P.ring||[]).filter(x=>x.fk!==fk).slice(-2).concat([{fk,z:FZ.slice()}]); if(!ck) P.ring=ring;
     const obj={ck:ck||null,drives:ring,at:Date.now()};
-    if(!ck&&P.doc&&P.doc.tour&&P.fz.length) pvpPut(filmId(P.id,P.role)+'_'+fk,{fk,z:P.fz.slice(),at:Date.now()},PVP_NS+'filmd').catch(()=>{});
+    if(!ck&&P.doc&&P.doc.tour&&FZ.length) pvpPut(filmId(P.id,P.role)+'_'+fk,{fk,z:FZ.slice(),at:Date.now()},PVP_NS+'filmd').catch(()=>{});
     if(P.fput){ P.fagain=obj; return P.fput; }
     const put=async o=>{ try{ await pvpPut(filmId(P.id,P.role),o,PVP_NS+'film'); }catch(e){} if(P.fagain){ const n=P.fagain; P.fagain=null; return put(n); } };
     P.fput=put(obj).finally(()=>{ P.fput=null; }); return P.fput; }
@@ -337,12 +350,15 @@ function makeMatch(){
     try{ localStorage.setItem(ckKey(P.id),JSON.stringify(c)); }catch(e){}
     pvpFilmSave(c); }
   function pvpFilmDel(P){ try{ fetch(pvpUrl(filmId(P.id,oppR(P.role))),{method:'DELETE'}).catch(()=>{}); }catch(e){} try{ localStorage.removeItem(ckKey(P.id)); }catch(e){} }
-  async function pvpMyTurn(yd,tr){ const P=M.pvp; let doc=null, loc=null; try{ doc=await pvpGet(filmId(P.id,P.role)); }catch(e){} if(M.pvp!==P) return;
+  async function pvpMyTurn(yd,tr,kick){ const P=M.pvp; let doc=null, loc=null; try{ doc=await pvpGet(filmId(P.id,P.role)); }catch(e){} if(M.pvp!==P) return;
     try{ loc=JSON.parse(localStorage.getItem(ckKey(P.id))||'null'); }catch(e){}
     const D=(P.doc&&P.doc.drives)||[], ok=c=>c&&c.fk&&c.n0===D.length&&!D.some(d=>d.fk===c.fk);
     const ck=[doc&&doc.ck,loc].filter(ok).sort((a,b)=>(b.at||0)-(a.at||0))[0]||null;
     P.ring=((doc&&doc.drives)||[]).filter(x=>!ck||x.fk!==ck.fk);
     if(ck) return pvpResume(ck,((doc&&doc.drives)||[]).find(x=>x.fk===ck.fk));
+    /* (12-11) a kick to you: run it back, or take the touchback or the fair catch */
+    if(!tr&&kick&&stOK()){ if(kick.k==='ko') return banner({art:'kick',tag:'Head to head',title:'Your ball',sub:'They kick off to you.'+backT(),btn:'Return it',btn2:'Touchback'},()=>recv('ko'),()=>myDrive(25));
+      if(kick.k==='punt'&&yd>=5) return banner({art:'punt',tag:'Head to head',title:'They punt',sub:(kick.len?kick.len+' yards, to ':'To ')+mine(yd)+'.'+backT(),btn:'Return it',btn2:'Fair catch'},()=>recv('punt',yd),()=>myDrive(yd)); }
     return banner({art:'kick',tag:tr?'Overtime '+M.otS.n:'Head to head',title:tr?'Your try':'Your ball',sub:tr?'Two points from the 3.':`On ${mine(yd)}.`,btn:'Take the field'},()=>tr?pvpTry():myDrive(yd)); }
   function pvpResume(c,dr){ const P=M.pvp, s=c.s;
     if(s.sub) linesFrom({sub:s.sub});
@@ -351,15 +367,55 @@ function makeMatch(){
     P.fzBase=Math.max(P.fz.length,1+Math.max(-1,...P.plays.map(p=>p.f!=null?p.f:-1))); GAME.filmReset(); GAME.filmOn(true); benchHurt(); bug();
     const k=c.pk||{t:'drive'};
     if(k.t==='td') return tdPend(k.body||'');
-    if(k.t==='end') return banner({art:'kick',tag:'Head to head',title:'Picking up where you left off',sub:'That drive is over.',btn:'Continue'},()=>after(()=>cpuDrive(k.yd)));
+    if(k.t==='end') return banner({art:'kick',tag:'Head to head',title:'Picking up where you left off',sub:'That drive is over.',btn:'Continue'},()=>after(()=>k.keep?pvpKeep(k.yd):cpuDrive(k.yd,k.kick)));
     view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); toast('Picking up where you left off'); }
   /* the touchdown banner, and going for two */
+  /* (12-08) RETURNS AND THE ONSIDE KICK: you run back their kickoffs and punts, and after you score you can kick it onside.
+     Not while simming, not in college overtime. (12-11, user: "all games ... should have all the special teams needed")
+     head to head and tournaments too: the manager who receives runs it back at the start of his turn, the one who scored
+     can kick onside at the end of his, and each is filmed so the other phone watches it. */
+  const stOK=()=>!M.simAll&&!(M.otS&&M.otS.college)&&!!GAME.ret&&!(M.pvp&&M.pvp.spec), KO={k:'ko'};
+  /* (12-10) who's back there: your fastest back or receiver, the only man on a return from your team */
+  const backT=()=>{ const n=GAME.returner&&GAME.returner(); return n?' '+esc(n)+' is back to return it.':''; };
+  function recv(kind,yd){ if(!stOK()) return myDrive(kind==='ko'?25:yd); M.poss='me'; bug(); view('snap'); const P=M.pvp; if(P) pvpInit(kind==='ko'?25:yd);
+    GAME.ret({kind,at:yd},r=>{ const nm=kind==='ko'?'Kick return':'Punt return', fI=P&&GAME.filmCount&&GAME.filmCount()?{f:(P.fzBase||0)+GAME.filmCount()-1}:{};
+      if(r.td){ const body=r.who+' takes the '+(kind==='ko'?'kickoff':'punt')+' back '+r.len+' yards.'; M.score[0]+=6; newDrive(true,0); bug();
+        if(P){ P.start=100-r.len; pvpRec({from:100-r.len,to:100,kind:'td',ret:kind,call:nm+' touchdown',sub:body.slice(0,90),...fI}); M.pk={t:'td',body}; pvpCk(); } return tdPend(body); }
+      const y=r.yd;
+      if(P){ P.start=y; M.yd=y; M.down=1; M.togo=Math.min(10,100-y); pvpRec({from:y-(r.n||0),to:y,kind:'ret',ret:kind,call:r.tb?'Touchback':nm,sub:r.tb?'Down in the end zone':r.n>=0?r.n+' yards':'Loss of '+(-r.n),...fI}); pvpCk(); }
+      banner({art:kind==='ko'?'kick':'punt',tag:kind==='ko'?'Kick return':'Punt return',title:r.tb?'Touchback':r.n>=0?r.n+'-yard return':'Loss of '+(-r.n),sub:(r.tb?'Down in the end zone. ':'')+'Your ball on '+mine(y)+'.',col:r.n>=25?'var(--green)':'',btn:'Take the field'},()=>myDrive(y,!!P)); }); }
+  /* their kickoff to you: run it back, or take the touchback on your 25 */
+  function koBanner(o){ if(!stOK()) return banner(o,()=>after(()=>myDrive(25)));
+    banner(Object.assign({},o,{sub:o.sub.replace(' Your ball on your 25.',' They kick off to you.'+backT()),btn:'Return it',btn2:'Touchback'}),()=>after(()=>recv('ko')),()=>after(()=>myDrive(25))); }
+  function onside(){ if(M.drill) return drillEnd(); if(!stOK()||!GAME.onside) return cpuDrive(25,KO); view('snap'); const P=M.pvp&&M.pvp.mine?M.pvp:null;
+    GAME.onside(r=>{ const y=r.yd; M.poss=r.rec?'me':'cpu'; bug();
+      if(P){ pvpRec({from:35,to:y,kind:'onside',rec:!!r.rec,call:r.rec?'Onside kick, recovered':'Onside kick',sub:r.rec?'The kicking team keeps it':'The receiving team has it',...(GAME.filmCount&&GAME.filmCount()?{f:(P.fzBase||0)+GAME.filmCount()-1}:{})});
+        M.pk=r.rec?{t:'end',yd:y,keep:true}:{t:'end',yd:100-y}; pvpCk(); }
+      banner({art:'kick',tag:'Onside kick',title:r.rec?'You get it back':'They recover',sub:(r.rec?'Your':'Their')+' ball on '+mine(y)+'.',col:r.rec?'var(--green)':'var(--red)',btn:r.rec?'Take the field':'Their ball'},()=>r.rec?(P?pvpKeep(y):myDrive(y)):cpuDrive(100-y)); }); }
+  /* head to head: you got your onside kick back, so the drive that scored goes to the other phone with the ball still yours,
+     and a new drive of yours starts once it's in (two of yours in a row, like at the half) */
+  function pvpKeep(y){ const P=M.pvp; pvpSend(P.role,y).then(()=>{ if(M.pvp===P&&!P.over&&P.doc&&P.doc.next===P.role&&!P.mine) myDrive(y); }); }
   function goTwo(yd,tg){ M.conv=true; M.run=false; M.yd=yd; M.down=1; M.togo=tg; M.pk={t:'drive'}; bug(); if(M.pvp&&M.pvp.mine) pvpCk(); view('snap'); GAME.sit(yd,1,tg,0); ddMe(); }
-  function tdPend(body){ const C=M.otS&&M.otS.college, win=C&&M.otS.had[otKey('cpu')]&&M.score[0]>M.score[1];
+  function tdPend(body){ if(M.drill) return banner({art:'td',drive:1,tag:'Touchdown',title:'Touchdown',sub:body+(M.score[0]>M.score[1]?' That wins it.':''),col:'var(--green)',btn:'See how you did'},()=>drillEnd());
+    const C=M.otS&&M.otS.college, win=C&&M.otS.had[otKey('cpu')]&&M.score[0]>M.score[1];
     if(C&&(win||M.otS.n>=2)) return banner({art:'td',drive:1,tag:'Touchdown',title:'Touchdown',sub:body+(win?' That wins it.':' From the 2nd overtime on, it has to be two.'),col:'var(--green)',btn:win?'Final':'Go for two'},win?()=>{ M.pk={t:'end',yd:25}; if(M.pvp&&M.pvp.mine) pvpCk(); after(()=>{}); }:()=>goTwo(97,3));
-    return banner({art:'td',drive:1,tag:'Touchdown',title:'Touchdown',sub:body,col:'var(--green)',btn:'Kick the extra point · 96%',btn2:'Go for two'},
-      ()=>{ const good=Math.random()<.96; if(good) M.score[0]+=1; bug(); M.pk={t:'end',yd:25}; if(M.pvp&&M.pvp.mine) pvpCk(); banner({tag:'Extra point',title:good?'It\'s good':'No good',sub:good?'Seven points on the drive.':'Wide. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off'},()=>after(()=>cpuDrive(25))); },
+    return banner({art:'td',drive:1,tag:'Touchdown',title:'Touchdown',sub:body,col:'var(--green)',btn:'Kick the extra point',btn2:'Go for two'},
+      ()=>patKick(good=>{ if(good) M.score[0]+=1; bug(); M.pk={t:'end',yd:25,kick:KO}; if(M.pvp&&M.pvp.mine) pvpCk(); banner({tag:'Extra point',title:good?'It\'s good':'No good',sub:good?'Seven points on the drive.':'Wide. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25,KO)),()=>after(()=>onside())); }),
       ()=>goTwo(98,2)); }
+  /* (12-10) you kick your own extra points on the kick meter, wind and all (user: "i want people kicking them themselves").
+     Simming to the end still takes the old 96%. */
+  function patKick(cb){ if(M.simAll||!GAME.pat) return cb(Math.random()<.96); M.pat=true; view('snap'); ddMe(); GAME.pat(good=>{ M.pat=false; cb(good); }); }
+  /* THE DAILY DRILL (user 12-08): one drive, late in the 4th, from the same spot for the whole league. It starts at the snap
+     with the clock, the score and the timeouts already set; whatever ends the drive (a score, a turnover, the clock) ends it. */
+  function drillStart(D){ M.drill={day:D.day,yd0:D.yd,reach:D.yd,s0:D.s0,need:D.def,last:null,over:false}; M.q=4; M.clock=D.clock; M.score=[D.s0,D.s0+D.def];
+    M.tos=D.tos; M.otos=0; M.warn={2:1,4:1}; M.twoMin=false; if(GAME.hurtOn) GAME.hurtOn(false); bug();
+    teamsSheet(()=>banner({art:'kick',tag:'Daily drill',title:`Down ${D.def}, ${mmss(D.clock)} left`,sub:`Your ball on your ${D.yd}, ${D.tos?D.tos+' timeout'+(D.tos===1?'':'s'):'no timeouts'}, against the ${M.oppD.season} ${esc(M.oppD.n)}, a ${TIER(M.oppD.r,1)==='legend'?'Legend':'top'} defense. ${D.def<=2?'A field goal wins it.':'You need a touchdown.'} One try.`,btn:'Take the field'},()=>myDrive(D.yd))); }
+  const DRILL_END={'Touchdown':'td','Field goal':'fg','Turnover':'to','Turnover on downs':'downs','Punt':'punt','Safety':'safety'};
+  function drillEnd(){ const D=M.drill; if(!D||D.over) return; D.over=true; M.run=false; M.stop=true; M.pend=null;
+    const won=M.score[0]>M.score[1], k=DRILL_END[D.last], how=k==='td'?'td':k==='fg'?(won?'fg':M.score[0]>D.s0?'fg3':'nofg'):k||'clock';
+    const res={day:D.day,how,won,left:won?Math.max(0,Math.ceil(M.clock)):0,reach:how==='td'?100:D.reach,yd0:D.yd0,plays:M.drv?M.drv.plays.length:0,score:M.score.slice(),need:D.need,
+      st:{comp:M.st.comp,att:M.st.att,py:M.st.py,ra:M.st.ra,ry:M.st.ry,int:M.st.int,sk:M.st.sk}};
+    if(typeof drillDone==='function') drillDone(res); }
   /* watching their drive on the field, play by play, from their film */
   /* SPECTATING (user 12-03): P.spec watches a tournament game it isn't in, as the home side (a), every drive of both teams from
      where this phone last left it, with the same 2x and Skip; it writes nothing at all. own = the home side's drive. */
@@ -375,16 +431,21 @@ function makeMatch(){
        drive, but the touchdown always plays, and Skip stays off until the celebration is done. A spectator can skip it all. */
     const lockTD=!P.spec, sk=bar.querySelector('#rp-sk'); let locked=false; const lock=on=>{ locked=on; sk.disabled=on; };
     sk.onclick=()=>{ if(locked) return; skip=true; if(GAME.filmPlaying()) GAME.filmAbort(); if(wake) wake(); };
-    const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length, NP=d.plays.filter(p=>p.kind!=='two').length;
-    for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i], tdL=lockTD&&p.kind==='td';
-      if(!skip||tdL){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(p.kind==='two'?' · two-point try':' · play '+(i+1)+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(p.kind==='two'?'Two-point try':P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
+    const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length, NP=d.plays.filter(p=>!stPlay(p)).length; let pi=0;
+    for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i], tdL=lockTD&&p.kind==='td', lab=stLab(p); if(!lab) pi++;
+      if(!skip||tdL){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(lab?' · '+lab.toLowerCase():' · play '+pi+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(lab?lab:P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
-        if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); }); if(tdL) lock(false); }
+        if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res}); }); if(tdL) lock(false);
+          /* a return or an onside kick has no result line of its own on the film: say how it went */
+          if(!skip&&(p.kind==='ret'||p.kind==='onside')){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1400/sp); el.className='result'; } }
         else if(!skip||tdL){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1500/sp); el.className='result'; } }
-      if(!own&&p.kind!=='two') MATCH.cpuTick(p.s||5,p); }
+      if(!own&&!stPlay(p)) MATCH.cpuTick(p.s||5,p); }
     if(GAME.filmPlaying()) GAME.filmAbort(); bar.remove(); $('#res').className='result'; view('sim'); driveBar(false);
     replayEnd(d,rOf(d,q0),P,b0,tos0,q0); }
-  function rOf(d,q0){ const PL=d.plays.filter(p=>p.kind!=='two'), L=PL[PL.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
+  /* (12-11) the plays of a drive that aren't snaps: a two-point try, a return (a return touchdown too) and an onside kick */
+  const stPlay=p=>p.kind==='two'||p.kind==='ret'||p.kind==='onside'||!!p.ret;
+  const stLab=p=>p.kind==='two'?'Two-point try':p.kind==='onside'?'Onside kick':p.ret?(p.ret==='ko'?'Kick return':'Punt return'):null;
+  function rOf(d,q0){ const PL=d.plays.filter(p=>p.kind!=='two'&&p.kind!=='ret'&&p.kind!=='onside'), L=PL[PL.length-1]||{}; if(L.kind==='td') return {kind:'td'}; if(L.kind==='fg') return {kind:L.good?'fg':'miss'}; if(L.kind==='punt') return {kind:'punt'};
     if(L.kind==='to') return {kind:'to',call:/Fumble|Strip/.test(L.call||'')?'Fumble':'Intercepted'};
     return {kind:(d.done||d.otStart||!d.after||d.after.q!==q0||d.after.clock===QLEN)?'end':'downs'}; }
   /* ── CLIPS (user 11-30): the last 1, 3 or 5 plays as a short video for the group text ────────────────────
@@ -395,7 +456,7 @@ function makeMatch(){
      set from the clip's length to land near 900 KB, and five plays run at 1.5x to keep it sharp. Nothing is stored:
      the file goes from the phone into the share sheet (or downloads on a computer). */
   const CLIP_W=360, CLIP_HD=46, CLIP_CARD=.65, CLIP_KB=900;
-  const clipDD=c=>{ const d=c.F.m&&c.F.m.dd; if(!d) return {t:'',s:''}; const ord=['1st','2nd','3rd','4th'][d.d-1]||'', side=c.swap?['Their','Your']:['Your','Their'], y=d.yd;
+  const clipDD=c=>{ const st=c.F.m&&c.F.m.st; if(st) return {t:st==='ko'?'Kick return':st==='punt'?'Punt return':'Onside kick',s:''}; const d=c.F.m&&c.F.m.dd; if(!d) return {t:'',s:''}; const ord=['1st','2nd','3rd','4th'][d.d-1]||'', side=c.swap?['Their','Your']:['Your','Their'], y=d.yd;
     return {t:d.conv?'Two-point try':ord+' & '+(d.tg>=d.g?'Goal':d.tg), s:y===50?'Midfield':y<50?side[0]+' '+y:side[1]+' '+(100-y)}; };
   const clipRes=c=>{ const t=document.createElement('div'); t.innerHTML=c.F.res||''; const b=t.querySelector('b'), s=t.querySelector('span'); return {h:b?b.textContent:'',b:s?s.textContent:'',col:b&&b.style.color||'#FDFEFC'}; };
   function clipBtn(){ return '<span class="clipw"><button class="clipb" onclick="event.stopPropagation();CLIP.menu(this)">Clip</button></span>'; }
@@ -439,11 +500,11 @@ function makeMatch(){
       if(a.tos){ if(a.tos[P.role]!=null) M.tos=a.tos[P.role]; if(a.tos[oppR(P.role)]!=null) M.otos=a.tos[oppR(P.role)]; }
       if(a.out){ if(a.out[P.role]) M.out=a.out[P.role].slice(); if(a.out[oppR(P.role)]) M.oout=a.out[oppR(P.role)].slice(); } } M.stop=false; M.shown=null; bug(); }
   function pvpSend(next,nextYd,flags){ const P=M.pvp; if(!P||!P.mine) return Promise.resolve(); P.mine=false; GAME.filmStop(); pvpFilmSave(null); try{ localStorage.removeItem(ckKey(P.id)); }catch(e){}
-    const rec={k:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:P.role,fk:P.fk||null,start:P.start,plays:P.plays,next,nextYd,after:{score:{[P.role]:M.score[0],[oppR(P.role)]:M.score[1]},q:M.q,clock:M.clock,ot:M.otS?{n:M.otS.n,had:Object.assign({},M.otS.had),...(M.otS.college?{c:1,f:M.otS.first}:{})}:null,tos:{[P.role]:M.tos,[oppR(P.role)]:M.otos},out:{[P.role]:(M.out||[]).slice(),[oppR(P.role)]:(M.oout||[]).slice()}},st:M.st,ps:JSON.parse(JSON.stringify(M.ps)),sub:subRec(),done:!!(flags&&flags.done),otStart:!!(flags&&flags.ot),tr:!!(flags&&flags.tr)};
+    const rec={k:Date.now().toString(36)+Math.random().toString(36).slice(2,6),by:P.role,fk:P.fk||null,start:P.start,plays:P.plays,next,nextYd,after:{score:{[P.role]:M.score[0],[oppR(P.role)]:M.score[1]},q:M.q,clock:M.clock,ot:M.otS?{n:M.otS.n,had:Object.assign({},M.otS.had),...(M.otS.college?{c:1,f:M.otS.first}:{})}:null,tos:{[P.role]:M.tos,[oppR(P.role)]:M.otos},out:{[P.role]:(M.out||[]).slice(),[oppR(P.role)]:(M.oout||[]).slice()}},st:M.st,ps:JSON.parse(JSON.stringify(M.ps)),sub:subRec(),done:!!(flags&&flags.done),otStart:!!(flags&&flags.ot),tr:!!(flags&&flags.tr),kick:(flags&&flags.kick)||null,plen:(flags&&flags.plen)||null};
     const go=()=>pvpAppend(P.id,rec,P.doc).then(doc=>{ P.doc=doc; P.idx=doc.drives.length; pvpSeen(P.id,P.idx); }).catch(e=>{ if(e&&(e.message==='superseded'||e.message==='over')){ if(e.message==='superseded') toast('That drive was already played on another device'); return pvpLoad(P.id).then(d=>{ if(d){ P.doc=d; if(d.status==='done') P.over=true; pvpPump(); } }); }
       toast('Couldn\u2019t send your drive · trying again'); return new Promise(res=>setTimeout(res,5000)).then(go); });
     return P.sending=go(); }
-  function pvpTheirs(yd){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd).then(()=>pvpWait()); else pvpWait(); }
+  function pvpTheirs(yd,kick){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd,kick&&stOK()?{kick:kick.k,plen:kick.len||null}:null).then(()=>pvpWait()); else pvpWait(); }
   function pvpWait(){ const P=M.pvp; if(!P||P.over) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
     const onB=P.spec&&P.doc&&P.doc[P.doc.next]; if(onB){ M.poss=P.doc.next===P.role?'me':'cpu'; bug(); }
     $('#drive').innerHTML=`<span class="tb">${crest(onB||CPU)}<span>${P.spec?'Live':'Their move'}</span></span><button class="btn" id="pv-leave">Leave</button>`;
@@ -468,10 +529,10 @@ function makeMatch(){
     if(P.idx<D.length) return pvpReplay(D[P.idx]);
     const last=D[D.length-1];
     if(P.doc.status==='done'||(last&&last.done)){ M.q=5; bug(); return final(); }
-    if(P.doc.next===P.role){ const yd=last?last.nextYd:25, tr=M.otS&&M.otS.college&&M.otS.n>=3; return pvpMyTurn(yd,tr); }
+    if(P.doc.next===P.role){ const yd=last?last.nextYd:25, tr=M.otS&&M.otS.college&&M.otS.n>=3; return pvpMyTurn(yd,tr,last?(last.kick?{k:last.kick,len:last.plen}:null):KO); }   /* no drive yet: the opening kickoff */
     pvpWait(); }
   function pvpReplaySim(d,own){ const P=M.pvp, b0=[...M.score], tos0=M.tos, q0=M.q; own=!!own; M.poss=own?'me':'cpu'; M.cyd=d.start; newDrive(own,d.start); bug(); view('sim'); driveBar(own);
-    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.filter(p=>p.kind!=='two').map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
+    SIM.start(d.start,own?offR({roster:(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5))}):M.oppO,r=>replayEnd(d,r,P,b0,tos0,q0),{script:d.plays.filter(p=>p.kind!=='two'&&p.kind!=='ret'&&p.kind!=='onside').map(p=>Object.assign({},p)),mine:own,def:M.oppD}); }
   function replayEnd(d,r,P,b0,tos0,q0){ if(M.pvp!==P) return;
     if(P.spec){ const own=d.by===P.role, nm=((P.doc&&P.doc[d.by])||{}).name||''; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); if(own){ if(d.st) M.st=d.st; linesFrom(d); } pvpOppSync();
       const pts=own?M.score[0]-b0[0]:M.score[1]-b0[1], saf=own?M.score[1]-b0[1]:M.score[0]-b0[0], TD=own?'td':'td_them';
@@ -479,6 +540,7 @@ function makeMatch(){
         :pts===3?{art:'fg',title:'Field goal',sub:'Good.'}:saf===2?{art:'safety',title:'Safety',sub:''}:r.kind==='punt'?{art:'punt',title:'Punt',sub:''}:r.kind==='to'?{art:own?'downs':'downs_us',title:r.call==='Fumble'?'Fumble':'Intercepted',sub:''}
         :r.kind==='downs'?{art:own?'downs':'downs_us',title:'Turnover on downs',sub:''}:r.kind==='miss'?{art:'nofg',title:'Missed field goal',sub:''}:{art:'kick',title:d.done?'That\u2019s the game':'End of the half',sub:''};
       if(d.otStart){ t.title='Overtime'; t.sub='Tied after four.'; }
+      stNote(d,t,nm);
       return banner(Object.assign({drive:1,tag:nm,btn:'Continue'},t),()=>pvpPump()); }
     M.opp.drives++; P.idx++; pvpSeen(P.id,P.idx); pvpState(d.after); pvpOppSync(); const them=M.score[1]-b0[1], us=M.score[0]-b0[0];
       const t=them>=6?{art:'td_them',title:'Touchdown',sub:them===8?'Two-point try good.':them===7?'Extra point good.':'No extra point.',col:'var(--red)'}:them===3?{art:'fg',title:'Field goal',sub:'Good.',col:'var(--yellow)'}
@@ -489,7 +551,11 @@ function makeMatch(){
       if(M.tos<tos0&&M.q===q0&&!d.otStart) t.sub=(t.sub?t.sub+' ':'')+'Your defense called '+(tos0-M.tos===1?'a timeout':(tos0-M.tos)+' timeouts')+' to stop the clock ('+M.tos+' left).';
       if(d.otStart){ if(t.title==='End of the half') t.title='Overtime'; t.sub=(t.sub?t.sub+' ':'')+'Tied after four: overtime. '+(d.next===P.role?'You get the ball first.':'They get the ball first.')+(M.otS&&M.otS.college?' College rules: each team gets the ball on the other\'s 25. Outscore them and it\'s over.':' Both teams get a possession, then the next score wins.'); }
       else if(d.done&&M.ot&&t.title!=='That’s the game') t.sub=(t.sub?t.sub+' ':'')+'That ends it in overtime.';
+      stNote(d,t,null);
       banner(Object.assign({drive:1,tag:'Their drive',btn:'Continue'},t),()=>pvpPump()); }
+  function stNote(d,t,nm){ const R=(d.plays||[]).find(p=>p.ret&&p.kind==='td'), O=(d.plays||[]).find(p=>p.kind==='onside');
+    if(R) t.sub=(R.ret==='ko'?'Kickoff':'Punt')+' returned for a touchdown. '+(t.sub||'');
+    if(O) t.sub=(t.sub?t.sub+' ':'')+(O.rec?(nm?esc(nm)+' recover':'They recover')+' the onside kick.':(nm?'The onside kick is recovered by the other side.':'You recover their onside kick.')); }
   function pvpEndPeriod(){ const P=M.pvp;
     if(M.q===4&&M.otS){ const O=M.otS; O.n++; M.clock=QLEN; M.stop=false; M.run=false; M.tos=2; M.otos=2; bug();
       return banner({art:'kick',tag:'End of overtime',title:`${M.score[0]} – ${M.score[1]}`,sub:M.score[0]===M.score[1]?'Still tied. Another period.':'Not decided yet. Another period.',btn:'Play on'},()=>{ view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); }); }
@@ -498,18 +564,18 @@ function makeMatch(){
       if(P.mine) pvpSend(first,75,{ot:true});
       return banner({art:'kick',tag:'Overtime',title:M.score[0]+' – '+M.score[1],sub:(first===P.role?'They win the toss and defend first: your ball. ':'You win the toss and defend first. ')+'College rules: each team gets the ball on the other\'s 25. Outscore them and it\'s over.',btn:first===P.role?'Your ball':'Their ball'},()=>{ if(first===P.role) myDrive(75); else pvpWait(); }); }
     if(M.q===2){ M.q=3; M.clock=QLEN; M.stop=false; M.tos=3; M.otos=3; bug(); const T0=P.doc&&P.doc.toss, rcv=T0&&T0.first?oppR(T0.first):'b';   /* the side that didn't have the ball first (the coin toss's, from 12-10) */
-      if(P.mine) pvpSend(rcv,25);
-      return banner({art:'kick',tag:'Halftime',title:`${M.score[0]} – ${M.score[1]}`,sub:rcv===P.role?'You get the ball to start the second half.':'They get the ball to start the second half.',btn:'Second half'},()=>{ if(rcv===P.role) myDrive(25); else pvpWait(); }); }
+      if(P.mine) pvpSend(rcv,25,stOK()?{kick:'ko'}:null); const ret=rcv===P.role&&stOK();
+      return banner({art:'kick',tag:'Halftime',title:`${M.score[0]} – ${M.score[1]}`,sub:rcv===P.role?'You get the ball to start the second half.'+(ret?' They kick off to you.'+backT():''):'They get the ball to start the second half.',btn:ret?'Return it':'Second half',btn2:ret?'Touchback':null},()=>{ if(rcv===P.role){ if(ret) recv('ko'); else myDrive(25); } else pvpWait(); },()=>myDrive(25)); }
     M.q=5; bug(); if(P.mine) pvpSend(oppR(P.role),25,{done:true}); final(); }
-  function cpuDrive(yd){ if(M.pvp) return pvpTheirs(yd); if(M.simAll) setTimeout(()=>SIM.skip(),0); M.cyd=yd; M.poss='cpu'; newDrive(false,yd); bug(); view('sim'); driveBar(false);
+  function cpuDrive(yd,kick){ if(M.drill) return drillEnd(); if(M.pvp) return pvpTheirs(yd,kick); if(M.simAll) setTimeout(()=>SIM.skip(),0); M.cyd=yd; M.poss='cpu'; newDrive(false,yd); bug(); view('sim'); driveBar(false);
     SIM.start(yd,M.oppO,r=>{ M.opp.drives++;
       const go=(o,next)=>banner(o,()=>after(next));
       if(r.kind==='td'){ const OC=M.otS&&M.otS.college, d=M.score[1]+6-M.score[0], walk=OC&&M.otS.had.me&&d>0, two=OC?M.otS.n>=2:[-2,-5,1,5,-9].includes(d)&&M.q>=3||Math.random()<.06, ok=walk?false:two?Math.random()<.48:Math.random()<.96; M.score[1]+=6+(ok?(two?2:1):0); bug();
         if(OC) return go({art:'td_them',drive:1,tag:'They score',title:'Touchdown',sub:r.n+' plays. '+(walk?'That wins it.':two?(ok?'Two-point try good.':'Two-point try stopped.'):(ok?'Extra point good.':'Extra point missed.')),col:'var(--red)',btn:walk?'Final':'Next'},()=>{});
-        go({art:'td_them',drive:1,tag:'They score',title:'Touchdown',sub:`${r.n} plays. ${two?(ok?'Two-point try good.':'Two-point try stopped.'):(ok?'Extra point good.':'Extra point missed.')} Your ball on your 25.`,col:'var(--red)',btn:'Your ball'},()=>myDrive(25)); }
-      else if(r.kind==='fg'){ M.score[1]+=3; bug(); go({art:'fg',drive:1,tag:'They score',title:'Field goal',sub:`${r.len} yards, good.${M.otS&&M.otS.college?'':' Your ball on your 25.'}`,col:'var(--yellow)',btn:'Your ball'},()=>myDrive(25)); }
+        koBanner({art:'td_them',drive:1,tag:'They score',title:'Touchdown',sub:`${r.n} plays. ${two?(ok?'Two-point try good.':'Two-point try stopped.'):(ok?'Extra point good.':'Extra point missed.')} Your ball on your 25.`,col:'var(--red)',btn:'Your ball'}); }
+      else if(r.kind==='fg'){ M.score[1]+=3; bug(); koBanner({art:'fg',drive:1,tag:'They score',title:'Field goal',sub:`${r.len} yards, good.${M.otS&&M.otS.college?'':' Your ball on your 25.'}`,col:'var(--yellow)',btn:'Your ball'}); }
       else if(r.kind==='miss'){ const yd=Math.max(20,100-r.spot); go({art:'nofg',drive:1,tag:'No good',title:'Missed field goal',sub:`From ${r.len}. Your ball on ${mine(yd)}.`,col:'var(--green)',btn:'Your ball'},()=>myDrive(yd)); }
-      else if(r.kind==='punt'){ const yd=r.spot>=100?20:Math.max(1,100-r.spot); go({art:'punt',drive:1,tag:'Punt',title:'They punt',sub:`${r.spot>=100?'Into the end zone, touchback':r.len+' yards'}. Your ball on ${mine(yd)}.`,btn:'Your ball'},()=>myDrive(yd)); }
+      else if(r.kind==='punt'){ const yd=r.spot>=100?20:Math.max(1,100-r.spot); if(r.spot<100&&yd>=5&&stOK()) return banner({art:'punt',drive:1,tag:'Punt',title:'They punt',sub:`${r.len} yards, to ${mine(yd)}.`+backT(),btn:'Return it',btn2:'Fair catch'},()=>after(()=>recv('punt',yd)),()=>after(()=>myDrive(yd))); go({art:'punt',drive:1,tag:'Punt',title:'They punt',sub:`${r.spot>=100?'Into the end zone, touchback':r.len+' yards'}. Your ball on ${mine(yd)}.`,btn:'Your ball'},()=>myDrive(yd)); }
       else if(r.kind==='to'){ const yd=clamp(100-r.spot,1,99); go({art:r.call==='Fumble'?'fumble_us':'int_us',drive:1,tag:'Turnover',title:r.call==='Fumble'?'Fumble':'Intercepted',sub:`Your D/ST takes it away. Your ball on ${mine(yd)}.`,col:'var(--green)',btn:'Your ball'},()=>myDrive(yd)); }
       else if(r.kind==='downs'){ const yd=clamp(100-r.spot,1,99); go({art:'downs_us',drive:1,tag:'Stopped',title:'Turnover on downs',sub:`Your ball on ${mine(yd)}.`,col:'var(--green)',btn:'Your ball'},()=>myDrive(yd)); }
       else endPeriod(); }); }
@@ -518,14 +584,19 @@ function makeMatch(){
     start(o){ M.pvp=null; if(GAME.staOn) GAME.staOn(!(o&&o.pvp));   /* NO STAMINA IN ANY HEAD-TO-HEAD GAME (user 12-09; tournaments since 12-01): no wear, no bars */ if(GAME.hurtOn) GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour));   /* NO INJURIES IN TOURNAMENT GAMES (user 12-07): nobody new gets hurt; a man already out of a game in progress stays out */ if(GAME.filmOn){ GAME.filmOn(true); GAME.filmReset(); }   /* every mode records, for clips (user 11-30) */ QLEN=(o&&o.qlen)||420; M.qlen=QLEN; M.out=[]; M.oout=[]; Object.assign(M,{simAll:false,q:1,clock:QLEN,score:[0,0],poss:null,yd:25,down:1,togo:10,stop:false,pend:null,toast:null,run:false,pc:PLAYCLOCK,tos:3,otos:3,dStop:false,warn:{},twoMin:false,shown:null,
         st:{att:0,comp:0,py:0,ptd:0,int:0,ra:0,ry:0,rtd:0,sk:0},opp:{plays:0,yds:0,py:0,ry:0,tdP:0,tdR:0,drives:0},
         ps:[0,1,2,3,4].map(()=>({att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,long:0,fum:0})),dst:{sk:0,int:0,fum:0}});
-      M.mustWin=!!(o&&o.mustWin); M.ot=false; M.otS=null;
+      M.mustWin=!!(o&&o.mustWin); M.ot=false; M.otS=null; M.drill=null;
       /* the five on the field are always the five you have now (the hub, a re-spin, a reload or a quick game in between can't leave an old lineup in the engine) */
       M.lineup=((o&&o.lineup)||DR.got||[]).slice(0,5); M.hurt=[]; M.subLog=[]; if(M.lineup.length===5&&M.lineup.every(Boolean)) GAME.roster(M.lineup);
       if(o){ M.oppO=o.off; M.oppD=o.dst; } else { M.oppO=76+Math.floor(Math.random()*14); M.oppD=near(76+Math.random()*14); }
-      GAME.setD(M.oppD); GAME.setHome(Object.assign(o&&!o.home?{name:CPU.name,k:'d',logo:CPU.logo}:{name:ME.name,k:'o',logo:ME.logo},{event:(o&&o.event)||null,time:(o&&o.time)||['day','dusk','night'][Math.floor(Math.random()*3)],snow:!!(o&&o.snow),rain:!!(o&&o.rain)})); bug(); view('snap');
+      GAME.setD(M.oppD); { const H={event:(o&&o.event)||null,time:(o&&o.time)||['day','dusk','night'][Math.floor(Math.random()*3)],snow:!!(o&&o.snow)||(TRY_WX==='snow'&&!(o&&o.pvp)),rain:!!(o&&o.rain)||(TRY_WX==='rain'&&!(o&&o.pvp))};
+        /* (12-11) head to head: the wind is rolled from the game's id, so both phones (and anyone watching) kick into the same one */
+        if(o&&o.pvp&&o.pvp.id&&GAME.windGen) H.wind=GAME.windGen(H,seedR('wind:'+o.pvp.id));
+        GAME.setHome(Object.assign(o&&!o.home?{name:CPU.name,k:'d',logo:CPU.logo}:{name:ME.name,k:'o',logo:ME.logo},H)); } bug(); view('snap');
       if(o&&o.pvp){ const D=o.pvp.doc.drives, seen=Math.min(pvpSeenGet(o.pvp.id),D.length); M.pvp=Object.assign({idx:seen,mine:false,plays:[],lastG:0},o.pvp);
         pvpState(seen?D[seen-1].after:null); for(let i=seen-1;i>=0;i--){ if(D[i].by===o.pvp.role){ if(D[i].st) M.st=D[i].st; linesFrom(D[i]); break; } } pvpOppSync(); return seen?pvpPump():teamsSheet(()=>pvpPump()); }
-      teamsSheet(()=>banner({art:'kick',tag:o?o.label+' · Kickoff':'Kickoff',title:`${esc(ME.name)} receive`,sub:`${o?(o.home?'At home against ':'Away at '):'Against '}${esc(CPU.name)} and the ${M.oppD.season} ${esc(M.oppD.n)} defense. Touchback: your ball on your 25.`,btn:'Take the field'},()=>myDrive(25))); },
+      if(o&&o.drill) return drillStart(o.drill);
+      if(o&&typeof o.lab==='function') return o.lab();   /* the play lab (local test page only) sets up its own snap */
+      teamsSheet(()=>banner({art:'kick',tag:o?o.label+' · Kickoff':'Kickoff',title:`${esc(ME.name)} receive`,sub:`${o?(o.home?'At home against ':'Away at '):'Against '}${esc(CPU.name)} and the ${M.oppD.season} ${esc(M.oppD.n)} defense. ${stOK()?'They kick off to you.'+backT():'Touchback: your ball on your 25.'}`,btn:stOK()?'Return it':'Take the field',btn2:stOK()?'Touchback':null},()=>stOK()?recv('ko'):myDrive(25),()=>myDrive(25))); },
     played(r){ const S=GAME.S, y0=r.yards||0, y=(!M.conv&&r.kind!=='td'&&r.kind!=='safety'&&r.kind!=='to'&&M.yd+y0>=100)?99-M.yd:y0, ps=M.ps, Q=ps[0];
       if(M.pvp&&M.pvp.mine&&!M.conv){ const k=r.kind==='td'?'td':r.kind==='to'?'to':r.kind==='safety'?'safety':r.kind==='inc'?'inc':y<0?'loss':(S&&S.thrown?'pass':'run');
         const thrown=!!(S&&S.thrown), runC=!!(S&&S.runCall), body=String(r.body||'').replace(/\s+/g,' ').trim().slice(0,90);
@@ -534,7 +605,7 @@ function makeMatch(){
         pvpRec({from:M.yd,to:r.kind==='to'?clamp(M.yd+Math.round(r.at?r.at.y:0),0,100):k==='td'?100:clamp(M.yd+(k==='inc'?0:y),0,100),kind:k,call,sub:body,...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})}); }
       if(M.conv){ M.conv=false; const good=r.kind==='td'; if(good) M.score[0]+=2; bug(); if(M.pvp&&M.pvp.mine&&M.otS&&M.otS.college&&M.otS.n>=3) pvpRec({from:M.yd,to:good?100:M.yd,kind:good?'td':'inc',call:good?'Two-point try good':'Two-point try no good',sub:'',...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})});
         else if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:good?100:M.yd,kind:'two',good,call:good?'Two-point try good':'Two-point try no good',sub:'',...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})});   /* TWO-POINT TRIES IN THE REPLAY AND WATCH (user 12-10): saved as their own play, film and all */
-        M.pk={t:'end',yd:25}; M.pend=()=>banner({tag:'Two-point try',title:good?'Good':'No good',sub:M.otS&&M.otS.college?(good?'Two points.':'Stopped.'):good?'Eight points on the drive.':'Stopped short. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off'},()=>after(()=>cpuDrive(25))); if(M.pvp&&M.pvp.mine) pvpCk(); return; }
+        M.pk={t:'end',yd:25,kick:KO}; M.pend=()=>banner({tag:'Two-point try',title:good?'Good':'No good',sub:M.otS&&M.otS.college?(good?'Two points.':'Stopped.'):good?'Eight points on the drive.':'Stopped short. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25)),()=>after(()=>onside())); if(M.pvp&&M.pvp.mine) pvpCk(); return; }
       if(r.injury&&typeof rollInjury==='function'){ const i=r.injury.ri, p=M.lineup&&M.lineup[i];
         if(p){ const inj=rollInjury(r.injury.big), out=injOut(inj.w), season=!M.pvp&&typeof LG!=='undefined'&&LG&&!(typeof QUICK!=='undefined'&&QUICK);
           if(season&&!isBackup(p)){ hurt(p,inj); p.sta=Math.round(GAME.stamina()[i]); }
@@ -555,19 +626,20 @@ function makeMatch(){
       if(r.kind==='td'){ M.score[0]+=6; bug(); M.pk={t:'td',body:r.body}; M.pend=()=>tdPend(r.body); }
       else if(r.kind==='to'){ const abs=M.yd+Math.round(r.at?r.at.y:0), yd=abs>=100?20:clamp(100-abs,1,99); M.pk={t:'end',yd}; M.pend=()=>banner({art:r.head==='Intercepted'?'int':r.head==='Strip sack'?'strip':'fumble',drive:1,tag:'Turnover',title:r.head==='Intercepted'?'Intercepted':r.head==='Strip sack'?'Strip sack':'Fumble',sub:`Their ball on ${theirs(yd)}.`,col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(yd))); }
       else if(r.kind==='safety'){ M.score[1]+=2; bug(); M.pk={t:'end',yd:35}; M.pend=()=>banner({art:'safety',drive:1,tag:'Safety',title:'Safety',sub:'Two points to them, and you kick it to them.',col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(35))); }
-      else { const g=r.kind==='inc'?0:y; M.yd=clamp(M.yd+g,1,99);
+      else { const g=r.kind==='inc'?0:y; M.yd=clamp(M.yd+g,1,99); if(M.drill) M.drill.reach=Math.max(M.drill.reach,M.yd);
         if(g>=M.togo){ M.down=1; M.togo=Math.min(10,100-M.yd); } else { M.down++; M.togo-=g; }
         if(M.pvp&&M.run&&!M.stop&&M.otos>0&&M.down<=4&&defStop(M.score[0]-M.score[1],M.yd,M.down)){ M.otos--; M.run=false; M.toast=(CPU&&CPU.name?CPU.name:'They')+' call timeout · '+M.otos+' left'; }
         if(M.down>4){ const yd=100-M.yd; M.pk={t:'end',yd}; M.pend=()=>banner({art:'downs',drive:1,tag:'Turnover on downs',title:'Short',sub:`Their ball on ${theirs(yd)}.`,col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(yd))); }
         else { M.pk={t:'drive'}; M.pend=()=>after(()=>{ GAME.regroup(M.yd,M.down,M.togo); ddMe(); },true); } }
       ddMe(); bug(); if(GAME.refresh) GAME.refresh(); if(M.pvp&&M.pvp.mine) pvpCk(); },
     next(){ if(M.pend){ const p=M.pend; M.pend=null; p(); } },
-    punt(){ const net=Math.round(42+gauss()*5), land=M.yd+net, yd=land>=100?20:100-land; M.run=false; tick(10); M.pk={t:'end',yd};
+    _recv(k,yd){ recv(k,yd); }, _onside(){ onside(); }, _M(){ return M; }, _dd(){ ddMe(); bug(); },
+    punt(){ const H=!!(M.pvp&&M.pvp.mine&&stOK()), net=H?Math.round(40+gauss()*6):Math.round(42+gauss()*5), land=M.yd+net, yd=land>=100?20:100-land, kick=H&&land<100&&yd>=5?{k:'punt',len:net}:null; M.run=false; tick(10); M.pk={t:'end',yd,kick};
       if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:Math.min(100,land),kind:'punt',call:'Punt',sub:net+' yards'}); if(M.pvp&&M.pvp.mine) pvpCk();
-      banner({art:'punt',drive:1,tag:'Punt',title:`${net}-yard punt`,sub:land>=100?'Into the end zone: touchback. Their ball on their 20.':`Their ball on ${theirs(yd)}.`,btn:'Their ball'},()=>after(()=>cpuDrive(yd))); },
-    kick(dist){ const good=Math.random()<fgOdds(dist); M.run=false; tick(6);
-      if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:M.yd,kind:'fg',good,call:good?'Field goal good':'No good',sub:dist+' yards'}); if(good) M.score[0]+=3; M.pk={t:'end',yd:good?25:Math.max(20,100-M.yd)}; if(M.pvp&&M.pvp.mine) pvpCk();
-      if(good){ bug(); banner({art:'fg',drive:1,tag:'Field goal',title:'It\'s good',sub:`${dist} yards. Three points.`,col:'var(--green)',btn:'Kick off'},()=>after(()=>cpuDrive(25))); }
+      banner({art:'punt',drive:1,tag:'Punt',title:`${net}-yard punt`,sub:land>=100?'Into the end zone: touchback. Their ball on their 20.':kick?`To ${theirs(yd)}. They can run it back.`:`Their ball on ${theirs(yd)}.`,btn:'Their ball'},()=>after(()=>cpuDrive(yd,kick))); },
+    kick(dist,g){ const good=g!=null?!!g:Math.random()<fgOdds(dist);   /* (12-08) the kick meter's result when there is one */ M.run=false; tick(6);
+      if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:M.yd,kind:'fg',good,call:good?'Field goal good':'No good',sub:dist+' yards'}); if(good) M.score[0]+=3; M.pk={t:'end',yd:good?25:Math.max(20,100-M.yd),...(good?{kick:KO}:{})}; if(M.pvp&&M.pvp.mine) pvpCk();
+      if(good){ bug(); banner({art:'fg',drive:1,tag:'Field goal',title:'It\'s good',sub:`${dist} yards. Three points.`,col:'var(--green)',btn:'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25,KO)),()=>after(()=>onside())); }
       else { const yd=Math.max(20,100-M.yd); banner({art:'nofg',drive:1,tag:'Field goal',title:'No good',sub:`${dist} yards, wide. Their ball on ${theirs(yd)}.`,col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(yd))); } },
     meTick(s,p){ const ps=M.ps, Q=ps[0], y=p.to-p.from, pick=()=>{ const w=[0,.18,.3,.3,.22], R=Math.random()*1; let a=0; for(let i=1;i<5;i++){ a+=w[i]; if(R<a) return i; } return 2; };
       if(M.drv&&p.kind!=='punt'&&p.kind!=='fg') M.drv.plays.push({y:p.kind==='to'||p.kind==='inc'?0:y,k:p.kind==='td'?'td':p.kind==='loss'?'loss':p.kind});
