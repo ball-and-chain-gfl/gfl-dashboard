@@ -17486,7 +17486,13 @@ async function tourWinsPoll(force){
     if(r.status===404) tourWinsSet([]);
     else if(r.ok){ const d=await r.json(), j=d&&d.fields&&d.fields.j&&d.fields.j.stringValue; tourWinsSet(tourWinsFrom(j?JSON.parse(j):null)); } }
   catch(e){} finally{ _tourWinsBusy=false; } }
-const bkAch=()=>_bkScope?(_bkScope.ach||[]):bamAchPaid(bamAchMine()).concat(_me&&typeof tourWinsFor==='function'?tourWinsFor(_me.teamId):[]).sort((x,y)=>x.t-y.t);
+/* ── A CREDIT THE COMMISSIONER GIVES (user 12-10) ───────────────────────────
+   GFL Bucks put straight into one account. Each rides in the same dated list a
+   tournament win does ({t, v}), so the balance, the Leaderboard and the replay
+   of the balance over time all count it from that moment and never before. */
+const BUCKS_GRANTS=[{acct:'ting', t:1796951804604, v:5000}];
+const bucksGrantsFor=ids=>BUCKS_GRANTS.filter(g=>[].concat(ids||[]).includes(g.acct)).map(g=>({t:g.t,v:g.v}));
+const bkAch=()=>_bkScope?(_bkScope.ach||[]):bamAchPaid(bamAchMine()).concat(_me&&typeof tourWinsFor==='function'?tourWinsFor(_me.teamId):[]).concat(_me&&typeof bucksGrantsFor==='function'?bucksGrantsFor(_me.k1):[]).sort((x,y)=>x.t-y.t);
 function bamAchBucks(){ return bucks2(bkAch().reduce((a,x)=>a+(Number(x&&x.v)||0),0)); }
 /* ── A BALANCE IS NOT A BALANCE UNTIL THE LEDGER IS IN ───────────────────────
    bucksBalance takes off what is tied up in open bets, and _bets is null until
@@ -25217,6 +25223,8 @@ function ldBucks(ids,prof){
   let ach=[]; try{ ach=bamAchPaid(achSt); }catch(e){}
   /* and a tournament won by this team */
   { const tid=(prof.find(p=>p&&p.teamId!=null&&p.teamId!=='')||{}).teamId; ach=ach.concat(typeof tourWinsFor==='function'?tourWinsFor(tid):[]).sort((x,y)=>x.t-y.t); }
+  /* and a credit the commissioner gave this account */
+  if(typeof bucksGrantsFor==='function') ach=ach.concat(bucksGrantsFor(ids)).sort((x,y)=>x.t-y.t);
   return bucksFor({bets,eggs,eggTimes,bamTimes,ach,lots,plant},()=>bucksBalance());
 }
 /* One manager's matchup-picks record for the season. Every pick on a game that
