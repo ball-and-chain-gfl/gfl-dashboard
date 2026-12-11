@@ -214,7 +214,7 @@ function makeMatch(){
     let el=$('#tmw'); if(!el){ el=document.createElement('div'); el.id='tmw'; $('#fw').appendChild(el); }
     const v=five.filter(Boolean).map(p=>(cardNow(p)||{}).r||0), off=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):'-', dr=typeof dst==='number'?dst:dst&&dst.r;
     el.className='subs show tms tmw'; $('#ctrl').classList.add('lock');
-    el.innerHTML=`<div class="sb-bx"><div class="sb-h"><div class="tw-h">${crest(t)}<div><b>${esc(t&&t.name||'')}</b><span>OFF ${off} · DEF ${dr||'-'}</span></div></div><button class="lv" id="tmw-x" aria-label="Close">✕</button></div>${wheelHTML(five,dst)}<button class="btn w" id="tmw-both">Both teams</button></div>`;
+    el.innerHTML=`<div class="sb-bx"><div class="sb-h"><div class="tw-h">${crest(t)}<div><b>${esc(t&&t.name||'')}</b><span>OFF ${off} · DEF ${dr||'-'}</span></div></div><button class="lv" id="tmw-x" aria-label="Close">✕</button></div>${wheelHTML(five,dst,M.lgGame)}<button class="btn w" id="tmw-both">Both teams</button></div>`;
     const close=()=>{ el.className='subs tms tmw'; $('#ctrl').classList.remove('lock'); };
     $('#tmw-x').onclick=close; el.onclick=e=>{ if(e.target===el) close(); }; $('#tmw-both').onclick=()=>{ close(); teamsSheet(); }; wheelOn(el); }
   function teamsSheet(then){ let el=$('#tms'); if(!el){ el=document.createElement('div'); el.id='tms'; $('#fw').appendChild(el); }
@@ -450,8 +450,11 @@ function makeMatch(){
     const nap=ms=>new Promise(res=>{ wake=res; setTimeout(res,ms); }), N=d.plays.length, NP=d.plays.filter(p=>!stPlay(p)).length; let pi=0;
     for(let i=0;i<N;i++){ if(M.pvp!==P){ bar.remove(); return; } const p=d.plays[i], tdL=lockTD&&p.kind==='td', lab=stLab(p); if(!lab) pi++;
       if(!skip||tdL){ bar.querySelector('.rp-l').textContent=(P.spec?ini(nm)+' drive':'Their drive')+(lab?' · '+lab.toLowerCase():' · play '+pi+' of '+NP); $('#dd').innerHTML='<span><b class="dn">'+(lab?lab:P.spec?esc(ini(nm))+' ball':'Their ball')+'</b></span>';   /* not the result: that's for the recap when the play ends (user 12-07) */
-        if((p.kind==='pat'||p.kind==='fg')&&p.kk&&GAME.kickShow){ if(GAME.filmPlaying()) GAME.filmAbort(); view('snap'); await new Promise(res=>{ wake=res; GAME.kickShow(Object.assign({},p.kk,{pat:p.kind==='pat',yd:p.from,d:p.d||(100-p.from+17),swap:!own,five:own?(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)):CPU.roster}),res); }); if(GAME.kickAbort) GAME.kickAbort();
-          if(!skip){ const el=$('#res'); el.innerHTML='<b>'+esc(p.call||'')+'</b>'+(p.sub?'<span>'+esc(p.sub)+'</span>':''); el.className='result show'; await nap(1300/sp); el.className='result'; }
+        /* (user 12-11: 'it played a top-down view of the miss, then the actual view') their kick plays on the kick view and
+           its result stays there, the ball where it came down and the meter saying good or no good; the field doesn't cut
+           back to your own set-up with its play buttons to say it again */
+        if((p.kind==='pat'||p.kind==='fg')&&p.kk&&GAME.kickShow){ if(GAME.filmPlaying()) GAME.filmAbort(); view('snap'); $('#ctrl').style.display='none'; await new Promise(res=>{ wake=res; GAME.kickShow(Object.assign({},p.kk,{pat:p.kind==='pat',yd:p.from,d:p.d||(100-p.from+17),swap:!own,five:own?(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)):CPU.roster}),res); });
+          if(!skip) await nap(1300/sp); if(GAME.kickAbort) GAME.kickAbort();
           if(!own&&!stPlay(p)) MATCH.cpuTick(p.s||5,p); continue; }
         let film=null; if(p.f!=null&&dr&&dr.z&&dr.z[p.f]){ try{ film=await unzipJ(dr.z[p.f]); }catch(e){} }
         if(film&&(!skip||tdL)){ if(tdL){ lock(true); if(GAME.filmPlaying()) GAME.filmAbort(); } await new Promise(res=>{ wake=res; GAME.playFilm(film,{swap:!own,sp,keep:true,onEnd:res,five:own?(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)):CPU.roster}); }); if(tdL) lock(false);
@@ -606,7 +609,7 @@ function makeMatch(){
     start(o){ M.pvp=null; if(GAME.staOn) GAME.staOn(!(o&&o.pvp));   /* NO STAMINA IN ANY HEAD-TO-HEAD GAME (user 12-09; tournaments since 12-01): no wear, no bars */ if(GAME.hurtOn) GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour));   /* NO INJURIES IN TOURNAMENT GAMES (user 12-07): nobody new gets hurt; a man already out of a game in progress stays out */ if(GAME.filmOn){ GAME.filmOn(true); GAME.filmReset(); }   /* every mode records, for clips (user 11-30) */ QLEN=(o&&o.qlen)||420; M.qlen=QLEN; M.out=[]; M.oout=[]; Object.assign(M,{simAll:false,q:1,clock:QLEN,score:[0,0],poss:null,yd:25,down:1,togo:10,stop:false,pend:null,toast:null,run:false,pc:PLAYCLOCK,tos:3,otos:3,dStop:false,warn:{},twoMin:false,shown:null,
         st:{att:0,comp:0,py:0,ptd:0,int:0,ra:0,ry:0,rtd:0,sk:0},opp:{plays:0,yds:0,py:0,ry:0,tdP:0,tdR:0,drives:0},
         ps:[0,1,2,3,4].map(()=>({att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,long:0,fum:0})),dst:{sk:0,int:0,fum:0}});
-      M.mustWin=!!(o&&o.mustWin); M.ot=false; M.otS=null; M.drill=null;
+      M.mustWin=!!(o&&o.mustWin); M.lgGame=!!(o&&o.lg); M.ot=false; M.otS=null; M.drill=null;
       /* the five on the field are always the five you have now (the hub, a re-spin, a reload or a quick game in between can't leave an old lineup in the engine) */
       M.lineup=((o&&o.lineup)||DR.got||[]).slice(0,5); M.hurt=[]; M.subLog=[]; if(M.lineup.length===5&&M.lineup.every(Boolean)) GAME.roster(M.lineup);
       if(o){ M.oppO=o.off; M.oppD=o.dst; } else { M.oppO=76+Math.floor(Math.random()*14); M.oppD=near(76+Math.random()*14); }

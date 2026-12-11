@@ -1320,7 +1320,7 @@ function makeGame(){
         Kk.st='fly'; Kk.t2=now; Kk.F={end,land,fe,at,zpk,drift:at-at0,dur:(.75+Kk.d*.018)*1.15,u:0};
         Object.assign(KK,{state:'kick',vx:0,vy:0,facing:'upRight'}); }
       return; }
-    if(Kk.st==='fly'){ const F=Kk.F; F.u+=Math.min(rdt,.05)/F.dur*fgSlow(F); const u=F.u; fgRush(Kk,.38+u*F.dur);
+    if(Kk.st==='fly'){ if(Kk.held) return; const F=Kk.F; F.u+=Math.min(rdt,.05)/F.dur*fgSlow(F); const u=F.u; fgRush(Kk,.38+u*F.dur);
       if(u>=F.fe&&!Kk.said){ Kk.said=now; const w=document.getElementById('fgw'); if(w){ w.textContent=Kk.good?"It's good":'No good'; w.style.color=Kk.good?'#4ade80':'#D9325E'; } }
       if(u>=1.75) fgEnd(); } }
   /* the flight's speed: off the foot at full, easing down to four tenths as it nears the posts, held there till it's
@@ -1433,7 +1433,8 @@ function makeGame(){
     if(tm==='dusk'){ const dg=ctx.createLinearGradient(0,0,W,H); dg.addColorStop(0,'rgba(255,140,50,.16)'); dg.addColorStop(1,'rgba(70,30,110,.14)'); ctx.fillStyle=dg; ctx.fillRect(0,0,W,H); }
     /* the cut in from the field above */
     const ci=1-(now-Kk.m0)/260; if(ci>0){ ctx.fillStyle='rgba(8,9,11,'+ci.toFixed(2)+')'; ctx.fillRect(0,0,W,H); } }
-  function fgEnd(){ const Kk=S.kick; if(!Kk) return; const o=document.getElementById('fgm'); if(o) o.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility='';
+  let KREST=null;   /* a replayed kick's kits and five go back only when its view does (kickAbort), not when the ball lands */
+  function fgEnd(){ const Kk=S.kick; if(!Kk) return; if(Kk.rep){ if(Kk.held) return; Kk.held=true; if(Kk.pat) Kk.pat(Kk.good,Kk); return; }   /* a replayed kick holds where it landed until kickAbort (12-11) */ const o=document.getElementById('fgm'); if(o) o.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility='';
     if(Kk.pat) return Kk.pat(Kk.good,Kk); if(MATCH&&MATCH.kick) MATCH.kick(Kk.d,Kk.good,Kk); }
   /* ═══ RETURNS AND THE ONSIDE KICK (12-08) ═══ They kick off or punt to you and you run it back with the taps of a run:
      either side of him to cut, ahead of him to truck. Your other men block for him, each taking the man in his lane and
@@ -2557,10 +2558,11 @@ function makeGame(){
     filmOn(b){ FILMON=!!b; if(!b) REC=null; },
     /* a kick of the drive being watched, on the meter: o = {pat, yd, d, pos, c, w, good, wind, swap, five}; cb when it lands */
     kickShow(o,cb){ if(FP) filmEnd(false); const k0={o:KIT.o,d:KIT.d}, R0=roster; if(o.swap) setKits(k0.d,k0.o); if(o.five&&o.five.length===5&&o.five.every(Boolean)) roster=o.five;
-      let back=false; const fin=good=>{ if(back) return; back=true; roster=R0; if(o.swap) setKits(k0.o,k0.d); if(cb) cb(good); };
+      let back=false, put=false; const restore=()=>{ if(put) return; put=true; roster=R0; if(o.swap) setKits(k0.o,k0.d); }; KREST=restore;
+      const fin=good=>{ if(back) return; back=true; if(!(S.kick&&S.kick.held)) restore(); if(cb) cb(good); };
       BF=0; S.nextBF=null; S.kick=null; S.ret=null; sitOnly(o.pat?85:clamp(o.yd||70,1,99),1,10); fgStart(o.pat?S.goal+17:(o.d||S.goal+17),fin,{pat:!!o.pat,pos:o.pos||0,c:o.c,w:o.w,good:o.good,wind:o.wind});
       if(!S.kick) fin(o.good); },
-    kickAbort(){ const K=S.kick; if(!K||!K.rep) return; const el=document.getElementById('fgm'); if(el) el.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility=''; if(K.pat) K.pat(K.good,K); },
+    kickAbort(){ const K=S.kick; if(!K||!K.rep) return; const el=document.getElementById('fgm'); if(el) el.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility=''; if(K.pat) K.pat(K.good,K); if(KREST){ KREST(); KREST=null; } },
     /* clips: the shelf, finishing the play still recording, and putting the field back as it was after a clip plays on it */
     clips(){ if(REC&&S.phase==='done') recEnd(); return CLIPS.slice(); }, filmDone(){ return !!(FP&&FP.shown); },
     snap(){ const el=document.querySelector('#res'); return {S:Object.assign({},S,{cam:Object.assign({},S.cam)}),VIEW,FC,BF,res:el?{h:el.innerHTML,c:el.className}:null}; },

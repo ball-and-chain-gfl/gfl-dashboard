@@ -299,7 +299,7 @@ function simRound(){ const R=LG.rounds[LG.cur]; R.games.forEach(g=>{ if(!g.s) si
 function kickoff(){
   const R=LG.rounds[LG.cur], g=myGame(R), home=g.h===0, them=LG.teams[home?g.a:g.h], me=LG.teams[0];
   me.dst=DR.got[5]; const myT=pvpTid(), [hk,ak]=dressTeams(home?me.col:them.col,home?them.col:me.col,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
-  CPU=them; screen('game'); MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
+  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
 /* the final whistle: your line goes in the book, then the rest of the round */
 function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) return; const home=g.h===0, st=M.st, fum=M.ps.reduce((s,p)=>s+p.fum,0);
   const mine={pts:M.score[0],py:st.py,ry:st.ry,give:st.int+fum,sk:st.sk}, theirs={pts:M.score[1],py:M.opp.py||0,ry:M.opp.ry||0,give:M.dst.int+M.dst.fum,sk:M.dst.sk};
@@ -460,7 +460,7 @@ function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos
     <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${k===lit?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em>${v}</em><i><b style="width:${Math.max(4,(v-50)/49*100)}%"></b></i></div>`; }).join('')}</div>
     ${p.pos!=='D/ST'&&!o.noSta?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
     ${p.inj?`<div class="tc-inj"><b>Out · ${injShort(p.inj)}</b><span>${esc(p.inj.n)}</span></div>`:''}
-    ${byeWeek(p)!=null&&p.pos!=='D/ST'?(onBye(p)?`<div class="tc-bye now"><b>On bye this week</b><span>${esc(p.tm)}</span></div>`:`<div class="tc-bye"><span>${esc(p.tm)} · bye ${esc(LG.rounds[byeWeek(p)].label)}</span></div>`):''}
+    ${!o.noBye&&byeWeek(p)!=null&&p.pos!=='D/ST'?(onBye(p)?`<div class="tc-bye now"><b>On bye this week</b><span>${esc(p.tm)}</span></div>`:`<div class="tc-bye"><span>${esc(p.tm)} · bye ${esc(LG.rounds[byeWeek(p)].label)}</span></div>`):''}
     ${o.extra||''}
     ${o.go&&o.go.length?`<div class="tc-go">${o.go.join('')}</div>`:''}</div>${o.side?'</div>'+o.side:''}</div>`; }
 /* (user 12-11) A TEAM ON A WHEEL: its five and its defense as cards in a row you swipe through, one across the middle
@@ -470,7 +470,9 @@ function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos
 const cardNow=p=>{ if(!p) return null; if(typeof p==='number') return {id:'d',n:'Defense',pos:'D/ST',season:'',r:p,a:[p,p,p,p]};
   const q=p.pos!=='D/ST'&&typeof POOL!=='undefined'&&POOL?POOL.find(x=>String(x.id)===String(p.id)&&String(x.season)===String(p.season)&&x.pos===p.pos):null, o=Object.assign({},p);
   if(q&&q.a){ o.r=q.r; o.a=q.a.slice(); if(q.tag) o.tag=q.tag; } if(isPurp(o)) o.tag='Gabe'; if(o.pos==='D/ST'&&!o.a) o.a=[o.r,o.r,o.r,o.r]; return o; };
-function wheelHTML(five,dst){ const L=[...(five||[]).slice(0,5).map((p,k)=>p?tcHTML(cardNow(p),{pos:OSLOTS[k],noSta:true}):''),dst?tcHTML(cardNow(dst),{pos:'D/ST',noSta:true}):''].filter(Boolean);
+/* (user 12-11) bye weeks belong to the Seasons league: the wheel shows them only in a league game, never in a head-to-head,
+   a tournament or the Teams tab */
+function wheelHTML(five,dst,lg){ const op=k=>({pos:k,noSta:true,noBye:!lg}), L=[...(five||[]).slice(0,5).map((p,k)=>p?tcHTML(cardNow(p),op(OSLOTS[k])):''),dst?tcHTML(cardNow(dst),op('D/ST')):''].filter(Boolean);
   if(!L.length) return '<div class="lg-empty">No players yet</div>';
   return `<div class="whl"><div class="whl-t">${L.map(c=>`<div class="whl-c">${c}</div>`).join('')}</div><div class="whl-d">${L.map((_,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</div></div>`; }
 function wheelOn(root){ (root||document).querySelectorAll('.whl').forEach(W=>{ if(W.dataset.on) return; W.dataset.on=1; const T=W.querySelector('.whl-t'), C=[...T.children], Dt=[...W.querySelectorAll('.whl-d i')];
