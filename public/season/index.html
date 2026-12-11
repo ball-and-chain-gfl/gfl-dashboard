@@ -804,6 +804,9 @@
   .hm-wm-g i:last-child{color:transparent;-webkit-text-fill-color:transparent;background:url(art2/wm-dots.svg) 0 0/6px 6px repeat;-webkit-background-clip:text;background-clip:text;}
   .hm-wm-s{display:block;margin-top:4px;font:400 calc(var(--g)*.334)/1 var(--px,Silkscreen);letter-spacing:.01em;text-transform:uppercase;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.45);}
   /* (12-11) the wordmark and the tiles, as one column that sits on the players at the foot (hmFit sizes it) */
+  /* (12-11) on the home the app lets the frame run up behind its nav (the sky goes to the top of the screen) and says how
+     tall the nav is (--app-top): the column starts under it, where it always was */
+  .mu.menu.hm{padding-top:calc(12px + var(--app-top,0px));}
   .hm-fit{flex:0 0 auto;margin-top:auto;display:flex;flex-direction:column;align-items:stretch;}
   .hm .bento{flex:0 0 auto;margin:0 auto;gap:8px;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto;}
   .hm .bento.q{grid-template-rows:none;}
@@ -1343,7 +1346,7 @@ const AB={Cardinals:'ari',Falcons:'atl',Ravens:'bal',Bills:'buf',Panthers:'car',
 const nflImg=(n,c)=>AB[n]?`<img class="${c||''}" src="https://a.espncdn.com/i/teamlogos/nfl/500/${AB[n]}.png" alt="">`:'';
 /* inside the app, it says whether you're in a game: only then does the app's nav step aside */
 function screen(n){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+n)); if(n==='game'){ GAME.size(); }
-  try{ if(window.parent!==window) parent.postMessage({gfl:'season-screen',game:n==='game'},location.origin); }catch(e){} }
+  try{ if(window.parent!==window) parent.postMessage({gfl:'season-screen',game:n==='game'},location.origin); }catch(e){} if(typeof hmSay==='function') hmSay(); }
 /* the film grain, made here */
 (()=>{ const c=document.createElement('canvas'); c.width=c.height=96; const x=c.getContext('2d'), d=x.createImageData(96,96);
   for(let i=0;i<d.data.length;i+=4){ const v=Math.random()<.5?0:255; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=Math.random()*16; }

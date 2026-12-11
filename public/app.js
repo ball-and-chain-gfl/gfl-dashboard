@@ -10189,16 +10189,20 @@ function seasonGate(){
    footer and section bar don't show. In a game itself (the frame says which screen it's on) the frame takes the whole
    screen and the nav steps aside, so the score, the field and the play buttons are all in view; the game's own menu
    button (top left of its scoreboard) asks for the nav back, and it goes again when the menu closes. */
-let _seasonGame=false, _seasonOpenPvp=false, _seasonOpenTour=false;
+let _seasonGame=false, _seasonHome=false, _seasonOpenPvp=false, _seasonOpenTour=false;
 function seasonNavSync(){
   const on=_activeTab==='season'&&!!document.querySelector('.season-frame'), full=on&&_seasonGame, r=document.documentElement;
   r.classList.toggle('season-on',on); r.classList.toggle('season-full',full); if(!full) r.classList.remove('season-peek');
+  /* (12-11) on the game's home its sky runs up behind the nav: the frame starts at the top and is told how far down to start */
+  const home=on&&!full&&_seasonHome; r.classList.toggle('season-home',home);
   /* the frame starts just under the nav: measured once the nav has come back into place */
-  if(on&&!full){ const put=()=>{ const n=document.getElementById('floatnav'); if(n) r.style.setProperty('--seasontop',Math.max(0,Math.round(n.getBoundingClientRect().bottom))+'px'); };
+  if(on&&!full){ const put=()=>{ const n=document.getElementById('floatnav'), t=n?Math.max(0,Math.round(n.getBoundingClientRect().bottom)):0; if(n) r.style.setProperty('--seasontop',t+'px');
+      const f=document.querySelector('.season-frame'); try{ if(f&&f.contentWindow) f.contentWindow.postMessage({gfl:'season-inset',top:home?t+6:0},location.origin); }catch(_){} };
     put(); setTimeout(put,320); }
 }
 addEventListener('resize',()=>{ if(_activeTab==='season') seasonNavSync(); });
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-screen') return; _seasonGame=!!e.data.game; seasonNavSync(); });
+addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-home') return; _seasonHome=!!e.data.on; seasonNavSync(); });
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-menu'||_activeTab!=='season') return;
   document.documentElement.classList.add('season-peek'); try{ toggleTabDD(true); }catch(_){} });
 function renderSeason(){
