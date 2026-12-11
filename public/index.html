@@ -4775,6 +4775,9 @@
       z-index:300;box-shadow:0 0 0 100vmax #171717;}
     /* (12-11) on the game's home: the frame runs up behind the nav to the top of the screen, so its sky does too */
     html.season-on.season-home .season-frame{top:0;height:100vh;height:100dvh;}
+    /* (12-11) the tab fades in without the usual small slide: a slide (a transform) would carry the pinned frame with it,
+       down the page for a moment, and then it would jump into place */
+    #page-season.tab-page.active{animation:fadein-o .25s ease;} @keyframes fadein-o{from{opacity:0;}to{opacity:1;}}
     /* in a game */
     html.season-full,html.season-full body{overflow:hidden;overscroll-behavior:none;}
     html.season-full footer,html.season-full #sec-nav{display:none;}

@@ -804,6 +804,7 @@
   /* (12-11) on the home the app lets the frame run up behind its nav (the sky goes to the top of the screen) and says how
      tall the nav is (--app-top): the column starts under it, where it always was */
   .mu.menu.hm{padding-top:calc(12px + var(--app-top,0px));}
+  .hm-fit{opacity:0;transition:opacity .2s;} .hm-fit.ok{opacity:1;}
   .hm-fit{flex:0 0 auto;margin-top:auto;display:flex;flex-direction:column;align-items:stretch;}
   .hm .bento{flex:0 0 auto;margin:0 auto;gap:8px;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto;}
   .hm .bento.q{grid-template-rows:none;}
@@ -835,6 +836,7 @@
   .hm-lg{margin-top:4px;font:800 10px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--text);background:rgba(255,255,255,.14);padding:6px 8px;clip-path:var(--notch2);}
   .hm .bt-crest{width:36px;height:36px;} .hm .bt-crest img,.hm .bt-crest .ini{width:30px;height:30px;} .hm .bt-me{gap:10px;} .hm .bt-nm b{font-size:17px;} .hm .bt-nm small{margin-top:4px;}
   .hm .bt-acts .btn{padding:9px 11px;font-size:12px;}
+  .hm .bt-acts .bt-wait{visibility:hidden;pointer-events:none;} .hm .bt-acts .bt-none{padding:9px 11px;font-size:12px;line-height:1;}   /* (12-11) the same height as the buttons */
   .ach-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;} .ach-sum div{background:var(--p2);padding:12px;display:flex;flex-direction:column;gap:4px;clip-path:var(--notch2);}
   .ach-sum b{font:400 24px/1 var(--px,Silkscreen);} .ach-sum span{font:700 11px var(--sans);color:var(--text3);letter-spacing:.08em;text-transform:uppercase;}
   .mu.ach{justify-content:flex-start;align-items:stretch;gap:12px;padding:16px;}

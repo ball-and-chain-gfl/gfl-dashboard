@@ -804,15 +804,17 @@ function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen(
     <section class="bt bt-h2h">${sceneImg('faceoff')}<div class="bt-in"><h2 class="hm-h">Head to head</h2><div class="bt-acts col"><button class="btn w" id="qgpvp" data-pvp>Play a friend</button></div></div></section>
     <section class="bt bt-tro">${sceneImg('trophy',tint)}<div class="bt-in"><h2 class="hm-h">Seasons History</h2><div class="bt-acts"><button class="btn w" id="st-tro">View history</button>${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="bt-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}</div></div></section>
   </div></div></div>`;
-  paintArt(); hmFit(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(hmFit);
-  hmSay(); if(!window.__hmObs){ const s=$('#scr-match'); if(s){ window.__hmObs=new MutationObserver(()=>hmSay()); window.__hmObs.observe(s,{childList:true}); } }   /* whatever else draws in this slot (history, invites) says so */
+  /* (12-11) it shows once its fonts are in and it's fitted, so nothing resizes in front of you (at once when they already are) */
+  paintArt(); hmFit(); { const F=$('.hm .hm-fit'), show=()=>{ hmFit(); if(F) F.classList.add('ok'); window.__hmShown=1; }; if(window.__hmShown||!document.fonts) show(); else { requestAnimationFrame(()=>document.fonts.ready.then(show)); setTimeout(show,1500); } }   /* the first time, a frame for its fonts to be asked for */
+  hmSay(); if(!window.__hmObs){ const s=$('#scr-match'); if(s){ window.__hmObs=new MutationObserver(()=>hmSay()); window.__hmObs.observe(s,{childList:true}); } }
+  { const b=$('.hm .bento'); if(b&&window.ResizeObserver){ let h0=b.offsetHeight; new ResizeObserver(()=>{ const h=b.offsetHeight; if(h&&h!==h0){ h0=h; hmFit(); } }).observe(b); } }   /* a tile that changes later refits the column */   /* whatever else draws in this slot (history, invites) says so */
   const nb=$('#bt-new'); if(nb) nb.onclick=()=>{ if(L&&L.phase!=='done'&&!confirm('Start a new season? This one will be gone.')) return; if(L) newSeason(true); leaguePicker(); };
   const cb=$('#bt-cont'); if(cb) cb.onclick=()=>hub('next');
   if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
 /* (user 12-11: "doesn't actually fit on my phone") the home fits the frame the app gives it under its nav: the wordmark
    shrinks first (down to 56px letters), then the whole column scales down (to 80%), so every tile and the players along
    the foot of the picture show without scrolling. Shorter than that, it scrolls. */
-function hmFit(){ const m=document.querySelector('.mu.menu.hm'), f=m&&m.querySelector('.hm-fit'), w=f&&f.querySelector('.hm-wm'), b=f&&f.querySelector('.bento'); if(!b) return;
+function hmFit(){ const m=document.querySelector('.mu.menu.hm'), f=m&&m.querySelector('.hm-fit'), w=f&&f.querySelector('.hm-wm'), b=f&&f.querySelector('.bento'); if(!b||!m.clientHeight) return;   /* hidden (another tab): leave it as it was */
   f.style.zoom=''; const gmax=Math.min(innerWidth*.4,200), gmin=56; w.style.setProperty('--g',gmax+'px');
   const cs=getComputedStyle(m), avail=m.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom), ws=getComputedStyle(w),
     wh=w.offsetHeight+parseFloat(ws.marginBottom), k=wh/gmax, g=Math.max(gmin,Math.min(gmax,Math.floor((avail-b.offsetHeight)/k)));
@@ -820,8 +822,10 @@ function hmFit(){ const m=document.querySelector('.mu.menu.hm'), f=m&&m.querySel
   if(need>avail&&g>gmin){ w.style.setProperty('--g',Math.max(gmin,Math.floor(g-(need-avail)/k)-1)+'px'); need=f.offsetHeight; }   /* a little over: the wordmark gives first */
   if(need>avail) f.style.zoom=String(Math.max(.8,Math.floor(avail/need*1000)/1000)); }
 /* (12-11) tells the app whether the home is what shows: only then does it run the frame (and the sky) up behind its nav */
-function hmSay(){ try{ if(window.parent===window) return; const s=document.getElementById('scr-match'), on=!!(s&&s.classList.contains('on')&&s.querySelector(':scope > .mu.menu.hm')); parent.postMessage({gfl:'season-home',on},location.origin); }catch(e){} }
+function hmSay(){ try{ if(window.parent===window) return; const s=document.getElementById('scr-match'); if(s&&s.classList.contains('on')&&!s.firstElementChild) return;   /* empty: it's about to be drawn, say nothing yet */
+  const on=!!(s&&s.classList.contains('on')&&s.querySelector(':scope > .mu.menu.hm')); parent.postMessage({gfl:'season-home',on},location.origin); }catch(e){} }
 if(!window.__hmFitOn){ window.__hmFitOn=true; addEventListener('resize',()=>hmFit());
+  { const q=+new URLSearchParams(location.search).get('top'); if(q>0) document.documentElement.style.setProperty('--app-top',q+'px'); }   /* the app says how tall its nav is from the start (12-11) */
   addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-inset') return; document.documentElement.style.setProperty('--app-top',Math.max(0,+e.data.top||0)+'px'); hmFit(); }); }
 const HOME_ICON=`<svg viewBox="0 0 576 512" aria-hidden="true"><path fill="currentColor" d="M575.8 255.5c0 18-15 32.1-32 32.1h-32l.7 160.2c0 2.7-.2 5.4-.5 8.1V472c0 22.1-17.9 40-40 40H456c-1.1 0-2.2 0-3.3-.1-1.4 .1-2.8 .1-4.2 .1H416 392c-22.1 0-40-17.9-40-40V448 384c0-17.7-14.3-32-32-32H256c-17.7 0-32 14.3-32 32v64 24c0 22.1-17.9 40-40 40H160 128.1c-1.5 0-3-.1-4.5-.2-1.2 .1-2.4 .2-3.6 .2H104c-22.1 0-40-17.9-40-40V360c0-.9 0-1.9 .1-2.8V287.6H32c-18 0-32-14-32-32.1 0-9 3-17 10-24L266.4 8c7-7 15-8 22-8s15 2 21 7L564.8 231.5c8 7 12 15 11 24z"/></svg>`;
 const ACH_ICON=`<svg viewBox="0 0 576 512" aria-hidden="true"><path fill="currentColor" d="M552 64H448V24c0-13.3-10.7-24-24-24H152c-13.3 0-24 10.7-24 24v40H24C10.7 64 0 74.7 0 88v56c0 35.7 22.5 72.4 61.9 100.7 31.5 22.7 69.8 37.1 110 41.7C203.3 338.5 240 360 240 360v72h-48c-35.3 0-64 20.7-64 56v12c0 6.6 5.4 12 12 12h296c6.6 0 12-5.4 12-12v-12c0-35.3-28.7-56-64-56h-48v-72s36.7-21.5 68.1-73.6c40.3-4.6 78.6-19 110-41.7 39.3-28.3 61.9-65 61.9-100.7V88c0-13.3-10.7-24-24-24zM99.3 192.8C74.9 175.2 64 155.6 64 144v-16h64.2c1 32.6 5.8 61.2 12.8 86.2-15.1-5.2-29.2-12.4-41.7-21.4zM512 144c0 16.1-17.7 36.1-35.3 48.8-12.5 9-26.7 16.2-41.8 21.4 7-25 11.8-53.6 12.8-86.2H512v16z"/></svg>`;

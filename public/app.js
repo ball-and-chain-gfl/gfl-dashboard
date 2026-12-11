@@ -10197,7 +10197,7 @@ function seasonNavSync(){
   const home=on&&!full&&_seasonHome; r.classList.toggle('season-home',home);
   /* the frame starts just under the nav: measured once the nav has come back into place */
   if(on&&!full){ const put=()=>{ const n=document.getElementById('floatnav'), t=n?Math.max(0,Math.round(n.getBoundingClientRect().bottom)):0; if(n) r.style.setProperty('--seasontop',t+'px');
-      const f=document.querySelector('.season-frame'); try{ if(f&&f.contentWindow) f.contentWindow.postMessage({gfl:'season-inset',top:home?t+6:0},location.origin); }catch(_){} };
+      const f=document.querySelector('.season-frame'); try{ if(f&&f.contentWindow) f.contentWindow.postMessage({gfl:'season-inset',top:t+6},location.origin);   /* always the nav's height: only the home uses it, and it never changes under it (12-11) */ }catch(_){} };
     put(); setTimeout(put,320); }
 }
 addEventListener('resize',()=>{ if(_activeTab==='season') seasonNavSync(); });
@@ -10215,7 +10215,10 @@ function renderSeason(){
   /* the game is handed your team as it is now (its name and logo here), so a rename or a new picture shows up in new seasons */
   const tid=(_me&&_me.teamId)||'', cur=_teams.find(t=>String(t.id)===String(tid)), lg=cur&&_logoMap[cur.id];
   const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'',t.abbrev||'',(k=>k?JSON.stringify({p:k.p,q:k.q,home:k.home,away:k.away}):'')(kitOfTeam(t.id))]));
-  el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
+  /* (12-11) the game opens on its home (unless it's opening an invite or a tournament), so the frame starts where the home
+     wants it, and the game knows from its first paint how tall the nav is: nothing moves once it's drawn */
+  const nb=(n=>n?Math.max(0,Math.round(n.getBoundingClientRect().bottom)):0)(document.getElementById('floatnav')); _seasonHome=!_seasonOpenPvp&&!_seasonOpenTour;
+  el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${nb?'&top='+(nb+6):''}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
 }
 const isTestProfile=()=>!!_me&&_me.k1===TEST_PROFILE;
 

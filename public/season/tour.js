@@ -291,7 +291,8 @@ async function tourHistHTML(){ if(!TOUR_OK) await tourGet();
   return `<div class="hs-case"><div class="hs-top"><span class="hs-name">Tournament champions</span></div><div class="hs-in">${all.length?all.map(row).join(''):'<div class="hs-none">No tournaments finished yet</div>'}</div><div class="hs-foot"></div></div>`; }
 
 /* ═══ THE MENU TILE ═══ */
-function tourTile(){ if(!TOUR_OK) return ''; const T=TOUR, live=tourLive(T), adm=tourAdmin();
+/* (12-11) until it's read, the row keeps a button's room (unseen), so the tile doesn't grow and push the home about when it arrives */
+function tourTile(){ if(!TOUR_OK) return '<button class="btn w bt-wait" tabindex="-1" aria-hidden="true">View</button>'; const T=TOUR, live=tourLive(T), adm=tourAdmin();
   const canNew=adm&&(!live||T.status==='done'), both=live&&canNew;
   /* both buttons share the tile's dark side, so they take short names (user 12-10) */
   const view=live?`<button class="btn w" id="tour-view" data-tour>${both?'View':'View tournament'}</button>`:'';
