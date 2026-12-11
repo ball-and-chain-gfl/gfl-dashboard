@@ -982,9 +982,9 @@ function makeGame(){
         else if(carrier&&p!==carrier){ tx=carrier.x+(p.x<carrier.x?-2:2); ty=carrier.y+1; }
       } else {
         const seen=Math.max(0,t-(p.react||.25)); if(p.stall&&t<p.stall) vmax*=(p.stallHard&&t<p.stallHard?.15:.5); p._deep=null;
-        /* CHASING FROM BEHIND: a man with the ball and a step on you keeps it. A defender behind the carrier runs a touch
-           slower than his top speed in coverage, so he catches only a carrier slower than him, not one his equal. */
-        if(carrier&&carrier!==S.QB&&p.y<carrier.y-.4&&!p.lockedBy) vmax*=.96;
+        /* (user 12-11) no chase slowdown: a defender behind the carrier runs his full speed. It was there when defenders
+           outran receivers; on one real-speed scale it only gave the carrier a free step (12,000-play bot: caught from behind
+           after getting clear went 5-11% -> 21-28%) */
         if(p.recover&&t<p.recover) vmax*=.3;
         if((S.runCall||(carrier&&carrier!==QB&&(LAB_ON()&&(window.LAB||{}).dfb!==false)))&&LAB_ON()&&p.lockedBy&&!p.down&&dist(p,p.lockedBy)<1.6){ const b=p.lbt&&p.lbt.o===p.lockedBy?p.lbt:(p.lbt={o:p.lockedBy,d:p,lev:0}); btTick(b,t);
           if(b.lev<=BT_SHED){ p.lockedBy=null; p.blocked=false; p.recover=t+.3; p.lbt=null; } else { const m=Math.max(0,b.lev); tx=p.lockedBy.x; ty=p.lockedBy.y+.8+m*.35; vmax=1.2; } }
