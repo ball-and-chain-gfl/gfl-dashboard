@@ -1,6 +1,13 @@
 {
- "updated": "2026-12-09T21:06:11.271Z",
+ "updated": "2026-12-11T20:56:45.054Z",
  "videos": [
+  {
+   "videoId": "0dDWxsli3PQ",
+   "title": "Ball and Chain: The Tree",
+   "published": "2026-12-11T04:21:33+00:00",
+   "thumb": "https://i.ytimg.com/vi/0dDWxsli3PQ/hqdefault.jpg",
+   "description": "watch at your own discretion"
+  },
   {
    "videoId": "wspTNGcnDPM",
    "title": "Ball and Chain Week 13",
@@ -98,13 +105,6 @@
    "published": "2026-09-12T03:26:32+00:00",
    "thumb": "https://i.ytimg.com/vi/crtPN_w8UyQ/hqdefault.jpg",
    "description": "We are SO BACK. The GFL is in session once again for our 5th year. For half a decade the Ball and Chain have provided the fantasy football world with amusement, analysis, and an enthusiasm unknown to mankind. Tune in for number 1 but make sure to stay for all 18"
-  },
-  {
-   "videoId": "00nmMKlYgoA",
-   "title": "GFL SEASON 5",
-   "published": "2026-08-29T01:04:05+00:00",
-   "thumb": "https://i.ytimg.com/vi/00nmMKlYgoA/hqdefault.jpg",
-   "description": "We are so close to being perhaps the most back we have ever been."
   }
  ]
 }
