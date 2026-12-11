@@ -453,16 +453,31 @@ const lastN=n=>{ const w=String(n).split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|i
    its numbers showing): the art with his overall over his slot, his season and his kind of player, his name, his four in a
    two-by-two with his best lit; then what only the season has: this week's line, stamina, an injury, his bye, the buttons */
 function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos]||[], fx=CARD_FIX[p.pos]||[], lit=litOf(p,a,fx);
-  return `<div class="tc nc2 t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="">`}
+  return `<div class="tc nc2 t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="" onerror="this.style.visibility='hidden'">`}
     <div class="nc-ovr"><b class="rt">${p.r}</b><span>${o.pos||p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
     <div class="nc-nm"><b>${esc(p.n)}</b></div>
     <div class="tc-b">${o.stat?`<small${o.cls?' class="'+o.cls+'"':''}>${esc(o.stat)}</small>`:''}
     <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${k===lit?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em>${v}</em><i><b style="width:${Math.max(4,(v-50)/49*100)}%"></b></i></div>`; }).join('')}</div>
-    ${p.pos!=='D/ST'?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
+    ${p.pos!=='D/ST'&&!o.noSta?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
     ${p.inj?`<div class="tc-inj"><b>Out · ${injShort(p.inj)}</b><span>${esc(p.inj.n)}</span></div>`:''}
     ${byeWeek(p)!=null&&p.pos!=='D/ST'?(onBye(p)?`<div class="tc-bye now"><b>On bye this week</b><span>${esc(p.tm)}</span></div>`:`<div class="tc-bye"><span>${esc(p.tm)} · bye ${esc(LG.rounds[byeWeek(p)].label)}</span></div>`):''}
     ${o.extra||''}
     ${o.go&&o.go.length?`<div class="tc-go">${o.go.join('')}</div>`:''}</div>${o.side?'</div>'+o.side:''}</div>`; }
+/* (user 12-11) A TEAM ON A WHEEL: its five and its defense as cards in a row you swipe through, one across the middle
+   and the next peeking either side, smaller and dimmer; tap a side card to bring it round. Used by the game's team pop-up
+   (tap a side of the scoreboard) and the tournament's Teams tab. Each card shows him as he is today: overall, four and tag
+   off the pool when he's in it (a team saved before the 12-10 ratings), Gabe's star wherever he plays. */
+const cardNow=p=>{ if(!p) return null; if(typeof p==='number') return {id:'d',n:'Defense',pos:'D/ST',season:'',r:p,a:[p,p,p,p]};
+  const q=p.pos!=='D/ST'&&typeof POOL!=='undefined'&&POOL?POOL.find(x=>String(x.id)===String(p.id)&&String(x.season)===String(p.season)&&x.pos===p.pos):null, o=Object.assign({},p);
+  if(q&&q.a){ o.r=q.r; o.a=q.a.slice(); if(q.tag) o.tag=q.tag; } if(isPurp(o)) o.tag='Gabe'; if(o.pos==='D/ST'&&!o.a) o.a=[o.r,o.r,o.r,o.r]; return o; };
+function wheelHTML(five,dst){ const L=[...(five||[]).slice(0,5).map((p,k)=>p?tcHTML(cardNow(p),{pos:OSLOTS[k],noSta:true}):''),dst?tcHTML(cardNow(dst),{pos:'D/ST',noSta:true}):''].filter(Boolean);
+  if(!L.length) return '<div class="lg-empty">No players yet</div>';
+  return `<div class="whl"><div class="whl-t">${L.map(c=>`<div class="whl-c">${c}</div>`).join('')}</div><div class="whl-d">${L.map((_,i)=>`<i${i?'':' class="on"'}></i>`).join('')}</div></div>`; }
+function wheelOn(root){ (root||document).querySelectorAll('.whl').forEach(W=>{ if(W.dataset.on) return; W.dataset.on=1; const T=W.querySelector('.whl-t'), C=[...T.children], Dt=[...W.querySelectorAll('.whl-d i')];
+  const upd=()=>{ const mid=T.scrollLeft+T.clientWidth/2; let best=0, bd=1e9; C.forEach((c,i)=>{ const d=Math.abs(c.offsetLeft+c.offsetWidth/2-mid), k=Math.min(1,d/(c.offsetWidth||1)); c.style.transform='scale('+(1-.12*k).toFixed(3)+')'; c.style.opacity=(1-.5*k).toFixed(3); if(d<bd){ bd=d; best=i; } }); Dt.forEach((x,i)=>x.classList.toggle('on',i===best)); };
+  let raf=0; T.addEventListener('scroll',()=>{ if(!raf) raf=requestAnimationFrame(()=>{ raf=0; upd(); }); },{passive:true});
+  C.forEach(c=>c.addEventListener('click',()=>T.scrollTo({left:c.offsetLeft+c.offsetWidth/2-T.clientWidth/2,behavior:'smooth'})));
+  Dt.forEach((x,i)=>x.addEventListener('click',()=>C[i]&&C[i].click())); upd(); }); }
 const menHTML=d=>{ if(typeof GAME==='undefined'||!GAME.men||!d) return ''; const U=GAME.men(d);
   return `<div class="tc-men">${['DL','LB','CB','S'].flatMap(k=>U[k]).map(m=>`<div><span>${m.lab||m.pos}</span><b style="color:${TCOL[TIER(m.r)]}">${m.r}</b></div>`).join('')}</div>`; };
 const menList=d=>{ if(typeof GAME==='undefined'||!GAME.men||!d) return ''; const U=GAME.men(d), L=GAME.dlab;

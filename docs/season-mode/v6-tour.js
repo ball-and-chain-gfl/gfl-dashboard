@@ -375,6 +375,7 @@ async function tourPlay(k){ const T=TOUR, G=T&&(T.games||[]).find(x=>x.k===k); i
 /* ═══ THE HUB ═══ the bracket (and the groups), your games, the leaders. Nothing else. */
 const T_ICONS={groups:['............','.####..####.','.#..#..#..#.','.#..#..#..#.','.####..####.','............','............','.####..####.','.#..#..#..#.','.#..#..#..#.','.####..####.','............'],
   bracket:['............','####........','...#........','...####.....','...#..#.....','####..#.....','......######','####..#.....','...#..#.....','...####.....','...#........','####........'],
+  teams:['............','..##....##..','.####..####.','.####..####.','..##....##..','............','.####..####.','######.#####','######.#####','######.#####','............','............'],
   leaders:['............','.......##...','.......##...','...##..##...','...##..##...','...##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','############','............']};
 const tIcon=k=>{ let r=''; T_ICONS[k].forEach((row,y)=>[...row].forEach((c,x)=>{ if(c==='#') r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`; })); return `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">${r}</svg>`; };
 async function tourOpen(tab){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); TOUR_POLLN=0; TOUR_BTX=null; TOUR_RND=null; screen('hub'); if(!$('#tr-root')) $('#scr-hub').innerHTML='<div class="hb-body" id="tr-root"><div class="lg-empty">Loading</div></div>';
@@ -386,17 +387,17 @@ function tStatus(T){ if(T.status==='join') return 'Joining · '+T.order.length+(
   if(T.status==='done') return (T.teams[T.champ]||{}).name||'Champion';
   const R=tTree(T); for(let r=0;r<R.length;r++) if(R[r].some(m=>!m.bye&&m.w==null)) return tRoundName(R,r); return 'Tournament'; }
 function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); screen('hub');
-  const tabs=(T.groups?[['gr','Groups','groups']]:[]).concat([['br','Bracket','bracket'],['ld','Leaders','leaders']]);
+  const tabs=(T.groups?[['gr','Groups','groups']]:[]).concat([['br','Bracket','bracket'],['ld','Leaders','leaders'],['tm','Teams','teams']]);   /* Teams (user 12-11): every team's players on its wheel */
   if(tab) TOUR_TAB=tab; if(!TOUR_TAB||!tabs.some(t=>t[0]===TOUR_TAB)) TOUR_TAB=T.status==='groups'?'gr':'br';
   const me=pvpTid(), inIt=!!T.teams[me]&&['groups','ko','done'].includes(T.status), B0=$('#tr-root'), y0=B0?B0.scrollTop:0;
-  const body=TOUR_TAB==='gr'?tGroupsHero(T)+tYoursHTML(T,true)+tGroupsHTML(T):TOUR_TAB==='ld'?tLeadersHTML(T):(h=>{ const i=h.indexOf('<!--/hero-->'), y=tYoursHTML(T,false); return i<0?y+h:h.slice(0,i)+y+h.slice(i); })(tBracketTab(T));
+  const body=TOUR_TAB==='gr'?tGroupsHero(T)+tYoursHTML(T,true)+tGroupsHTML(T):TOUR_TAB==='ld'?tLeadersHTML(T):TOUR_TAB==='tm'?tTeamsHTML(T):(h=>{ const i=h.indexOf('<!--/hero-->'), y=tYoursHTML(T,false); return i<0?y+h:h.slice(0,i)+y+h.slice(i); })(tBracketTab(T));
   $('#scr-hub').innerHTML=`<div class="hb-top g tr-top" style="--tcol:#F0CE26"><div class="fade"><div class="dots"></div></div>
       <div class="hb-me"><div class="hv-c"><canvas class="trophy"></canvas></div><div><span class="tag">Tournament · ${tSizeTxt(T)}</span><b>${esc(tStatus(T))}</b>
         ${inIt?`<div class="hb-chips"><span class="c-rec">${tRecord(T,me)}</span></div>`:''}</div>
         <div class="hb-tl"><button class="home-btn" id="tr-menu" aria-label="Main menu">${HOME_ICON}</button></div></div></div>
     <div class="hb-body" id="tr-root">${body}</div>
     <div class="hb-tabs gnav" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k,l,ic])=>`<button data-tt="${k}" class="${k===TOUR_TAB?'on':''}">${tIcon(ic)}<span>${l}</span></button>`).join('')}</div>`;
-  paintTrophies(); if(typeof paintArt==='function') paintArt(); tColorize(T); const B1=$('#tr-root'); if(B1&&y0&&!tab) B1.scrollTop=y0;
+  paintTrophies(); if(typeof paintArt==='function') paintArt(); tColorize(T); if(TOUR_TAB==='tm') wheelOn($('#tr-root')); const B1=$('#tr-root'); if(B1&&y0&&!tab) B1.scrollTop=y0;
   $('#tr-menu').onclick=()=>setupScreen();
   document.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{ TOUR_TAB=b.dataset.tt; tourView(TOUR_TAB); });
   document.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:b.dataset.tk,k:-1}; tourView(); });
@@ -415,6 +416,12 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
   const st=$('#tr-start'); if(st) st.onclick=()=>tourStart();
   const lk=$('#tr-lock'); if(lk) lk.onclick=()=>{ lk.disabled=true; tourLock(); };
   document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.sd; if(TOUR_SEL==null) TOUR_SEL=i; else { const o=TOUR_ORDER; [o[TOUR_SEL],o[i]]=[o[i],o[TOUR_SEL]]; TOUR_SEL=null; } tourView(); }); }
+/* TEAMS (user 12-11): each team in the tournament, in its seed order once there is one, with its five and its defense on the
+   wheel; yours first */
+function tTeamsHTML(T){ const me=pvpTid(), ids=(T.order||Object.keys(T.teams||{})).filter(id=>T.teams[id]), L=[...ids.filter(id=>id===me),...ids.filter(id=>id!==me)];
+  if(!L.length) return '<div class="lg-empty">No teams yet</div>';
+  return '<div class="tw-list">'+L.map(id=>{ const x=T.teams[id], tm=x.team||{}, five=tm.five||[], v=five.filter(Boolean).map(p=>(cardNow(p)||{}).r||0), off=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):'-', dr=tm.dst&&(typeof tm.dst==='number'?tm.dst:tm.dst.r);
+    return `<section class="tw-team"><div class="tw-h">${crest(x)}<div><b>${esc(x.name||'')}${id===me?' <i>You</i>':''}</b><span>${['groups','ko','done'].includes(T.status)?esc(tRecord(T,id))+' · ':''}OFF ${off} · DEF ${dr||'-'}</span></div></div>${wheelHTML(five,tm.dst)}</section>`; }).join('')+'</div>'; }
 /* your games still to play: whose move, and how long before it's a forfeit */
 function tYoursHTML(T,groups){ const me=pvpTid(), now=Date.now(), mine=(T.games||[]).filter(g=>!g.res&&(g.a===me||g.b===me)&&(groups?g.grp!=null:g.grp==null)); if(!mine.length) return '';
   const left=G=>{ const h=Math.max(0,Math.ceil((G.due-now)/36e5)); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };

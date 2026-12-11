@@ -365,10 +365,14 @@ function makeGame(){
        is his overall, his other two trail it. Tackling has to beat his others by a clear margin to be his best (the
        missed-tackle numbers are thin). Speed is his real 40. The card itself is unchanged. A defense with no real ten
        (none today) gets the made-up ten. */
+    /* (user 12-11) CORNERS AND SAFETIES RUN 90 TO 96: the slowest is brought up to 90, the fastest down to 96 (the fastest
+       offense card's speed; only Gabe is quicker). Everyone between keeps his real 40. Tested over 12,000 plays: fewer
+       breakaways and long touchdowns, a touch fewer yards a play. */
+    const DB_SPD=(pos,v)=>(pos==='CB'||pos==='S')?clamp(v,90,96):v;
     const rid=(String(d.id).match(/^d(-?\d+)-\d{4}$/)||[])[1]||String(d.id), RM=typeof window!=='undefined'&&window.DMEN&&window.DMEN[rid+'-'+d.season];   /* a card's id is d<id>-<season> */
     if(RM&&RM.length===10){ const w=clamp(Math.min((99-R)/12,(R-62)/14),0,1), mo=RM.reduce((a,m)=>a+m.o,0)/10, ovr=fitAvg(RM.map(m=>R+clamp((m.o-mo)*.7,-14,12)*w),R,62,99), U={DL:[],LB:[],CB:[],S:[]};
       RM.forEach((m,i)=>{ const pos=m.p, O=ovr[i], g=GAPS[clamp(O,68,99)-68], lv=k=>m.s[k]-(k==='tkl'?8:0), ks=Object.keys(m.s).sort((a,b)=>lv(b)-lv(a)), s={};
-        s[ks[0]]=O; s[ks[1]]=clamp(Math.round(O-g[0]),40,99); s[ks[2]]=clamp(Math.round(O-g[1]),40,99); s.spd=clamp(Math.round(m.spd),40,99);
+        s[ks[0]]=O; s[ks[1]]=clamp(Math.round(O-g[0]),40,99); s[ks[2]]=clamp(Math.round(O-g[1]),40,99); s.spd=DB_SPD(pos,clamp(Math.round(m.spd),40,99));
         U[pos].push({pos,lab:DLABP[pos],r:O,k:DSET[pos],s,name:m.n}); });
       MEN.set(key,U); return U; }
     const seed=typeof d.id==='number'?Math.abs(d.id):[...String(d.id||d.n||7)].reduce((h,c)=>(h*31+c.charCodeAt(0))%99991,7);
@@ -397,7 +401,7 @@ function makeGame(){
        built-in lean). Speed goes on the real scale. The defense card itself is unchanged. */
     const lean=(m,k)=>k==='tkl'?m.s.tkl-TKL[m.pos]/2:m.s[k];
     men.forEach(m=>{ const ks=DSET[m.pos].filter(k=>k!=='spd').sort((a,b)=>lean(m,b)-lean(m,a)), O=clamp(Math.round(m.want),40,99), g=GAPS[clamp(O,68,99)-68];
-      m.s[ks[0]]=O; m.s[ks[1]]=clamp(Math.round(O-g[0]),40,99); m.s[ks[2]]=clamp(Math.round(O-g[1]),40,99); m.s.spd=spdReal(m.pos,m.s.spd); });
+      m.s[ks[0]]=O; m.s[ks[1]]=clamp(Math.round(O-g[0]),40,99); m.s[ks[2]]=clamp(Math.round(O-g[1]),40,99); m.s.spd=DB_SPD(m.pos,spdReal(m.pos,m.s.spd)); });
     const U={DL:[],LB:[],CB:[],S:[]}; men.forEach(m=>U[m.pos].push({pos:m.pos,lab:DLABP[m.pos],r:clamp(Math.round(m.want),40,99),k:DSET[m.pos],s:m.s}));
     men.forEach(m=>{ delete m.s0; delete m.lo; delete m.hi; }); MEN.set(key,U); return U; }
   /* THE DEFENSE YOU PLAY AGAINST plays a touch above its card (user 11-20, 'marginally better'): two points on its overall

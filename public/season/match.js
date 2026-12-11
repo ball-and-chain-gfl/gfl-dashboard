@@ -209,6 +209,14 @@ function makeMatch(){
   const MENU=window.parent!==window?`<button class="menu" aria-label="Menu" onclick="parent.postMessage({gfl:'season-menu'},location.origin)"><i></i><i></i><i></i></button>`:'';
   /* set a box's markup only when it changed: rebuilding the scoreboard every second re-drew the crests, which flickered */
   const LEAVE=`<button class="lv" aria-label="Leave game" onclick="leaveGame()">✕</button>`;
+  /* one team on the wheel (user 12-11): yours as it lines up now (subs in), theirs as they came; Both teams for the matchup */
+  function teamWheel(i){ const me=i===0, t=me?ME:CPU, five=me?(M.lineup&&M.lineup.length?M.lineup:(DR.got||[]).slice(0,5)):(CPU.roster||[]).slice(0,5), dst=me?(DR.got&&DR.got[5]):(CPU.dst&&typeof CPU.dst==='object'?CPU.dst:M.oppD||CPU.dst);
+    let el=$('#tmw'); if(!el){ el=document.createElement('div'); el.id='tmw'; $('#fw').appendChild(el); }
+    const v=five.filter(Boolean).map(p=>(cardNow(p)||{}).r||0), off=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):'-', dr=typeof dst==='number'?dst:dst&&dst.r;
+    el.className='subs show tms tmw'; $('#ctrl').classList.add('lock');
+    el.innerHTML=`<div class="sb-bx"><div class="sb-h"><div class="tw-h">${crest(t)}<div><b>${esc(t&&t.name||'')}</b><span>OFF ${off} · DEF ${dr||'-'}</span></div></div><button class="lv" id="tmw-x" aria-label="Close">✕</button></div>${wheelHTML(five,dst)}<button class="btn w" id="tmw-both">Both teams</button></div>`;
+    const close=()=>{ el.className='subs tms tmw'; $('#ctrl').classList.remove('lock'); };
+    $('#tmw-x').onclick=close; el.onclick=e=>{ if(e.target===el) close(); }; $('#tmw-both').onclick=()=>{ close(); teamsSheet(); }; wheelOn(el); }
   function teamsSheet(then){ let el=$('#tms'); if(!el){ el=document.createElement('div'); el.id='tms'; $('#fw').appendChild(el); }
     /* THE MATCHUP (user 11-25): both lineups side by side, spot against spot; each man's rating is a bar in his tier colour
        growing toward the middle, so where each side has the edge reads at a glance. Full screen, all of it without scrolling. */
@@ -226,7 +234,8 @@ function makeMatch(){
   const setHTML=(el,h)=>{ if(el&&el._h!==h){ el._h=h; el.innerHTML=h; } };
   const lateH=()=>!M.otS&&(M.q===2||M.q===4)&&M.clock<=120&&M.clock>0;
   function clockOnly(){ const b=document.querySelector('#bug .clk b'); if(!b) return bug(); b.textContent=M.q>4?'0:00':M.otS&&M.otS.college?'OT'+M.otS.n:clk(); b.className=M.run&&M.poss==='me'&&!M.stop?'run':''; b.parentNode.classList.toggle('late',lateH()); }
-  function bug(){ const tc=(t,n)=>`<span class="tmc" role="button" aria-label="See both teams" onclick="MATCH.teams()">${crest(t)}<span class="tos" aria-label="${n} timeouts left">${Array.from({length:Math.max(3,n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span></span>`, b=(t,s,me)=>`<div class="tm${me?'':' r'}">${me?MENU+tc(t,M.tos||0):''}<span class="sc">${s}</span>${M.poss===(me?'me':'cpu')?'<i class="pos"></i>':''}${me?'':tc(t,M.otos||0)+LEAVE}</div>`;
+  /* (user 12-11) each side of the scoreboard, logo, timeouts and score, is one button: tap it for that team on the wheel */
+  function bug(){ const tc=(t,n)=>`<span class="tmc">${crest(t)}<span class="tos" aria-label="${n} timeouts left">${Array.from({length:Math.max(3,n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span></span>`, b=(t,s,me)=>{ const pos=M.poss===(me?'me':'cpu')?'<i class="pos"></i>':''; return `<div class="tm${me?'':' r'}">${me?MENU:''}<button class="tmb" aria-label="See ${esc(t&&t.name||'the team')}" onclick="MATCH.team(${me?0:1})">${me?tc(t,M.tos||0)+`<span class="sc">${s}</span>`+pos:`<span class="sc">${s}</span>`+pos+tc(t,M.otos||0)}</button>${me?'':LEAVE}</div>`; };
     const w=wp(), wc=Math.round(w*20), ca=(KIT.o&&KIT.o.helmet&&KIT.o.helmet[1])||'#3f8fea', cb=(KIT.d&&KIT.d.helmet&&KIT.d.helmet[1])||'#c8233e';
     setHTML($('#bug'),`<div class="wp"><span class="lb">Win probability</span><span class="lb wv">${esc(ini(ME.name))} ${Math.round(w*100)}%</span><div class="wpb">${Array.from({length:20},(_,i)=>`<i style="background:${i<wc?ca:cb}"></i>`).join('')}</div></div>`+b(ME,M.score[0],1)+`<div class="clk${lateH()?' late':''}"><span class="tag">${M.q>4?'Final':M.otS?(M.otS.college?'Overtime':'OT'+(M.otS.n>1?M.otS.n:'')):'Q'+M.q}</span><b class="${M.run&&M.poss==='me'&&!M.stop?'run':''}">${M.q>4?'0:00':M.otS&&M.otS.college?'OT'+M.otS.n:clk()}</b></div>`+b(CPU,M.score[1],0)); clockOnly(); }
   const strip=(los,fd)=>{ const ca=(KIT.o&&KIT.o.helmet&&KIT.o.helmet[1])||'#3f8fea', cb=(KIT.d&&KIT.d.helmet&&KIT.d.helmet[1])||'#c8233e', P=y=>((10+y)/120*100).toFixed(1)+'%';
@@ -687,7 +696,7 @@ function makeMatch(){
       if(M.pc<=0) M.run=false;
       if(!M.run){ ddMe(); bug(); GAME.refresh(); } },
     clockUI(){ return {run:M.run&&M.poss==='me'&&!M.stop, tos:M.tos, canSpike:M.run&&M.down<4&&!M.stop}; },
-    teams(){ teamsSheet(); },
+    teams(){ teamsSheet(); }, team(i){ teamWheel(i); },
     /* forfeit, from the ✕ menu once confirmed (12-04): saved, then the final screen as it stood */
     forfeit(){ const P=M.pvp; if(!P||P.spec||P.ffing) return Promise.resolve(); P.ffing=true; P.left=true; clearTimeout(P.pollT);
       return pvpForfeit(P).then(doc=>{ P.ffing=false; P.left=false; P.mine=false; P.doc=doc; P.idx=doc.drives.length; const sc=doc.score||{}; M.score=[sc[P.role]||0,sc[oppR(P.role)]||0];

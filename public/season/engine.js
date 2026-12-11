@@ -365,10 +365,14 @@ function makeGame(){
        is his overall, his other two trail it. Tackling has to beat his others by a clear margin to be his best (the
        missed-tackle numbers are thin). Speed is his real 40. The card itself is unchanged. A defense with no real ten
        (none today) gets the made-up ten. */
+    /* (user 12-11) CORNERS AND SAFETIES RUN 90 TO 96: the slowest is brought up to 90, the fastest down to 96 (the fastest
+       offense card's speed; only Gabe is quicker). Everyone between keeps his real 40. Tested over 12,000 plays: fewer
+       breakaways and long touchdowns, a touch fewer yards a play. */
+    const DB_SPD=(pos,v)=>(pos==='CB'||pos==='S')?clamp(v,90,96):v;
     const rid=(String(d.id).match(/^d(-?\d+)-\d{4}$/)||[])[1]||String(d.id), RM=typeof window!=='undefined'&&window.DMEN&&window.DMEN[rid+'-'+d.season];   /* a card's id is d<id>-<season> */
     if(RM&&RM.length===10){ const w=clamp(Math.min((99-R)/12,(R-62)/14),0,1), mo=RM.reduce((a,m)=>a+m.o,0)/10, ovr=fitAvg(RM.map(m=>R+clamp((m.o-mo)*.7,-14,12)*w),R,62,99), U={DL:[],LB:[],CB:[],S:[]};
       RM.forEach((m,i)=>{ const pos=m.p, O=ovr[i], g=GAPS[clamp(O,68,99)-68], lv=k=>m.s[k]-(k==='tkl'?8:0), ks=Object.keys(m.s).sort((a,b)=>lv(b)-lv(a)), s={};
-        s[ks[0]]=O; s[ks[1]]=clamp(Math.round(O-g[0]),40,99); s[ks[2]]=clamp(Math.round(O-g[1]),40,99); s.spd=clamp(Math.round(m.spd),40,99);
+        s[ks[0]]=O; s[ks[1]]=clamp(Math.round(O-g[0]),40,99); s[ks[2]]=clamp(Math.round(O-g[1]),40,99); s.spd=DB_SPD(pos,clamp(Math.round(m.spd),40,99));
         U[pos].push({pos,lab:DLABP[pos],r:O,k:DSET[pos],s,name:m.n}); });
       MEN.set(key,U); return U; }
     const seed=typeof d.id==='number'?Math.abs(d.id):[...String(d.id||d.n||7)].reduce((h,c)=>(h*31+c.charCodeAt(0))%99991,7);
@@ -397,7 +401,7 @@ function makeGame(){
        built-in lean). Speed goes on the real scale. The defense card itself is unchanged. */
     const lean=(m,k)=>k==='tkl'?m.s.tkl-TKL[m.pos]/2:m.s[k];
     men.forEach(m=>{ const ks=DSET[m.pos].filter(k=>k!=='spd').sort((a,b)=>lean(m,b)-lean(m,a)), O=clamp(Math.round(m.want),40,99), g=GAPS[clamp(O,68,99)-68];
-      m.s[ks[0]]=O; m.s[ks[1]]=clamp(Math.round(O-g[0]),40,99); m.s[ks[2]]=clamp(Math.round(O-g[1]),40,99); m.s.spd=spdReal(m.pos,m.s.spd); });
+      m.s[ks[0]]=O; m.s[ks[1]]=clamp(Math.round(O-g[0]),40,99); m.s[ks[2]]=clamp(Math.round(O-g[1]),40,99); m.s.spd=DB_SPD(m.pos,spdReal(m.pos,m.s.spd)); });
     const U={DL:[],LB:[],CB:[],S:[]}; men.forEach(m=>U[m.pos].push({pos:m.pos,lab:DLABP[m.pos],r:clamp(Math.round(m.want),40,99),k:DSET[m.pos],s:m.s}));
     men.forEach(m=>{ delete m.s0; delete m.lo; delete m.hi; }); MEN.set(key,U); return U; }
   /* THE DEFENSE YOU PLAY AGAINST plays a touch above its card (user 11-20, 'marginally better'): two points on its overall
@@ -2330,8 +2334,8 @@ function makeGame(){
   /* (user 12-11) a drive filmed before its team carried tags (an h2h team saved before 12-10): each of the five gets his tag
      back from the lineup that ran it, matched on spot and rating, written into the film's first frame so clips keep it too */
   function filmTags(F,five){ const f0=F.fr[0]; if(!f0||!f0.p||!five) return; const used=new Set();
-    for(let j=0;j<f0.p.length;j+=2){ const ch=f0.p[j+1]; if(!ch||ch.side!=='o'||ch.tag||!/^(QB|RB|WR|TE)$/.test(ch.pos)) continue;
-      let k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos&&Math.round(w.r)===Math.round(ch.r)); if(k<0) k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos); if(k<0) continue;   /* a rating since refreshed: his spot */ used.add(k); const t=tagOf(five[k]); if(t) ch.tag=t; } }
+    for(let j=0;j<f0.p.length;j+=2){ const ch=f0.p[j+1]; if(!ch||ch.side!=='o'||!/^(QB|RB|WR|TE)$/.test(ch.pos)) continue;
+      let k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos&&Math.round(w.r)===Math.round(ch.r)); if(k<0) k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos); if(k<0) continue;   /* a rating since refreshed: his spot */ used.add(k); const t=tagOf(five[k]); if(t&&(!ch.tag||t==='Gabe')) ch.tag=t; } }
   function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; } if(opt.five) filmTags(F,opt.five); if(opt.keep) shelf({F,swap:!!opt.swap});
     const X=[]; let acc=null; F.fr.forEach(fr=>{ acc=acc?acc.map((v,i)=>v+fr.q[i]):fr.q.slice(); X.push(acc); });
     const k0={o:KIT.o,d:KIT.d}; if(opt.swap) setKits(k0.d,k0.o);
