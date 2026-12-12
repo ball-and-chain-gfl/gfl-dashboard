@@ -2542,10 +2542,11 @@ function makeGame(){
      defender within 3.5 yards in front of him (not on a block, not down, not diving, not already beaten) gets the juke's own odds,
      his elusiveness against that man's tackling (99 v 99 a coin flip). The man who wins slides with him (a plant, square to
      him, his own dust) and his tackle is a plain one, as if there had been no juke; the man who loses is left and can't tackle
-     him off this juke (if he gets to him while it lasts, the juke or spin scene plays, Broke his ankles a share, as before). Men far off or behind him are untouched, so a runner already past everyone still goes. Runs, catches
+     him off this juke (if he gets to him while it lasts, the juke or spin scene plays, Broke his ankles a share, as before). Men far off or behind him are untouched, so a runner already past everyone still goes. Defensive linemen never shuffle
+     (user 12-12): a lineman who gets to him tries the tackle against the juke as before. Runs, catches
      and returns alike. */
   function shuffle(c,dir,fx,fy){ const t=S.t, lat=c.vx, el=elOf(c);
-    for(const p of S.P){ if(p.side!=='d'||p.down||p.state==='dive'||(p.missed&&t<(p.upAt||0))) continue;
+    for(const p of S.P){ if(p.side!=='d'||p.pos==='DL'||p.down||p.state==='dive'||(p.missed&&t<(p.upAt||0))) continue;
       if((p.lockedBy&&dist(p,p.lockedBy)<1.3)||(p.blocked&&!p.shed)) continue;
       const dx=p.x-c.x, dy=p.y-c.y, d=Math.hypot(dx,dy); if(d>3.5||dx*fx+dy*fy<-.3) continue;
       if(Math.random()>=tkOk(p,el)*(1-(.05+el*.429))){ p.mirL=c.juke; if(window.LAB) LAB.mirLossN=(LAB.mirLossN||0)+1; continue; }
