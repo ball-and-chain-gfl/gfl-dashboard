@@ -311,7 +311,7 @@ function makeGame(){
      one has something more on top (specAfter, houdini, fxFree). Spun out of it and Planted him are gone (user 12-11: they
      looked just like the plain spin and stiff arm).
      (12-11, user: "I don't think I should be adding to the percentages of any of these ... the spectacular plays can be a
-     part of the receiver's 50%" and "not more than 10% any given time") A SHARE OF THE WIN, NEVER ON TOP OF IT: the roll is
+     part of the receiver's 50%" and "not more than 10% any given time"; raised to 20% 12-12) A SHARE OF THE WIN, NEVER ON TOP OF IT: the roll is
      the same as anyone's; when he wins it the way the play is made for (a juke, a hurdle, a truck, a diving catch, a
      contested catch, an escape), that win is the spectacular one a share of the time (lo at 90 to hi at 99), and never more
      than SPEC_CAP of all the ways that moment can go (specShares, arrive, the sack). Rocket and Laser are throws, not wins:
@@ -326,7 +326,7 @@ function makeGame(){
   const elOf=c=>!c?.25:c.pos==='RB'?A(c,1):c.pos==='QB'?A(c,3):c.pos==='WR'?A(c,1):c.pos==='TE'?A(c,2)*.5:.25,
     pwOf=c=>!c?0:c.pos==='RB'?A(c,2):c.pos==='TE'?Math.max(A(c,0),A(c,3)):c.pos==='WR'?A(c,3)*.5:0,
     ptOf=c=>c&&c.pos==='QB'?.2:pwOf(c);   /* power when he lowers his shoulder: the QB's flat 64 */
-  const SPEC_HAND=35, SPECI={elu:{RB:1,QB:3},pow:{RB:2},hands:HANDS,cont:CONT,arm:{QB:0},acc:{QB:1},esc:{QB:3}}, SPEC_COL='#FFC83D', SPEC_CAP=.1;
+  const SPEC_HAND=35, SPECI={elu:{RB:1,QB:3},pow:{RB:2},hands:HANDS,cont:CONT,arm:{QB:0},acc:{QB:1},esc:{QB:3}}, SPEC_COL='#FFC83D', SPEC_CAP=.2;   /* (user 12-12) 20%, was 10%: Rocket and Laser together, and each of the others */
   const specV=(p,k)=>{ const i=p&&p.side==='o'?SPECI[k][p.pos]:null, v=i!=null&&p.a?p.a[i]:0; return v>=90?v:0; };
   const specP=(p,k,lo,hi)=>{ const v=specV(p,k); return v?lo+(hi-lo)*Math.min(1,(v-90)/9):0; };
   /* HOW MUCH A DEFENDER'S STAT SWINGS A PLAY: pulled in toward the middle (ASP), so a great defender is hard to beat but
@@ -1179,7 +1179,10 @@ function makeGame(){
     const c=S.carrier;
     if(c&&!c.down&&!S.over&&!S.seq&&!S.ps&&!(c===S.catcher&&t<(S.secure||0))){
       for(const p of S.P){ if(p.side!=='d'||p.down||p.state==='dive'||(p.lockedBy&&dist(p,p.lockedBy)<1.3)) continue;
-        if(p.mirL&&t<p.mirL) continue;   /* lost the shuffle: left behind on this juke */
+        /* lost the shuffle: no tackle off this juke. If he gets to him while it lasts, he misses the way a juke beats a man, the
+           juke or spin scene, Broke his ankles a share of the time as before (user 12-12: the wins keep their animations) */
+        if(p.mirL&&t<p.mirL){ if(dist(p,c)<.95&&(!p.tried||t-p.tried>.5)){ p.tried=t; const el=elOf(c), front=((p.x-c.x)*c.vx+(p.y-c.y)*c.vy)/(Math.hypot(c.vx,c.vy)||1)>-.3;
+            if(move(c,p,0,el,specShares(c,p,true,front,false,el,pwOf(c),ptOf(c)))) break; dive(p,c); p.missed=true; p.upAt=t+1.1; } continue; }
         if(p.recover&&t<p.recover&&LAB_ON()) continue;
         if(p.pos==='DL'&&p.blocked&&!p.shed){ const e=LAB_ON()&&S.runCall?S.eng.find(x=>x.d===p&&!x.off):null, kk=e?clamp(-e.lev,0,1):1; if(dist(p,c)<.6&&Math.random()<dt*2.2*kk*(.2+1.6*Df(p,'stop'))) return tackled(c,p,'tackle'); continue; }
         if(p.role==='read'&&S.read&&S.read.kind==='read'&&S.read.done&&t<(S.handT||0)+2&&(p.crash?S.RB:S.QB)!==c) continue;   /* (12-10) on his man, not the ball */
@@ -1635,7 +1638,7 @@ function makeGame(){
       for(const p of T.cov){ if(p.down||p.fxd||p.seqd||p.state==='dive') continue;
         if(p.blocked&&!p.shed){ if(dist(p,R)<.6&&Math.random()<dt*2.2) return retTackled(R,p,'tackle'); continue; }
         if(p.recover&&t<p.recover) continue;
-        if(p.mirL&&t<p.mirL) continue;
+        if(p.mirL&&t<p.mirL){ if(dist(p,R)<.95&&(!p.tried||t-p.tried>.5)){ p.tried=t; if(move(R,p,0,elOf(R))) break; dive(p,R); p.missed=true; p.upAt=t+1.1; } continue; }   /* lost the shuffle: the juke beats him */
         if(dist(p,R)<.95&&(!p.tried||t-p.tried>.5)){ p.tried=t; const pw=pwOf(R), el=elOf(R);
           const cut=R.juke&&t<R.juke&&!(p.mirW&&t<p.mirW), front=((p.x-R.x)*R.vx+(p.y-R.y)*R.vy)/(Math.hypot(R.vx,R.vy)||1)>-.3, tk=R.truck&&t<R.truck, pT=ptOf(R);
           if(!cut&&front&&tk){ if(Math.random()<1-(1-tkOk(p,pT)*(1-(.05+pT*.429)))*(T.ko?RET_MISS.ko:RET_MISS.punt)) return retTackled(R,p); startSeq('truck',R,p); break; }   /* (12-11) the called truck: power on the juke's curve */
@@ -2539,7 +2542,7 @@ function makeGame(){
      defender within 3.5 yards in front of him (not on a block, not down, not diving, not already beaten) gets the juke's own odds,
      his elusiveness against that man's tackling (99 v 99 a coin flip). The man who wins slides with him (a plant, square to
      him, his own dust) and his tackle is a plain one, as if there had been no juke; the man who loses is left and can't tackle
-     him off this juke. Men far off or behind him are untouched, so a runner already past everyone still goes. Runs, catches
+     him off this juke (if he gets to him while it lasts, the juke or spin scene plays, Broke his ankles a share, as before). Men far off or behind him are untouched, so a runner already past everyone still goes. Runs, catches
      and returns alike. */
   function shuffle(c,dir,fx,fy){ const t=S.t, lat=c.vx, el=elOf(c);
     for(const p of S.P){ if(p.side!=='d'||p.down||p.state==='dive'||(p.missed&&t<(p.upAt||0))) continue;
