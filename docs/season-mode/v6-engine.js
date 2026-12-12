@@ -317,7 +317,16 @@ function makeGame(){
      than SPEC_CAP of all the ways that moment can go (specShares, arrive, the sack). Rocket and Laser are throws, not wins:
      a Rocket one throw in 25 at 90 to one in 10 at 99. The Laser is the one that adds (user 12-11): if his man can reach
      it he catches it, every time, so it is 3% at 90 to 7.5% at 99. */
-  const SPEC_HAND=35, SPECI={elu:{RB:1,QB:2},pow:{RB:2},hands:HANDS,cont:CONT,arm:{QB:0},acc:{QB:1},esc:{QB:3}}, SPEC_COL='#FFC83D', SPEC_CAP=.1;
+  /* (user 12-12) EVERY BALL CARRIER'S ELUSIVENESS AND POWER COME FROM HIS OWN FOUR RATINGS (no fifth, hidden one): a back his
+     Elusiveness and Power; a QB his Escape for jukes and hurdles, and a flat low power (64) when he lowers his shoulder; a receiver
+     his Route running, and half his Contested for power (the big bodies); a tight end half his Speed, and
+     the higher of his Blocking or Contested for power. Elusiveness is a juke's odds (99 v 99 a coin flip at every spot), the hurdle and the spin; power is the
+     truck, the stiff arm and the fall forward. Before, a receiver had half his Route running, a QB half his Legs, a tight end a
+     flat 66 and 70% of his Contested for power, and the stiff arm was luck. */
+  const elOf=c=>!c?.25:c.pos==='RB'?A(c,1):c.pos==='QB'?A(c,3):c.pos==='WR'?A(c,1):c.pos==='TE'?A(c,2)*.5:.25,
+    pwOf=c=>!c?0:c.pos==='RB'?A(c,2):c.pos==='TE'?Math.max(A(c,0),A(c,3)):c.pos==='WR'?A(c,3)*.5:0,
+    ptOf=c=>c&&c.pos==='QB'?.2:pwOf(c);   /* power when he lowers his shoulder: the QB's flat 64 */
+  const SPEC_HAND=35, SPECI={elu:{RB:1,QB:3},pow:{RB:2},hands:HANDS,cont:CONT,arm:{QB:0},acc:{QB:1},esc:{QB:3}}, SPEC_COL='#FFC83D', SPEC_CAP=.1;
   const specV=(p,k)=>{ const i=p&&p.side==='o'?SPECI[k][p.pos]:null, v=i!=null&&p.a?p.a[i]:0; return v>=90?v:0; };
   const specP=(p,k,lo,hi)=>{ const v=specV(p,k); return v?lo+(hi-lo)*Math.min(1,(v-90)/9):0; };
   /* HOW MUCH A DEFENDER'S STAT SWINGS A PLAY: pulled in toward the middle (ASP), so a great defender is hard to beat but
@@ -884,7 +893,7 @@ function makeGame(){
     if(c.juke&&S.t<c.juke+.15) name=el>.55&&Math.random()<.5?'spin':'juke';
     else if(ahead>-.3&&Math.random()<.14+el*.2) name='hurdle';
     else if(ahead>-.3&&pw>.45&&Math.random()<.12+pw*.3) name='truck';
-    else if(Math.random()<.35) name='stiff';
+    else if(Math.random()<.15+ptOf(c)*.4) name='stiff';   /* (user 12-12) the stronger he is, the more often it's a stiff arm (35% at a middling 77) */
     if(!name) return false; const X={juke:'xJuke',hurdle:'xHurdle'}[name]; if(X&&sp&&Math.random()<sp[X]) name=X; startSeq(name,c,p); return true; }
   function update(dt){
     S.t+=dt; const t=S.t, QB=S.QB, carrier=S.carrier;
@@ -1102,6 +1111,7 @@ function makeGame(){
       p.x+=p.vx*dt; p.y+=p.vy*dt;
       if(S.home&&(S.home.rain||S.home.snow)&&!p.down&&t>(p.stepT||0)&&Math.hypot(p.vx,p.vy)>2.8){ p.stepT=t+.13+Math.random()*.05; burst(p.x+(Math.random()-.5)*.3,p.y,S.home.snow?8:7,{foot:1,cols:S.home.snow?['#ffffff','#ffffff','#eef4fa']:['#3d86e0','#2f74cc','#5b9cec'],sp:2.2,vz:S.home.snow?2.6:3.2,g:9,life:.55,s:S.home.snow?4:3}); }
       const sp=Math.hypot(p.vx,p.vy); if(p===carrier&&S.cut&&t<S.cut.until+.12) p.facing=p.vy>=-.5?'up':'down';
+      if(p.mir&&t<p.mir&&p.mirC) p.facing=p.y>=p.mirC.y?'down':'up';   /* the shuffle: square to the runner */
       if(sp>3&&!p.down&&p.pos!=='OL'&&(!p.hT||t-p.hT>.1)){ const ux=p.vx/sp, uy=p.vy/sp; if(p.hx!=null&&p.hx*ux+p.hy*uy<.7&&!(p.plantUntil>t-.3)){ p.plantUntil=t+.12; p.plantDir=Math.sign(p.hx*uy-p.hy*ux)||1; } p.hx=ux; p.hy=uy; p.hT=t; }
       else if(sp<=3) p.hx=null;
       else if(sp>.6){ p.facing=face8(p.vx,p.vy,p.facing); }
@@ -1169,12 +1179,13 @@ function makeGame(){
     const c=S.carrier;
     if(c&&!c.down&&!S.over&&!S.seq&&!S.ps&&!(c===S.catcher&&t<(S.secure||0))){
       for(const p of S.P){ if(p.side!=='d'||p.down||p.state==='dive'||(p.lockedBy&&dist(p,p.lockedBy)<1.3)) continue;
+        if(p.mirL&&t<p.mirL) continue;   /* lost the shuffle: left behind on this juke */
         if(p.recover&&t<p.recover&&LAB_ON()) continue;
         if(p.pos==='DL'&&p.blocked&&!p.shed){ const e=LAB_ON()&&S.runCall?S.eng.find(x=>x.d===p&&!x.off):null, kk=e?clamp(-e.lev,0,1):1; if(dist(p,c)<.6&&Math.random()<dt*2.2*kk*(.2+1.6*Df(p,'stop'))) return tackled(c,p,'tackle'); continue; }
         if(p.role==='read'&&S.read&&S.read.kind==='read'&&S.read.done&&t<(S.handT||0)+2&&(p.crash?S.RB:S.QB)!==c) continue;   /* (12-10) on his man, not the ball */
-        if(dist(p,c)<(p.set&&t<p.set&&c===S.QB?1.3:.95)&&(!p.tried||t-p.tried>.5)){ p.tried=t; const pw=c.pos==='RB'?A(c,2):c.pos==='TE'?A(c,3)*.7:0, el=c.pos==='RB'?A(c,1):c.pos==='WR'?A(c,1)*.5:c.pos==='QB'?A(c,2)*.5:.25;
-          const cut=c.juke&&t<c.juke, front=((p.x-c.x)*c.vx+(p.y-c.y)*c.vy)/(Math.hypot(c.vx,c.vy)||1)>-.3;
-          const tk=LAB_CTL()&&c.truck&&t<c.truck, pT=c.pos==='RB'?A(c,2):c.pos==='TE'?A(c,3)*.7:c.pos==='QB'?.2:.12;
+        if(dist(p,c)<(p.set&&t<p.set&&c===S.QB?1.3:.95)&&(!p.tried||t-p.tried>.5)){ p.tried=t; const pw=pwOf(c), el=elOf(c);
+          const cut=c.juke&&t<c.juke&&!(p.mirW&&t<p.mirW), front=((p.x-c.x)*c.vx+(p.y-c.y)*c.vy)/(Math.hypot(c.vx,c.vy)||1)>-.3;
+          const tk=LAB_CTL()&&c.truck&&t<c.truck, pT=ptOf(c);
           const sp=specShares(c,p,cut,front,tk,el,pw,pT);   /* (12-11) which of his wins here are the spectacular ones */
           /* (12-11) THE TRUCK YOU CALL is his power against the man's tackling on the same curve as a juke is his elusiveness (user:
              a 99 juking a 99 tackler was a coin flip, a 99 truck 26%; "elusiveness shouldn't add anything to trucking"). Without the
@@ -1189,7 +1200,7 @@ function makeGame(){
            ground for a second. Two men at most dive a play, and a man who gets the look takes it 3 times in 10. */
         else if(p.pos!=='DL'&&!p.dived&&!p.blocked&&(!p.tried||t-p.tried>.5)){   /* linemen don't dive */ const dd=dist(p,c), sp=Math.hypot(c.vx,c.vy);
           if(dd>=1.2&&dd<1.8+.6*Df(p,'tkl')&&sp>3&&((c.x-p.x)*c.vx+(c.y-p.y)*c.vy)/(dd*sp)>.3&&c.vmax>=p.vmax*.97&&(S.dove||0)<2&&(p.dived=true,Math.random()<.3)){   /* a chance, not a habit: a man who gets the look takes it 3 times in 10, and only one man a play */
-            S.dove=(S.dove||0)+1; p.tried=t; const el=c.pos==='RB'?A(c,1):c.pos==='WR'?A(c,1)*.5:c.pos==='QB'?A(c,2)*.5:.25;
+            S.dove=(S.dove||0)+1; p.tried=t; const el=elOf(c);
             const base=tkOk(p,el);
             if(Math.random()<base*(.4+.25*Df(p,'tkl'))*(1-(dd-.95)*.35)*(c.juke&&t<c.juke?1-(.05+el*.429):1)*(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
             dive(p,c); p.missed=true; p.upAt=t+1.0; pop(c.juke&&t<c.juke?'Juked the dive':'Dove and missed','#4C9EFF',c,.2); } } }
@@ -1543,7 +1554,7 @@ function makeGame(){
     if(!kind&&fromBehind(p,c)) kind=Math.random()<.68?'tackle':'shoe';
     if(!kind){ const head=(p.vx*c.vx+p.vy*c.vy)<-2&&Math.hypot(p.vx,p.vy)>3, behind=!head&&(p.vx*c.vx+p.vy*c.vy)>4, k=Math.random();
       kind=head?(k<.45?'tackle':k<.85?'hit':'wrap'):behind?(k<.68?'tackle':'shoe'):(k<.62?'tackle':k<.86?'hit':'wrap'); }
-    const pw=c.pos==='RB'?A(c,2):c.pos==='TE'?A(c,3)*.7:.25;
+    const pw=c.pos==='QB'?.25:pwOf(c);
     if(kind==='hit') c.y-=.5; else if(c.vy>1) c.y+=pw*1.8;
     fx(p,c,kind); if(kind==='hit') pop('Big hit','#D9325E',c); if(c.y<12&&S.fx) S.fx.flex=true;   /* pinned deep: the man who made it lets them know */
     retOver('down',c); }
@@ -1624,8 +1635,9 @@ function makeGame(){
       for(const p of T.cov){ if(p.down||p.fxd||p.seqd||p.state==='dive') continue;
         if(p.blocked&&!p.shed){ if(dist(p,R)<.6&&Math.random()<dt*2.2) return retTackled(R,p,'tackle'); continue; }
         if(p.recover&&t<p.recover) continue;
-        if(dist(p,R)<.95&&(!p.tried||t-p.tried>.5)){ p.tried=t; const pw=R.pos==='RB'?A(R,2):R.pos==='TE'?A(R,3)*.7:0, el=R.pos==='RB'?A(R,1):R.pos==='WR'?A(R,1)*.5:.25;
-          const cut=R.juke&&t<R.juke, front=((p.x-R.x)*R.vx+(p.y-R.y)*R.vy)/(Math.hypot(R.vx,R.vy)||1)>-.3, tk=R.truck&&t<R.truck, pT=R.pos==='RB'?A(R,2):R.pos==='TE'?A(R,3)*.7:.12;
+        if(p.mirL&&t<p.mirL) continue;
+        if(dist(p,R)<.95&&(!p.tried||t-p.tried>.5)){ p.tried=t; const pw=pwOf(R), el=elOf(R);
+          const cut=R.juke&&t<R.juke&&!(p.mirW&&t<p.mirW), front=((p.x-R.x)*R.vx+(p.y-R.y)*R.vy)/(Math.hypot(R.vx,R.vy)||1)>-.3, tk=R.truck&&t<R.truck, pT=ptOf(R);
           if(!cut&&front&&tk){ if(Math.random()<1-(1-tkOk(p,pT)*(1-(.05+pT*.429)))*(T.ko?RET_MISS.ko:RET_MISS.punt)) return retTackled(R,p); startSeq('truck',R,p); break; }   /* (12-11) the called truck: power on the juke's curve */
           if(!cut&&front&&pw>0&&Math.random()<.15*pw*(1-.6*Df(p,'tkl'))){ startSeq('truck',R,p); break; }
           const ok=Math.random()<1-(1-tkOk(p,el)*(cut?1-(.05+el*.429):1))*(T.ko?RET_MISS.ko:RET_MISS.punt);
@@ -1801,7 +1813,7 @@ function makeGame(){
     if(!kind&&fromBehind(p,c)) kind=Math.random()<.68?'tackle':'shoe';
     if(!kind){ const head=(p.vx*c.vx+p.vy*c.vy)<-2&&Math.hypot(p.vx,p.vy)>3, behind=!head&&(p.vx*c.vx+p.vy*c.vy)>4, k=Math.random();
       kind=head?(k<.45?'tackle':k<.85?'hit':'wrap'):behind?(k<.68?'tackle':'shoe'):(k<.62?'tackle':k<.86?'hit':'wrap'); }
-    const pw=c.pos==='RB'?A(c,2):c.pos==='TE'?A(c,3)*.7:.25;
+    const pw=c.pos==='QB'?.25:pwOf(c);
     if(kind==='hit') c.y-=.5; else if(c.vy>1) c.y+=pw*1.8;      /* a strong back falls forward for more */
     fx(p,c,kind); if(kind==='hit') pop('Big hit','#D9325E',c);
     if(c.y<=.5) S.fx.flex=true;
@@ -2523,6 +2535,18 @@ function makeGame(){
   function rpoPull(){ const r=S.read.r; S.read.done=true; S.read.pulled=true; S.rpoPull=true; S.handT=S.t; S.setT=S.t; S.RB.role='fake';
     S.rpoAt=Math.max(S.t+.18,PLAYS[S.call].rpo.at||.6); hint(''); }
   function rpoGo(){ const r=S.read.r; S.rpoAt=null; if(r.down) return; const l=leadOf(r,.85), [px,py]=toS(l.x,l.y); throwTo(px,py,.85); }
+  /* (user 12-11/12) THE SHUFFLE: a juke no longer beats every man in front of him by itself. The moment he cuts, each free
+     defender within 3.5 yards in front of him (not on a block, not down, not diving, not already beaten) gets the juke's own odds,
+     his elusiveness against that man's tackling (99 v 99 a coin flip). The man who wins slides with him (a plant, square to
+     him, his own dust) and his tackle is a plain one, as if there had been no juke; the man who loses is left and can't tackle
+     him off this juke. Men far off or behind him are untouched, so a runner already past everyone still goes. Runs, catches
+     and returns alike. */
+  function shuffle(c,dir,fx,fy){ const t=S.t, lat=c.vx, el=elOf(c);
+    for(const p of S.P){ if(p.side!=='d'||p.down||p.state==='dive'||(p.missed&&t<(p.upAt||0))) continue;
+      if((p.lockedBy&&dist(p,p.lockedBy)<1.3)||(p.blocked&&!p.shed)) continue;
+      const dx=p.x-c.x, dy=p.y-c.y, d=Math.hypot(dx,dy); if(d>3.5||dx*fx+dy*fy<-.3) continue;
+      if(Math.random()>=tkOk(p,el)*(1-(.05+el*.429))){ p.mirL=c.juke; if(window.LAB) LAB.mirLossN=(LAB.mirLossN||0)+1; continue; }
+      p.vx=lat*.95+p.vx*.05; p.mirW=t+.5; p.plantUntil=t+.08; p.plantDir=dir; p.mir=t+.3; p.mirC=c; dust(p,4,-dir*2); if(window.LAB) LAB.mirN=(LAB.mirN||0)+1; } }
   function labTap(px,py){
     if(S.carrier&&!S.carrier.down&&S.carrier.state!=='leap'&&!S.seq&&!S.ps){ const c=S.carrier, [cx,cy]=toS(c.x,c.y), dir=px<cx?-1:1, el=c.pos==='RB'?A(c,1):c.pos==='WR'?.2+A(c,1)*.6:.4;
       /* a beat between cuts, a little shorter the more elusive he is: no spamming them */
@@ -2532,7 +2556,8 @@ function makeGame(){
         if(along>10&&along>across){ c.truck=S.t+.45; c.lower=S.t+.4; S.lastAct=S.t; dust(c,4,0); return; } }
       /* the plant: he is already going sideways, at nearly full speed, the moment you tap */
       if(S.home&&(S.home.rain||S.home.snow)&&Math.random()<.085){ S.cut={dir,until:S.t+.24,t0:S.t}; c.path=null; slip(c,true); return; }
-      S.cut={dir,until:S.t+.24,t0:S.t}; c.path=null; c.juke=S.t+.34; c.plantUntil=S.t+.1; c.plantDir=dir; const sp=c.vmax*(.9+el*.35); c.vx=dir*sp*.88; c.vy=Math.max(.5,c.vy*.3); dust(c,7,-dir*2.5); } }
+      const fv=Math.hypot(c.vx,c.vy), fx=fv>.5?c.vx/fv:0, fy=fv>.5?c.vy/fv:1;   /* the way he was going, before the cut */
+      S.cut={dir,until:S.t+.24,t0:S.t}; c.path=null; c.juke=S.t+.34; c.plantUntil=S.t+.1; c.plantDir=dir; const sp=c.vmax*(.9+el*.35); c.vx=dir*sp*.88; c.vy=Math.max(.5,c.vy*.3); dust(c,7,-dir*2.5); shuffle(c,dir,fx,fy); } }
   fw.addEventListener('pointermove',e=>{ if(!S.press) return; const r=cv.getBoundingClientRect(); S.press.px=e.clientX-r.left; S.press.py=e.clientY-r.top; if(Math.hypot(S.press.px-S.press.x0,S.press.py-S.press.y0)>12) S.press.hold=true; });
   fw.addEventListener('pointerup',e=>{ const P=S.press; if(!P) return; const r=cv.getBoundingClientRect(), px=e.clientX-r.left, py=e.clientY-r.top;
     if(P.keep&&!P.hold){ S.press=null; return; }
