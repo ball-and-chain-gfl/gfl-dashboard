@@ -1278,6 +1278,9 @@ function makeGame(){
     const ds=[[-3.25,1],[3.25,1],[-4.6,1.1],[4.6,1.1],[.2,6.4],[6,1.4]]; dd.filter(p=>p.pos!=='DL').forEach((p,i)=>{ const q=ds[i]||[(i%2?1:-1)*7,1.5]; put(p,x0+q[0],q[1],'stance','down'); });
     K.base=S.P.map(p=>[p,p.x,p.y]); }
   function fgStart(d,pat,rep){ if(S.phase!=='pre'||S.kick) return; const old=document.getElementById('fgm'); if(old) old.remove();
+    /* (user 12-11) a kick ends the clip still recording: the extra point is set and started in one step, so the recorder never
+       saw the set-up and the touchdown's clip ran on through the kick (the other side then saw it overhead, then in the kick view) */
+    if(REC) recEnd();
     const wd=(rep&&rep.wind)||windNow(), de=clamp(d-wd.y*.35,18,72), x0=FC+BF, c=clamp(-wd.x*.018,-.5,.5);
     const K=S.kick={d,st:'meter',w:fgZone(de),w0:fgZone(d),c,wind:wd,per:fgPer(de),m0:performance.now(),x0,hold:S.QB,kicker:S.RB,conf:[],pat:pat||null};
     const g=K.w0*50, pc=v=>clamp(v,0,100).toFixed(1)+'%', grad=`linear-gradient(90deg,#D9325E 0%,#D9325E ${pc(50-g*2.2)},#F0CE26 ${pc(50-g)},#4ade80 ${pc(50-g*.3)},#4ade80 ${pc(50+g*.3)},#F0CE26 ${pc(50+g)},#D9325E ${pc(50+g*2.2)},#D9325E 100%)`;
@@ -2337,7 +2340,10 @@ function makeGame(){
   function filmTags(F,five){ const f0=F.fr[0]; if(!f0||!f0.p||!five) return; const used=new Set();
     for(let j=0;j<f0.p.length;j+=2){ const ch=f0.p[j+1]; if(!ch||ch.side!=='o'||!/^(QB|RB|WR|TE)$/.test(ch.pos)) continue;
       let k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos&&Math.round(w.r)===Math.round(ch.r)); if(k<0) k=five.findIndex((w,i)=>w&&!used.has(i)&&w.pos===ch.pos); if(k<0) continue;   /* a rating since refreshed: his spot */ used.add(k); const t=tagOf(five[k]); if(t&&(!ch.tag||t==='Gabe')) ch.tag=t; } }
-  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; } if(opt.five) filmTags(F,opt.five); if(opt.keep) shelf({F,swap:!!opt.swap});
+  function playFilm(F,opt){ opt=opt||{}; if(!F||!F.fr||!F.fr.length){ if(opt.onEnd) opt.onEnd(false); return; }
+    /* (user 12-11) clips saved before that fix carry the kick on the end; it stops where the kick starts (the kick view shows it) */
+    { const ci=F.fr.findIndex((fr,i)=>i>0&&fr.s&&fr.s.phase==='kick'); if(ci>0){ const lr=F.fr[ci-1].r; F=Object.assign({},F,{fr:F.fr.slice(0,ci),ev:(F.ev||[]).filter(e=>e[0]<=lr)}); } }
+    if(opt.five) filmTags(F,opt.five); if(opt.keep) shelf({F,swap:!!opt.swap});
     const X=[]; let acc=null; F.fr.forEach(fr=>{ acc=acc?acc.map((v,i)=>v+fr.q[i]):fr.q.slice(); X.push(acc); });
     const k0={o:KIT.o,d:KIT.d}; if(opt.swap) setKits(k0.d,k0.o);
     FC=F.m.fc; BF=F.m.bf;
