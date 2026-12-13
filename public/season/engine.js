@@ -1202,10 +1202,10 @@ function makeGame(){
            longer the dive the less, and a cut just before it beats it the way a juke beats a tackle. Miss and he's on the
            ground for a second. Two men at most dive a play, and a man who gets the look takes it 3 times in 10. */
         else if(p.pos!=='DL'&&!p.dived&&!p.blocked&&(!p.tried||t-p.tried>.5)){   /* linemen don't dive */ const dd=dist(p,c), sp=Math.hypot(c.vx,c.vy);
-          if(dd>=1.2&&dd<1.8+.6*Df(p,'tkl')&&sp>3&&((c.x-p.x)*c.vx+(c.y-p.y)*c.vy)/(dd*sp)>.3&&c.vmax>=p.vmax*.97&&(S.dove||0)<2&&(p.dived=true,Math.random()<.3)){   /* a chance, not a habit: a man who gets the look takes it 3 times in 10, and only one man a play */
+          if(dd>=1.2&&dd<1.8+.6*Df(p,'tkl')&&sp>3&&((c.x-p.x)*c.vx+(c.y-p.y)*c.vy)/(dd*sp)>.3&&c.vmax>=p.vmax*.97&&(S.dove||0)<2&&(p.dived=true,Math.random()<.2)){   /* a chance, not a habit: a man who gets the look takes it 2 times in 10 (user 12-13, was 3) */
             S.dove=(S.dove||0)+1; p.tried=t; const el=elOf(c);
             const base=tkOk(p,el);
-            if(Math.random()<base*(.4+.25*Df(p,'tkl'))*(1-(dd-.95)*.35)*(c.juke&&t<c.juke?1-(.05+el*.429):1)*(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
+            if(Math.random()<base*(.8+.4*Df(p,'tkl'))*(1-(dd-.95)*.35)*(c.juke&&t<c.juke?1-(.05+el*.429):1)*(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
             dive(p,c); p.missed=true; p.upAt=t+1.0; pop(c.juke&&t<c.juke?'Juked the dive':'Dove and missed','#4C9EFF',c,.2); } } }
       if(Math.abs(c.x-FC)>SIDE) return end('Out of bounds',spotText(c),c.y>0?'gain':'loss',Math.round(c.y));
       if(S.home&&(S.home.rain||S.home.snow)&&c!==S.QB&&Math.hypot(c.vx,c.vy)>4.5&&Math.random()<dt*SLIP) return slip(c,true);   /* the same for everyone running flat out; only a cut is likelier */
@@ -1579,12 +1579,16 @@ function makeGame(){
       const L=Math.max(.01,dist(d,R)), ux=(R.x-d.x)/L, uy=(R.y-d.y)/L, v=e.w>0?-.5:.9;
       d.vx=ux*v; d.vy=uy*v; d.x+=d.vx*dt; d.y+=d.vy*dt; b.x=d.x+ux*.72; b.y=d.y+uy*.72; b.vx=d.vx; b.vy=d.vy;
       b.facing=FACE[dir4(d.x-b.x,d.y-b.y)]; d.facing=OPP[b.facing]; b.state=d.state='block'; }
-    const engage=(b,d)=>{ if(Math.random()<.05+Math.max(0,b.r-d.r)/220){ d.down=true; d.missed=true; d.upAt=t+1.2; d.state='down'; b.cool=t+.6; pop('Pancake','#4C9EFF',d,.2); dust(d,6); return; }
+    /* (user 12-13) a pancake 1.5% a block (was 5%), and the blocker stays over the man he put down and takes him again when
+       he gets up, so he doesn't peel off and leave him a free lane to the runner */
+    const engage=(b,d,again)=>{ if(!again&&Math.random()<.015+Math.max(0,b.r-d.r)/220){ d.down=true; d.missed=true; d.upAt=t+1.2; d.state='down'; b.cool=t+.6; b.hold=d; pop('Pancake','#4C9EFF',d,.2); dust(d,6); return; }
       T.eng.push({o:b,d,t0:t,w:(b.r-d.r)/40+gauss()*.15,until:t+clamp(2.1+(b.r-d.r)/25+gauss()*.7,.6,4)}); b.blocking=d; b.nb=(b.nb||0)+1; d.blocked=true; d.shed=false; };
     const freeCov=d=>!d.down&&!d.fxd&&!d.seqd&&!(d.blocked&&!d.shed)&&d.state!=='dive';
     /* YOUR BLOCKERS: back toward him while the ball is up, then on to their men; one who's beaten looks for another */
     for(const b of T.bl){ if(b.down||b.fxd||b.seqd||b.blocking) continue;
       if(T.st==='over'){ b.vx*=.85; b.vy*=.85; b.x+=b.vx*dt; b.y+=b.vy*dt; continue; }
+      if(b.hold){ const h=b.hold; if(h.down){ const L=Math.max(.01,dist(h,R)); steer(b,h.x+(R.x-h.x)/L*1.1,h.y+(R.y-h.y)/L*1.1,dt,b.vmax*.6); b.x+=b.vx*dt; b.y+=b.vy*dt; continue; }
+        b.hold=null; if(freeCov(h)&&h.y>=R.y-1.5&&!T.eng.some(e=>e.d===h)&&dist(b,h)<1.6){ engage(b,h,true); continue; } }
       let d=b.tgt; if(d&&(!freeCov(d)||d.y<R.y-1.5)) d=b.tgt=null;
       if(!d&&t>(b.cool||0)&&(b.nb||0)<(T.ko?RET_NB:99)){ let bd=12; T.cov.forEach(q=>{ if(!freeCov(q)||q.y<R.y-1.5||T.eng.some(e=>e.d===q)) return; const dd=dist(b,q); if(dd<bd){ bd=dd; d=q; } }); b.tgt=d||null; }
       let tx,ty,vm=b.vmax;
