@@ -345,7 +345,7 @@ function makeMatch(){
      drive so far. It's rewritten after every play, so closing the app mid-drive, even before Next, can't take a play back:
      opening the game again, on any phone, picks the drive up where the last play left it. The other phone reads it once
      per drive to watch it. When the game ends each phone deletes the other side's (it has watched it all). */
-  const filmId=(id,role)=>PVP_NS+'film_'+id+'_'+role, ckKey=id=>'gfl-pvp-ck-'+PVP_NS+'-'+id;
+  const filmId=(id,role)=>PVP_NS+'film_'+id+'_'+role, actId=(id,role)=>PVP_NS+'act_'+id+'_'+role, ckKey=id=>'gfl-pvp-ck-'+PVP_NS+'-'+id;
   async function zipJ(o){ const s=JSON.stringify(o); if(typeof CompressionStream==='undefined') return 'j:'+s;
     const buf=new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); let b=''; for(let i=0;i<buf.length;i+=0x8000) b+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000)); return 'z:'+btoa(b); }
   async function unzipJ(z){ if(!z) return null; if(z.startsWith('j:')) return JSON.parse(z.slice(2)); const bin=atob(z.slice(2)), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
@@ -358,16 +358,33 @@ function makeMatch(){
     if(P.fput){ P.fagain=obj; return P.fput; }
     const put=async o=>{ try{ await pvpPut(filmId(P.id,P.role),o,PVP_NS+'film'); }catch(e){} if(P.fagain){ const n=P.fagain; P.fagain=null; return put(n); } };
     P.fput=put(obj).finally(()=>{ P.fput=null; }); return P.fput; }
-  function pvpCk(){ const P=M.pvp; if(!P||!P.mine||!P.fk) return;
-    const c=JSON.parse(JSON.stringify({fk:P.fk,n0:P.n0,start:P.start,plays:P.plays,lastG:P.lastG,pk:M.pk||{t:'drive'},at:Date.now(),
-      s:{score:M.score,q:M.q,clock:M.clock,yd:M.yd,down:M.down,togo:M.togo,tos:M.tos,otos:M.otos,otS:M.otS,conv:M.conv,stop:M.stop,st:M.st,ps:M.ps,sub:subRec(),out:M.out,oout:M.oout,hurt:M.hurt,drv:M.drv,warn:M.warn,ot:M.ot}}));
+  function pvpCk(){ const P=M.pvp; if(!P||!P.mine||!P.fk) return; const c=ckOf(P);
     try{ localStorage.setItem(ckKey(P.id),JSON.stringify(c)); }catch(e){}
     pvpFilmSave(c); }
+  function ckOf(P){ return JSON.parse(JSON.stringify({fk:P.fk,n0:P.n0,start:P.start,plays:P.plays,lastG:P.lastG,pk:M.pk||{t:'drive'},at:Date.now(),
+      s:{score:M.score,q:M.q,clock:M.clock,yd:M.yd,down:M.down,togo:M.togo,tos:M.tos,otos:M.otos,otS:M.otS,conv:M.conv,stop:M.stop,st:M.st,ps:M.ps,sub:subRec(),out:M.out,oout:M.oout,hurt:M.hurt,drv:M.drv,warn:M.warn,ot:M.ot}})); }
+  /* LEAVING IN THE MIDDLE OF A PLAY (user 12-13: "we cant have that then people can have infinite tries"). The drive is saved
+     after every play, so leaving between plays picks up where you left off; but a play, kick or return left half-way rolled
+     back to the save before it, a free do-over. Now, the moment one starts, the save is rewritten as if it went badly, and
+     the real result overwrites it when it comes in: a play is a lost down (6 seconds off, 4th down is over on downs), a
+     two-point try, extra point or field goal is no good, a return is the touchback or fair catch, an onside kick is theirs. */
+  function pvpAct(kind,o){ const P=M.pvp; if(!P||!P.mine||!P.fk||P.spec||P.over) return; o=o||{};
+    const c=ckOf(P), s=c.s, LEFT='Left in the middle of it', rec=p=>c.plays.push(Object.assign({s:4},p));
+    const clk=sec=>{ if(s.stop||(s.otS&&s.otS.college)) return; s.clock-=sec; if(s.clock<=0){ if(s.q===2||s.q>=4){ s.clock=0; s.stop=true; } else { s.q++; s.clock=QLEN; } } };
+    if(kind==='snap'){ if(s.conv){ s.conv=false; rec(s.otS&&s.otS.college&&s.otS.n>=3?{from:s.yd,to:s.yd,kind:'inc',call:'Two-point try no good',sub:LEFT}:{from:s.yd,to:s.yd,kind:'two',good:false,call:'Two-point try no good',sub:LEFT}); c.pk={t:'end',yd:25,kick:KO}; }
+      else { rec({from:s.yd,to:s.yd,kind:'inc',call:'Left mid-play',sub:'Counts as a lost down'}); clk(6); s.down++; c.pk=s.down>4?{t:'end',yd:100-s.yd}:{t:'drive'}; } }
+    else if(kind==='fg'){ rec({from:s.yd,to:s.yd,kind:'fg',good:false,call:'No good',sub:LEFT,d:o.d}); clk(6); c.pk={t:'end',yd:Math.max(20,100-s.yd)}; }
+    else if(kind==='pat'){ rec({from:85,to:85,kind:'pat',good:false,call:'Extra point no good',sub:LEFT}); c.pk={t:'end',yd:25,kick:KO}; }
+    else if(kind==='onside'){ rec({from:35,to:45,kind:'onside',rec:false,call:'Onside kick',sub:'The receiving team has it'}); c.pk={t:'end',yd:55}; }
+    else if(kind==='ret'){ const y=o.y; c.start=y; s.yd=y; s.down=1; s.togo=Math.min(10,100-y); rec({from:y,to:y,kind:'ret',ret:o.kind,call:o.kind==='ko'?'Touchback':'Fair catch',sub:LEFT}); c.pk={t:'drive'}; }
+    else return;
+    try{ localStorage.setItem(ckKey(P.id),JSON.stringify(c)); }catch(e){}
+    pvpPut(actId(P.id,P.role),{ck:c,at:c.at},PVP_NS+'act').catch(()=>{}); }   /* its own small doc: no film upload at the snap */
   function pvpFilmDel(P){ try{ fetch(pvpUrl(filmId(P.id,oppR(P.role))),{method:'DELETE'}).catch(()=>{}); }catch(e){} try{ localStorage.removeItem(ckKey(P.id)); }catch(e){} }
-  async function pvpMyTurn(yd,tr,kick){ const P=M.pvp; let doc=null, loc=null; try{ doc=await pvpGet(filmId(P.id,P.role)); }catch(e){} if(M.pvp!==P) return;
+  async function pvpMyTurn(yd,tr,kick){ const P=M.pvp; let doc=null, act=null, loc=null; try{ [doc,act]=await Promise.all([pvpGet(filmId(P.id,P.role)),pvpGet(actId(P.id,P.role)).catch(()=>null)]); }catch(e){} if(M.pvp!==P) return;
     try{ loc=JSON.parse(localStorage.getItem(ckKey(P.id))||'null'); }catch(e){}
     const D=(P.doc&&P.doc.drives)||[], ok=c=>c&&c.fk&&c.n0===D.length&&!D.some(d=>d.fk===c.fk);
-    const ck=[doc&&doc.ck,loc].filter(ok).sort((a,b)=>(b.at||0)-(a.at||0))[0]||null;
+    const ck=[doc&&doc.ck,act&&act.ck,loc].filter(ok).sort((a,b)=>(b.at||0)-(a.at||0))[0]||null;
     P.ring=((doc&&doc.drives)||[]).filter(x=>!ck||x.fk!==ck.fk);
     if(ck) return pvpResume(ck,((doc&&doc.drives)||[]).find(x=>x.fk===ck.fk));
     /* (12-11) a kick to you: run it back, or take the touchback or the fair catch */
@@ -382,6 +399,7 @@ function makeMatch(){
     const k=c.pk||{t:'drive'};
     if(k.t==='td') return tdPend(k.body||'');
     if(k.t==='end') return banner({art:'kick',tag:'Head to head',title:'Picking up where you left off',sub:'That drive is over.',btn:'Continue'},()=>after(()=>k.keep?pvpKeep(k.yd):cpuDrive(k.yd,k.kick)));
+    if(M.stop) return after(()=>{});   /* (12-13) the clock ran out on the last play: the half or the game ends, no extra snap */
     view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); toast('Picking up where you left off'); }
   /* the touchdown banner, and going for two */
   /* (12-08) RETURNS AND THE ONSIDE KICK: you run back their kickoffs and punts, and after you score you can kick it onside.
@@ -392,6 +410,7 @@ function makeMatch(){
   /* (12-10) who's back there: your fastest back or receiver, the only man on a return from your team */
   const backT=()=>{ const n=GAME.returner&&GAME.returner(); return n?' '+esc(n)+' is back to return it.':''; };
   function recv(kind,yd){ if(!stOK()) return myDrive(kind==='ko'?25:yd); M.poss='me'; bug(); view('snap'); const P=M.pvp; if(P) pvpInit(kind==='ko'?25:yd);
+    if(P) pvpAct('ret',{kind,y:kind==='ko'?25:yd});
     GAME.ret({kind,at:yd},r=>{ const nm=kind==='ko'?'Kick return':'Punt return', fI=P&&GAME.filmCount&&GAME.filmCount()?{f:(P.fzBase||0)+GAME.filmCount()-1}:{};
       if(r.td){ const body=r.who+' takes the '+(kind==='ko'?'kickoff':'punt')+' back '+r.len+' yards.'; M.score[0]+=6; newDrive(true,0); bug();
         if(P){ P.start=100-r.len; pvpRec({from:100-r.len,to:100,kind:'td',ret:kind,call:nm+' touchdown',sub:body.slice(0,90),...fI}); M.pk={t:'td',body}; pvpCk(); } return tdPend(body); }
@@ -401,7 +420,7 @@ function makeMatch(){
   /* their kickoff to you: run it back, or take the touchback on your 25 */
   function koBanner(o){ if(!stOK()) return banner(o,()=>after(()=>myDrive(25)));
     banner(Object.assign({},o,{sub:o.sub.replace(' Your ball on your 25.',' They kick off to you.'+backT()),btn:'Return it',btn2:'Touchback'}),()=>after(()=>recv('ko')),()=>after(()=>myDrive(25))); }
-  function onside(){ if(M.drill) return drillEnd(); if(!stOK()||!GAME.onside) return cpuDrive(25,KO); view('snap'); const P=M.pvp&&M.pvp.mine?M.pvp:null;
+  function onside(){ if(M.drill) return drillEnd(); if(!stOK()||!GAME.onside) return cpuDrive(25,KO); view('snap'); const P=M.pvp&&M.pvp.mine?M.pvp:null; if(P) pvpAct('onside');
     GAME.onside(r=>{ const y=r.yd; M.poss=r.rec?'me':'cpu'; bug();
       if(P){ pvpRec({from:35,to:y,kind:'onside',rec:!!r.rec,call:r.rec?'Onside kick, recovered':'Onside kick',sub:r.rec?'The kicking team keeps it':'The receiving team has it',...(GAME.filmCount&&GAME.filmCount()?{f:(P.fzBase||0)+GAME.filmCount()-1}:{})});
         M.pk=r.rec?{t:'end',yd:y,keep:true}:{t:'end',yd:100-y}; pvpCk(); }
@@ -418,7 +437,7 @@ function makeMatch(){
       ()=>goTwo(98,2)); }
   /* (12-10) you kick your own extra points on the kick meter, wind and all (user: "i want people kicking them themselves").
      Simming to the end still takes the old 96%. */
-  function patKick(cb){ if(M.simAll||!GAME.pat) return cb(Math.random()<.96); M.pat=true; view('snap'); ddMe(); GAME.pat((good,K)=>{ M.pat=false; cb(good,K); }); }
+  function patKick(cb){ if(M.simAll||!GAME.pat) return cb(Math.random()<.96); if(M.pvp&&M.pvp.mine) pvpAct('pat'); M.pat=true; view('snap'); ddMe(); GAME.pat((good,K)=>{ M.pat=false; cb(good,K); }); }
   /* (user 12-11) how a kick went, so the other side sees it kicked: where the needle stopped, the window and the wind */
   const kkOf=K=>K&&K.pos!=null?{kk:{pos:+(+K.pos).toFixed(3),c:+(+K.c).toFixed(3),w:+(+K.w).toFixed(3),good:!!K.good,wind:K.wind?{x:+(+K.wind.x||0).toFixed(2),y:+(+K.wind.y||0).toFixed(2)}:null}}:{};
   /* THE DAILY DRILL (user 12-08): one drive, late in the 4th, from the same spot for the whole league. It starts at the snap
@@ -657,7 +676,7 @@ function makeMatch(){
         if(M.down>4){ const yd=100-M.yd; M.pk={t:'end',yd}; M.pend=()=>banner({art:'downs',drive:1,tag:'Turnover on downs',title:'Short',sub:`Their ball on ${theirs(yd)}.`,col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(yd))); }
         else { M.pk={t:'drive'}; M.pend=()=>after(()=>{ GAME.regroup(M.yd,M.down,M.togo); ddMe(); },true); } }
       ddMe(); bug(); if(GAME.refresh) GAME.refresh(); if(M.pvp&&M.pvp.mine) pvpCk(); },
-    next(){ if(M.pend){ const p=M.pend; M.pend=null; p(); } },
+    next(){ if(M.pend){ const p=M.pend; M.pend=null; p(); } }, act(kind,o){ pvpAct(kind,o); },
     _recv(k,yd){ recv(k,yd); }, _onside(){ onside(); }, _M(){ return M; }, _dd(){ ddMe(); bug(); },
     punt(){ const H=!!(M.pvp&&M.pvp.mine&&stOK()), net=H?Math.round(40+gauss()*6):Math.round(42+gauss()*5), land=M.yd+net, yd=land>=100?20:100-land, kick=H&&land<100&&yd>=5?{k:'punt',len:net}:null; M.run=false; tick(10); M.pk={t:'end',yd,kick};
       if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:Math.min(100,land),kind:'punt',call:'Punt',sub:net+' yards'}); if(M.pvp&&M.pvp.mine) pvpCk();

@@ -282,7 +282,7 @@ function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement(
   el.className='subs gm show'; $('#ctrl').classList.add('lock');
   const top=t=>'<div class="sb-h"><b>'+t+'</b><button class="lv" id="gm-x" aria-label="Close">✕</button></div>';
   el.innerHTML='<div class="sb-bx">'+(step==='ff'?top('Forfeit?')+'<p class="gm-p">The game ends now as a loss for you, whatever the score.</p><button class="btn gm-ff" id="gm-yes">Forfeit</button><button class="btn" id="gm-no">Keep playing</button>'
-    :step==='leave'?top('Leave?')+'<p class="gm-p">Nothing is sent until the ball changes hands, so this drive starts over when you come back.</p><button class="btn w" id="gm-yes">Leave game</button><button class="btn" id="gm-no">Keep playing</button>'
+    :step==='leave'?top('Leave?')+'<p class="gm-p">Your drive is saved after every play, so you pick up where you left off. Leave in the middle of a play and it counts against you: a lost down, a missed kick, or a touchback on a return.</p><button class="btn w" id="gm-yes">Leave game</button><button class="btn" id="gm-no">Keep playing</button>'
     :top('Game')+'<button class="btn" id="gm-leave">Leave game</button><button class="btn gm-ff" id="gm-ff">Forfeit</button>')+'</div>';
   $('#gm-x').onclick=close; const no=$('#gm-no'); if(no) no.onclick=close;
   const lv=$('#gm-leave'); if(lv) lv.onclick=()=>{ if(P.mine) return gameMenu('leave'); close(); pvpLeaveNow(); };

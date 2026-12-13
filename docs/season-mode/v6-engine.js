@@ -1291,7 +1291,7 @@ function makeGame(){
     dd.filter(p=>p.pos==='DL').forEach((p,i)=>put(p,x0+(i-1.5)*1.3,.95,'stance','down'));
     const ds=[[-3.25,1],[3.25,1],[-4.6,1.1],[4.6,1.1],[.2,6.4],[6,1.4]]; dd.filter(p=>p.pos!=='DL').forEach((p,i)=>{ const q=ds[i]||[(i%2?1:-1)*7,1.5]; put(p,x0+q[0],q[1],'stance','down'); });
     K.base=S.P.map(p=>[p,p.x,p.y]); }
-  function fgStart(d,pat,rep){ if(S.phase!=='pre'||S.kick) return; const old=document.getElementById('fgm'); if(old) old.remove();
+  function fgStart(d,pat,rep){ if(S.phase!=='pre'||S.kick) return; if(!pat&&!rep&&!FP&&typeof MATCH!=='undefined'&&MATCH.act) MATCH.act('fg',{d}); const old=document.getElementById('fgm'); if(old) old.remove();
     /* (user 12-11) a kick ends the clip still recording: the extra point is set and started in one step, so the recorder never
        saw the set-up and the touchdown's clip ran on through the kick (the other side then saw it overhead, then in the kick view) */
     if(REC) recEnd();
@@ -2472,7 +2472,8 @@ function makeGame(){
   function manAtSnap(){ if(S.runCall) return; const D=S.P.filter(d=>d.side==='d'&&!d.down&&d.role==='man'&&d.pos!=='CB'&&d.man&&/^(TE|RB)$/.test(d.man.pos));
     if(D.length===2){ const [a,b]=D.slice().sort((p,q)=>p.x-q.x), lo=a.man.x<=b.man.x?a.man:b.man; if(a.man!==lo){ const m=a.man, c=a.cush; a.man=b.man; a.cush=b.cush; b.man=m; b.cush=c; } }
     const RB=S.RB; if(S.look==='blitz'&&RB&&RB.route&&!S.P.some(d=>d.side==='d'&&d.man===RB)){ const l=S.LB.filter(d=>!d.down).sort((a,b)=>Math.abs(a.x-RB.x)-Math.abs(b.x-RB.x))[0]; if(l){ l.role='man'; l.man=RB; l.cush=1.6; l.gap=null; } } }
-  function snap(){ manAtSnap(); S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); if(S.read) hint(S.read.kind==='read'?'Read the end: tap to keep it, or let the back have it':PLAYS[S.call].rpo.tip); }
+  function snap(){ manAtSnap(); if(!FP&&typeof MATCH!=='undefined'&&MATCH.act) MATCH.act('snap');   /* (12-13) head to head: leaving mid-play counts it as a lost down */
+    S.t=0; S.setT={under:.8,pistol:.65}[S.form]||.55; S.qThrow=null; S.phase='live'; buttons(); hint(S.runCall?'':'Tap to lob it · hold to zip it'); if(S.read) hint(S.read.kind==='read'?'Read the end: tap to keep it, or let the back have it':PLAYS[S.call].rpo.tip); }
   /* HOW A MAN IN MOTION GETS GOING (user 12-06: they took too long to get going): he steps off at a fifth of his pace and
      is up to it in under half a second, easing in, then holds it. (v1028 eased him up over the whole motion from half his
      average speed: on the long ones that was three seconds of jogging.) motPace: the play's pace, never faster than he can
