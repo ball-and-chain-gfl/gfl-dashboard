@@ -2377,6 +2377,7 @@ function makeGame(){
   function filmEnd(done){ const Q=FP; if(!Q) return; FP=null; if(Q.swap) setKits(Q.k0.o,Q.k0.d);
     /* (12-11) a return's or an onside kick's film leaves its state behind: the live loop must not go on running it */
     if(S.ret){ S.ret=null; if(S.phase==='ret') S.phase='done'; }
+    if(!S.kick){ const cl=document.getElementById('calls'); if(cl) cl.style.visibility=''; }   /* (12-13) and the plays it hid come back */
     if(Q.onEnd) Q.onEnd(done); }
   let last=0;
   /* THE CAMERA PULLS BACK while you're choosing a throw (and before the snap), far enough to keep every receiver and the
@@ -2399,6 +2400,10 @@ function makeGame(){
     requestAnimationFrame(loop); }
   function buttons(){
     if(S.phase==='kick'||S.phase==='ret'){ $('#acts').innerHTML=''; return; }
+    /* (user 12-13: the plays were gone at the snap in head to head) a kick or a return hides the plays, and only a reset that
+       still saw that kick or return brought them back; a replay in between (a clip, their drive) forgets the return, so the
+       next drive had no plays to pick. Whenever the buttons are drawn and no kick or return is running, the plays show. */
+    if(!S.kick&&!S.ret){ const cl=document.getElementById('calls'); if(cl&&cl.style.visibility==='hidden') cl.style.visibility=''; }
     const pre=S.phase==='pre', live=S.phase==='live'||S.phase==='motion', done=S.phase==='done', qbHas=live&&S.ball.holder===S.QB&&!S.runCall, choose=pre||S.phase==='regroup';
     /* Run or Pass, then that side's four for this down */
     const subs=typeof subsAvail==='function'&&subsAvail();
