@@ -1028,7 +1028,7 @@ function makeGame(){
            back has the ball, then comes downhill (sooner the better he plays the run). That's the run's reward for reading him */
         else if(S.read&&S.read.C===p&&p.role==='window'&&carrier&&carrier===S.RB&&t<(S.handT||0)+0.7+0.25*(1-Df(p,'stop'))){ [tx,ty]=winPt(p); vmax*=.85; }
         else if(carrier&&(!S.runCall||p.role==='scrape'||(carrier===S.QB&&!(S.read&&S.read.kept))||(p.role==='read'&&!p.crash&&(carrier===QB||t>=(S.handT||0)+.3))||carrier.y>.5||t>=(S.handT||0)+(p.reactR||p.react||.25)+({deep:.26,zone:.15,man:.18}[p.role]??.04)+(S.jfake||(S.rev&&S.rev.done)||(S.read&&S.read.kept)?.3:0)+(S.read&&S.read.C===p&&p.bites===false?.6:0))){ const lead=Math.min(1.1,dist(p,carrier)/p.vmax); tx=carrier.x+carrier.vx*lead; ty=carrier.y+carrier.vy*lead; }
-        else if(ballAir&&t-ballAir.t0>(p.react||.25)*(ballAir.to.y<p.y&&ballAir.to.y<8&&p.pos!=='DL'?.5:p.role==='zone'||p.rally?.66:.8)){ tx=ballAir.to.x; ty=ballAir.to.y; vmax=p.vmax*((p.role==='zone'||ballAir.to.y<p.y&&ballAir.to.y<8)&&Math.hypot(ballAir.to.x-p.x,ballAir.to.y-p.y)<9?1.06:1.04); }   /* a short one thrown in front of him he sees early (user 11-25) */
+        else if(ballAir&&t-ballAir.t0>(p.react||.25)*((ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'?.5:p.role==='zone'||p.rally?.66:.8)){ tx=ballAir.to.x; ty=ballAir.to.y; const drv=(ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'; vmax=p.vmax*(drv||(p.role==='zone'&&Math.hypot(ballAir.to.x-p.x,ballAir.to.y-p.y)<9)?1.06:1.04); if(drv) p.drive=t; }   /* a short one thrown in front of him he sees early (user 11-25); (user 12-13) any ball landing in front of him, at any depth (the comeback against an off man), and the nearest man to the ball: he sees it early and DRIVES on it (half again as quick to full speed, below) */
         /* (12-08) THE READ END, left unblocked: down the line at the back, or he stays home on the edge, waiting for the QB */
         else if(p.role==='read'){ const R=S.RB, sd=Math.sign(p.rx0)||1, P=PLAYS[S.call].path, q=P[Math.min(P.length-1,(R.mi||0)+1)], mx=R.x*.4+q[0]*.6+sd*.3, my=R.y*.4+q[1]*.6+.4;
           if(t<.12){ tx=p.x; ty=p.y-.15; vmax*=.4; }
@@ -1107,6 +1107,9 @@ function makeGame(){
       /* the ball carrier bursts: he gets up to speed quicker than the men chasing him */
       if(p===carrier&&carrier!==QB){ const a0=p.acc; p.acc=a0*1.2*(p.burst&&t<p.burst?1.35:1); steer(p,tx,ty,dt,vmax); p.acc=a0; }
       else if(p.cutUntil&&t<p.cutUntil&&p.route){ const a0=p.acc; p.acc=a0*(p.cutK||1); steer(p,tx,ty,dt,vmax); p.acc=a0; }
+      else if(p.drive===t){ const a0=p.acc; p.acc=a0*1.5; steer(p,tx,ty,dt,vmax); p.acc=a0; }   /* (user 12-13) the drive: plants and goes, half again as quick to full speed. Replays of 233 real manager throws (40 each):
+         caught 63.7% -> 58.6%, the ball short of a man with his defender off in front 71.5% -> 61%, picks 1.0% -> 2.1%; a slower ball
+         instead barely touched those (15% slower: 60.4%, the off-man throw unchanged; it took 50% slower to move it, 53% overall) */
       else steer(p,tx,ty,dt,vmax);
       p.x+=p.vx*dt; p.y+=p.vy*dt;
       if(S.home&&(S.home.rain||S.home.snow)&&!p.down&&t>(p.stepT||0)&&Math.hypot(p.vx,p.vy)>2.8){ p.stepT=t+.13+Math.random()*.05; burst(p.x+(Math.random()-.5)*.3,p.y,S.home.snow?8:7,{foot:1,cols:S.home.snow?['#ffffff','#ffffff','#eef4fa']:['#3d86e0','#2f74cc','#5b9cec'],sp:2.2,vz:S.home.snow?2.6:3.2,g:9,life:.55,s:S.home.snow?4:3}); }
@@ -1899,7 +1902,9 @@ function makeGame(){
     const moving=Math.hypot(QB.vx,QB.vy)>2.2, style=rush<1.6?'jump':moving?'run':power>.7?'quick':power<.3?'lob':'standard', iv={quick:.06,lob:.13,run:.08,jump:.09,standard:.1}[style];
     /* a lob hangs: half again as long in the air and high enough to clear the men underneath; a bullet gets there in two thirds of the time, flat */
     const dur=(.22+d2*.03)*(1.45-.8*power)*(1.32-arm*.6)*(rocket?RK:1), arcT=Math.max(.8,d2*(.34-.28*power)), arc=arcT*(rocket?.6:laser?.3:1);   /* a Rocket flies flatter and a Laser flatter still, to look it; the hands at the line still go by the plain arc (arcT), so neither is batted down more */
-    S.ball.air={from:{x:QB.x,y:QB.y},to,aim:aim2,t0:S.t+iv,dur,d:d2,arc,arcT,power,rocket,laser,tgt:laser?tg:null}; S.ball.holder=null; S.thrown=true;
+    /* (user 12-13) THE NEAREST MAN PLAYS THE BALL: the free defender closest to where it will land, if he is within 5 yds, breaks on it at once */
+    const nearI=(()=>{ let bi=-1, bd=5; S.P.forEach((p,i)=>{ if(p.side!=='d'||p.pos==='DL'||p.down||(p.lockedBy&&dist(p,p.lockedBy)<1.6)) return; const dd=dist(p,to); if(dd<bd){ bd=dd; bi=i; } }); return bi; })();
+    S.ball.air={from:{x:QB.x,y:QB.y},to,aim:aim2,t0:S.t+iv,dur,d:d2,arc,arcT,power,rocket,laser,tgt:laser?tg:null,nearI}; S.ball.holder=null; S.thrown=true;
     if(rocket){ pop('Rocket',SPEC_COL,QB,0,true); burst(QB.x,QB.y,10,{cols:['#FFE08A','#FFB020','#E8471C'],sp:3,vz:1,z:1.4,g:2,life:.35,s:3}); } if(laser) pop('Laser',SPEC_COL,QB,.2,true);
     QB.state='throw'; QB.throw0=S.t; QB.throwIv=iv; QB.throwStyle=style; QB.until=S.t+iv*4; if(style==='run') QB.facing=QB.vx>=0?'right':'left'; buttons(); hint('');
   }
@@ -1934,7 +1939,7 @@ function makeGame(){
        better at the ball, not who got there first. The receiver can reach 1.375-2.075 yds (his hands), a defender 1-1.35 (his
        ball hawk). Both in reach is a jump ball: at the same spot two 99s give the receiver about 55%, the defender a pick
        about 13%, the rest knocked away. Each yard nearer the spot is worth a lot. */
-    const d=def&&def[0], hw=d?Df(d,hawkOf(d)):0, Rd=1.0+hw*.35, rIn=!!off&&od<=R+.3, dIn=!!d&&dd<=Rd, dd2=defs[1]&&defs[1][0], hw2=dd2?Df(dd2,hawkOf(dd2)):0;
+    const d=def&&def[0], hw=d?Df(d,hawkOf(d)):0, Rd=1.25+hw*.35,   /* (user 12-13) reach 1.25 + hawk (was 1.0): a man a step off contests it */ rIn=!!off&&od<=R+.3, dIn=!!d&&dd<=Rd, dd2=defs[1]&&defs[1][0], hw2=dd2?Df(dd2,hawkOf(dd2)):0;
     if(!rIn&&!dIn) return end('Incomplete','Nobody near it.','inc',0,to);
     const r=off?off[0]:null, hands=r?(.9+A(r,HANDS[r.pos]??2)*.085)*(S.home&&S.home.rain?.965:1):0, ct=r?(CONT[r.pos]!=null?A(r,CONT[r.pos]):r.pos==='RB'&&r.a?RB_JUMP:rh):0,   /* (12-10) no back wins a jump ball: every one plays it like a 60 */ dbl=dIn&&d2<1.6;
     /* (12-11, user: contested was "half priced") A WR's or TE's contested skill owns every ball a defender can reach: it
