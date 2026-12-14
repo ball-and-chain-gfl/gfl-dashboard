@@ -268,7 +268,7 @@ const tagLook=w=>{ if(!w||w.id==null) return null; if(typeof POOL==='undefined'|
 const tagOf=w=>!w?null:(typeof isPurp==='function'&&isPurp(w))?'Gabe':(w.tag||tagLook(w)||null);
 function tagPlate(tag,col,px){ const k=tag+'|'+col+'|'+px, e=TAGP[k]; if(e) return e.cv; const body=window.TAG_ICONS&&TAG_ICONS[tag]; if(!body) return null;
     const o=TAGP[k]={cv:null}, im=new Image();
-    im.onload=()=>{ const dp=Math.min(2,devicePixelRatio||1), d=Math.max(8,Math.round(px*dp)), n=Math.max(1,Math.round(dp)), c=document.createElement('canvas'); c.width=c.height=d; const x=c.getContext('2d');
+    im.onload=()=>{ const dp=Math.min(2,devicePixelRatio||1), d=Math.max(8,Math.round(px*dp)), n=Math.max(1,Math.round(dp)), c=document.createElement('canvas'); c.width=c.height=d; const x=c.getContext('2d',{willReadFrequently:true});   /* off the graphics chip, so a graphics reset can't wipe it (12-13) */
       x.fillStyle=col; x.fillRect(n,0,d-2*n,d); x.fillRect(0,n,d,d-2*n); const pad=Math.round(d*.15); x.drawImage(im,pad,pad,d-2*pad,d-2*pad); o.cv=c; };
     im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#0E1013" stroke="#0E1013" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>');
     return null; }
@@ -2598,6 +2598,11 @@ function makeGame(){
   fw.addEventListener('pointercancel',()=>{ S.hold=null; S.drawR=null; });
   function sitOnly(yd,down,togo){ if(S.nextBF!=null){ BF=S.nextBF; S.nextBF=null; } FC=-BF; S.phase='pre'; S.yd=yd; S.down=down; S.togo=togo; S.goal=100-yd; S.fourth=down===4; S.hand={pass:deal('pass'),run:deal('run')}; S.call=S.hand[S.kind][0]; reset(); }
   addEventListener('resize',()=>size());
+  /* (12-13, a friend on Android: "players disappeared, could only see the rings") when the phone resets its graphics
+     (switching apps, low memory) every picture kept on the graphics chip comes back blank and the field comes back with
+     none of its settings. So when it comes back: sized again (or it is drawn at half size in the top corner) and the
+     players' and tackles' pictures dropped, to be painted again as they are next drawn (a moment's work) */
+  cv.addEventListener('contextrestored',()=>{ size(); if(typeof SPR!=='undefined') SPR.clear(); if(window.paintedFlush) paintedFlush(); });
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });

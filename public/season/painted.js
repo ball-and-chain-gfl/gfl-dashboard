@@ -1136,6 +1136,8 @@ function scenePic(k,si,kind,role,i,view,tilt){ const c=KIT[k], e=sceneBase(kind,
   if(!by){ const live=new Set(Object.values(KIT)); for(const q of [...SIMG.keys()]) if(!live.has(q)) SIMG.delete(q); by=new Map(); SIMG.set(kk,by); }
   const ik=e.key+'|'+si; let img=by.get(ik); if(!img){ img=P.color(e.pic,c,SKIN[si]); by.set(ik,img); }
   return {pts:e.pts,hR:e.hR,hL:e.hL,img}; }
+/* (12-13) after a graphics reset the tackle pictures kept here are blank: the field drops them to be painted again */
+window.paintedFlush=()=>SIMG.clear();
 /* (12-11, user: "we have the ability to have 45-degree angles") a man in a scene can turn his whole body: a keyframe's turn
    (its 15th number) in eighths of a circle to his right, minus to his left, up to a quarter turn, swaps his picture for the
    three-quarter or the square-on one. Side on, to his right opens him to us. Side on the man behind is behind him, from

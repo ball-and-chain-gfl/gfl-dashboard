@@ -342,7 +342,7 @@ function drawBall(ctx,x,y,lift,s,ang,noShadow){ s=s||1; const k=((Math.round((an
 /* the site's dot fields on a canvas: one dot per cell, anchored where the caller says so they move with the field */
 const DPRg=Math.min(2,devicePixelRatio||1), PATS={};
 function dotFill(ctx,col,step,ax,ay){ const key=col+'|'+step; let p=PATS[key];
-  if(!p){ const c=document.createElement('canvas'); c.width=c.height=Math.round(step*DPRg); const x=c.getContext('2d'); x.fillStyle=col; x.beginPath(); x.arc(c.width/2,c.height/2,.8*DPRg,0,P2); x.fill(); p=PATS[key]=x.createPattern(c,'repeat'); }
+  if(!p){ const c=document.createElement('canvas'); c.width=c.height=Math.round(step*DPRg); const x=c.getContext('2d',{willReadFrequently:true});   /* off the graphics chip (12-13) */ x.fillStyle=col; x.beginPath(); x.arc(c.width/2,c.height/2,.8*DPRg,0,P2); x.fill(); p=PATS[key]=x.createPattern(c,'repeat'); }
   p.setTransform(new DOMMatrix().translate(ax||0,ay||0).scale(1/DPRg)); return p; }
 
 /* ═══ TWO-MAN SCENES ═══
