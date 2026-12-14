@@ -971,7 +971,7 @@ function makeGame(){
           if(dist(p,D)<.85&&dist(D,c)>1.2){ p.refit=true; const e={o:p,d:D,lev:-.35,ax0:D.x,push:Math.sign(D.x-(S.holeX||0))||1,re:true}; D.shed=false; D.blocked=true; p.blocking=D; S.eng.push(e); } }
         else if(p.pos==='QB'&&S.phase==='live'&&hold===p&&!S.scram&&carrier!==p&&(!S.runCall||PLAYS[S.call].qb)&&!(S.qbDash&&t<S.qbDash.until)&&(()=>{ const fr=S.P.filter(d=>d.side==='d'&&!d.down&&(d.shed||!d.blocked)&&dist(d,p)<3.4); if(!fr.length) return false;
             const th=fr.sort((a,b)=>dist(a,p)-dist(b,p))[0], dx=p.x-th.x, dy=p.y-th.y, d=Math.hypot(dx,dy)||1, side=Math.abs(dx)>.15?Math.sign(dx):(p.x>=0?1:-1), base=Math.max(PLAYS[S.call].qb?-4.9:S.scr?-8:-6.5,-4.5-Math.min(t,1.2)*2.4);
-            tx=clamp(p.x+side*2.6+dx/d*.6,-6,6); ty=clamp(p.y+Math.min(0,dy/d)*1.2,base-1.6,base+1); vmax=Math.min(p.vmax*.75,th.vmax*.9); return true; })()){ }
+            tx=clamp(p.x+side*2.6+dx/d*.6,FC-SIDE+1,FC+SIDE-1); ty=clamp(p.y+Math.min(0,dy/d)*1.2,base-1.6,base+1); vmax=Math.min(p.vmax*.75,th.vmax*.9); S.qbHome=p.x; return true; })()){ }   /* (user 12-14: "stays within 6 yards of the middle of the field" "this should never have been the case") no pocket limit, only the sidelines; once he has slid he sets up where he is, not back over the ball */
         /* (12-10) THE QB'S FAKE (user: 'they should run their designated route even after they decide hand it off, right now
            they just stand there'): on a zone read he hands off and runs his keep path all the way out, then eases up */
         else if(p.pos==='QB'&&S.read&&S.read.kind==='read'&&S.read.done&&!S.read.kept&&carrier&&carrier!==p){ const K=PLAYS[S.call].read.keep, q=K[p.kmi||0];
@@ -1169,7 +1169,7 @@ function makeGame(){
       else if(esc){ r.escTried=true; dive(r,QB); r.state='down'; r.down=true; r.missed=true; r.upAt=t+1.6; r.vx=r.vy=0; pop('Escaped','#4C9EFF',QB,.3);
         let L=0,R=0; S.P.forEach(d=>{ if(d.side!=='d'||d.down||d===r) return; const dd=dist(d,QB); if(dd>6) return; const w=6-dd; if(d.x<QB.x) L+=w; else R+=w; });
         const dir=Math.abs(L-R)<.5?(Math.sign(QB.x-r.x)||(Math.random()<.5?-1:1)):(L>R?1:-1);
-        S.qbDash={x:clamp(QB.x+dir*3.6,FC-SIDE+2,FC+SIDE-2),y:QB.y+.3,until:t+.65}; S.qbSafe=t+1.1; QB.vx=dir*QB.vmax*1.4; QB.vy=.2; QB.facing=dir>0?'right':'left'; dust(QB,8,-dir*2.5); }
+        S.qbDash={x:clamp(QB.x+dir*3.6,FC-SIDE+2,FC+SIDE-2),y:QB.y+.3,until:t+.65}; S.qbSafe=t+1.1; if(!PLAYS[S.call].roll) S.qbHome=S.qbDash.x;   /* (12-14) he sets up where he escaped to, as after a Houdini; a rollout carries on with his roll */ QB.vx=dir*QB.vmax*1.4; QB.vy=.2; QB.facing=dir>0?'right':'left'; dust(QB,8,-dir*2.5); }
       else if(r){ r.escTried=true; const head=(r.vy*QB.vy+r.vx*QB.vx)<-1, k=Math.random(); fx(r,QB,r.y<QB.y-.3?(k<.5?'tackle':k<.8?'sling':'shoe'):k<.5?'tackle':(head&&k<.8)||k<.72?'hit':k<.82?'wrap':k<.91?'sling':'shoe');
         if(QB.y<=-S.yd) return end('Safety','Sacked in his own end zone. Two points to them.','safety',0);
         if(Math.random()<(.05+Dn(r,hawkOf(r))*.08+(1-A(QB,3))*.05)*(S.home&&(S.home.rain||S.home.snow)?1.5:1)){   /* a wet ball comes loose more: rain or snow, 1.5x */ const spot=fumble(QB); pop('Strip sack','#D9325E',QB);
