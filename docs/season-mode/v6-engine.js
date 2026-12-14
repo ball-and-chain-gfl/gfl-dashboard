@@ -879,6 +879,7 @@ function makeGame(){
     /* (12-08) planted and right round, low, through every way he can face (the painted spin move plays by its own clock) */
     else if(q.name==='spin'){ a.state='spinMove'; a.ph+=dt*14; at(1.0*k,.35*Math.sin(k*Math.PI)); a.facing=['up','upRight','right','downRight','down','downLeft','left','upLeft','up'][Math.min(8,Math.floor(k*9))]; whiff(); }
     else if(q.name==='hurdle'){ at(1.9*k,0); a.state='hurdle'; a._st0=S.t-(k<.2?0:k<.75?.15:.45); a.facing=side; a.lift=Math.sin(Math.PI*k)*24; whiff(); }
+    if(a===S.QB&&S.ball.holder===a&&S.carrier!==a){ const lim=SIDE-.6; a.x=clamp(a.x,FC-lim,FC+lim); }   /* (user 12-14) the Houdini spin near the sideline: it stops at the line, as his escapes and slides do */
     if(t>=q.dur){ a.seqd=b.seqd=false; a.lift=0; a.state='run'; a.vx=q.ux*q.sp; a.vy=q.uy*q.sp; a.path=null;
       b.fxd=false; b.down=true; b.missed=true; b.upAt=S.t+(SEQ[q.name].down||1.1); if(b.state!=='downB') b.state='down';
       if(SEQ[q.name].spec){ const ds=sceneDir(q.sdir), v=q.sdir==='up'||q.sdir==='down', sp=Math.max(q.sp,a.vmax*.85); if(v){ a.vx=(q.L||1)*ds*.25*sp; a.vy=ds*.97*sp; } else { a.vx=ds*sp; a.vy=0; } specAfter(q.name,a,b); }
@@ -921,7 +922,7 @@ function makeGame(){
     if(!name) return false; const X={juke:'xJuke',hurdle:'xHurdle'}[name]; if(X&&sp&&Math.random()<sp[X]) name=X; startSeq(name,c,p); return true; }
   function update(dt){
     S.t+=dt; const t=S.t, QB=S.QB, carrier=S.carrier;
-    if(S.qThrow&&t>=(S.setT||0)){ const q=S.qThrow; S.qThrow=null; if(S.phase==='live'&&S.ball.holder===QB&&(!S.runCall||S.rpoPull)&&carrier!==QB){ let px=q.px, py=q.py; if(q.r&&!q.r.down){ const l=leadOf(q.r,q.power); [px,py]=toS(l.x,l.y); } throwTo(px,py,q.power); } }
+    if(S.qThrow&&t>=(S.setT||0)){ const q=S.qThrow; S.qThrow=null; if(S.phase==='live'&&S.ball.holder===QB&&(!S.runCall||S.rpoPull)&&carrier!==QB){ let px=q.px, py=q.py; if(q.r&&!q.r.down){ const l=leadOf(q.r,q.power); [px,py]=toS(l.x,l.y); } throwTo(px,py,q.power,q.r&&!q.r.down?q.r:null); } }
     if(S.seq) runSeq(dt);
     if(S.rpoAt!=null&&t>=S.rpoAt&&S.phase==='live'&&S.ball.holder===QB) rpoGo();
     if(S.ps) runPs();
@@ -1136,6 +1137,7 @@ function makeGame(){
          instead barely touched those (15% slower: 60.4%, the off-man throw unchanged; it took 50% slower to move it, 53% overall) */
       else steer(p,tx,ty,dt,vmax);
       p.x+=p.vx*dt; p.y+=p.vy*dt;
+      if(p===QB&&hold===p&&carrier!==p){ const lim=SIDE-.6; if(p.x-FC>lim){ p.x=FC+lim; if(p.vx>0) p.vx=0; } else if(FC-p.x>lim){ p.x=FC-lim; if(p.vx<0) p.vx=0; } }   /* (user 12-14: "if the qb escapes out of bounds they are allowed to come back in") while he holds the ball and the game is moving him (an escape, a slide) he never crosses the sideline; once you scramble, out of bounds ends it as for any runner */
       if(S.home&&(S.home.rain||S.home.snow)&&!p.down&&t>(p.stepT||0)&&Math.hypot(p.vx,p.vy)>2.8){ p.stepT=t+.13+Math.random()*.05; burst(p.x+(Math.random()-.5)*.3,p.y,S.home.snow?8:7,{foot:1,cols:S.home.snow?['#ffffff','#ffffff','#eef4fa']:['#3d86e0','#2f74cc','#5b9cec'],sp:2.2,vz:S.home.snow?2.6:3.2,g:9,life:.55,s:S.home.snow?4:3}); }
       const sp=Math.hypot(p.vx,p.vy); if(p===carrier&&S.cut&&t<S.cut.until+.12) p.facing=p.vy>=-.5?'up':'down';
       if(p.mir&&t<p.mir&&p.mirC) p.facing=p.y>=p.mirC.y?'down':'up';   /* the shuffle: square to the runner */
@@ -1899,20 +1901,20 @@ function makeGame(){
     let t=fl(Math.hypot(r.x-QB.x,r.y-QB.y)), q=null;
     for(let i=0;i<2;i++){ const ahead=routeAt(r,S.t+t), lag={x:ahead.x-(ahead.x-r.x)*.08,y:ahead.y-(ahead.y-r.y)*.08}; q=r.route&&!S.carrier?lag:{x:r.x+r.vx*t,y:r.y+r.vy*t}; t=fl(Math.hypot(q.x-QB.x,q.y-QB.y)); }
     return q; }
-  function throwTo(px,py,power){
+  function throwTo(px,py,power,want){   /* want: the man you threw to (let go in his ring, the RPO man), if any */
     if(S.phase!=='live'||S.ball.holder!==S.QB||(S.runCall&&!S.rpoPull)) return; if(power==null) power=.5;
     /* HE HAS TO HAVE THE BALL FIRST (user 11-25: throws were going out before the QB had dropped): the snap gets to him and he
        sets his feet, .55 s in the gun, .65 in the pistol, .8 under centre, before anything comes out. Tap sooner and he throws
        the moment he's set, to the same man if you aimed at one. */
     if(S.t<(S.setT||0)){ const at=toY(px,py), r=S.rec.filter(q=>q.route&&!q.down).map(q=>{ const l=leadOf(q,power); return [q,Math.hypot(l.x-at.x,(l.y-at.y)*1.4)]; }).sort((a,b)=>a[1]-b[1])[0];
-      S.qThrow={px,py,power,r:r&&r[1]<catchR(r[0])+1.2?r[0]:null}; return; }
+      S.qThrow={px,py,power,r:want&&!want.down?want:r&&r[1]<catchR(r[0])+1.2?r[0]:null}; return; }
     const QB=S.QB, aim=toY(px,py), d=Math.hypot(aim.x-QB.x,aim.y-QB.y);
     const rush=Math.min(...S.P.filter(p=>p.side==='d'&&(p.shed||!p.blocked)).map(p=>dist(p,QB)),99);
     /* accuracy sets how far a throw strays; arm keeps long ones on line and gets them there sooner; pressure costs less the better he escapes */
     const arm=A(QB,0), acc=A(QB,1), zone=1.9*((1.5-acc*1.4)*(.3+d/20)+(1-arm)*Math.max(0,d-18)/18*.9)+(rush<2.5?1.1*KNOB('pressK',1)*(1-KNOB('pressEsc',0)*A(QB,3)):0);   /* QB RATINGS. Arm: how fast it gets there (scaling what the zip meter asks for). Accuracy: how far it lands from where you tapped, further on a long throw. Escape: slipping a rusher. Legs: scrambling. */
     /* THE LANDING ZONE: a circle around where he aimed, as big as his accuracy (and, deep, his arm) and a rusher in his face
        make it; the ball is as likely to come down anywhere in it as anywhere else. A great QB's circle is a dot. */
-    S.tgt=S.rec.filter(r=>!r.down).sort((a,b)=>Math.hypot(a.x-aim.x,a.y-aim.y)-Math.hypot(b.x-aim.x,b.y-aim.y))[0]||null;
+    S.tgt=want&&!want.down?want:S.rec.filter(r=>!r.down&&!r.climb&&!['wall','stalk','block','lead','protect'].includes(r.role)).sort((a,b)=>Math.hypot(a.x-aim.x,a.y-aim.y)-Math.hypot(b.x-aim.x,b.y-aim.y))[0]||null;   /* (12-14: the user zipped balls behind receivers and nobody reacted) the man it is thrown to is the one whose ring you let go in; a ball to open grass goes to the nearest man who can go for it, never a blocker. Before, it was whoever stood nearest the spot: on a lead throw someone else 15-25% of the time, sometimes the back staying in to block */
     /* (12-11, user) ROCKET (arm 90+): a zip only; it gets there in about six tenths of the time, on fire. LASER (accuracy
        90+): it lands exactly where he aimed and follows his man (up to 2.5 yds); if his man can reach it, he catches it, every
        time (user 12-11: that adds, so it is 3% at 90 to 7.5% at 99). A Rocket is one throw in 25 at 90 to one in 10 at 99, only on a ball thrown to a man (at his lead): a rocket is led again
@@ -2576,7 +2578,7 @@ function makeGame(){
   function rpoPass(){ S.read.done=true; S.read.pulled=true; S.rpoPull=true; S.handT=S.t; S.RB.role='fake'; hint(''); }
   function rpoPull(){ const r=S.read.r; S.read.done=true; S.read.pulled=true; S.rpoPull=true; S.handT=S.t; S.setT=S.t; S.RB.role='fake';
     S.rpoAt=Math.max(S.t+.18,PLAYS[S.call].rpo.at||.6); hint(''); }
-  function rpoGo(){ const r=S.read.r; S.rpoAt=null; if(r.down) return; const l=leadOf(r,.85), [px,py]=toS(l.x,l.y); throwTo(px,py,.85); }
+  function rpoGo(){ const r=S.read.r; S.rpoAt=null; if(r.down) return; const l=leadOf(r,.85), [px,py]=toS(l.x,l.y); throwTo(px,py,.85,r); }
   /* (user 12-11/12) THE SHUFFLE: a juke no longer beats every man in front of him by itself. The moment he cuts, each free
      defender within 3.5 yards in front of him (not on a block, not down, not diving, not already beaten) gets the juke's own odds,
      his elusiveness against that man's tackling (99 v 99 a coin flip). The man who wins slides with him (a plant, square to
@@ -2610,15 +2612,15 @@ function makeGame(){
       if(!D.moved&&Math.hypot(px-D.px,py-D.py)<12) return; const w=toY(px,py), L=D.pts[D.pts.length-1]; if(Math.hypot(w.x-L[0],w.y-L[1])>.3){ D.pts.push(inb(w.x,w.y)); D.moved=true; } return; }
     if(!S.hold) return; const r=cv.getBoundingClientRect(); S.hold.px=e.clientX-r.left; S.hold.py=e.clientY-r.top; });
   /* let go inside a receiver's lead ring and the ball is thrown to the middle of it; accuracy still decides where it lands */
-  function holdAim(h,pw){ const at=toY(h.px,h.py); let px=h.px, py=h.py, best=1e9;
-    S.rec.forEach(r=>{ if(!r.route||r.down) return; const q=leadOf(r,pw), d=Math.hypot(q.x-at.x,(q.y-at.y)*1.4); if(d<catchR(r)+.35&&d<best){ best=d; [px,py]=toS(q.x,q.y); } });
-    return [px,py]; }
+  function holdAim(h,pw){ const at=toY(h.px,h.py); let px=h.px, py=h.py, best=1e9, who=null;
+    S.rec.forEach(r=>{ if(!r.route||r.down) return; const q=leadOf(r,pw), d=Math.hypot(q.x-at.x,(q.y-at.y)*1.4); if(d<catchR(r)+.35&&d<best){ best=d; [px,py]=toS(q.x,q.y); who=r; } });
+    return [px,py,who]; }
   fw.addEventListener('pointerup',()=>{ const D=S.drawR; if(D){ S.drawR=null; const p=D.p; let len=0; D.pts.forEach((q,i,a)=>{ if(i) len+=Math.hypot(q[0]-a[i-1][0],q[1]-a[i-1][1]); });
       if(!D.moved||len<2){ S.selR=S.selR===p?null:p; return; }
       p.route=rdp(D.pts,.6).slice(1).slice(0,10).map(([x,y])=>[+(x-p.x).toFixed(2),+(y-p.y).toFixed(2)]); p.custom=true; p.role=null; p.leg=0; p.seg=undefined; p.rdelay=0;
       if(S.mot&&S.mot.p===p) S.mot=null; S.selR=null; return; }
     const h=S.hold; S.hold=null; if(!h||S.phase!=='live'||S.ball.holder!==S.QB) return; const pw=clamp((performance.now()-h.t0)/750,0,1);
-    const [px,py]=holdAim(h,pw); throwTo(px,py,pw); });
+    const [px,py,who]=holdAim(h,pw); throwTo(px,py,pw,who); });
   fw.addEventListener('pointercancel',()=>{ S.hold=null; S.drawR=null; });
   function sitOnly(yd,down,togo){ if(S.nextBF!=null){ BF=S.nextBF; S.nextBF=null; } FC=-BF; S.phase='pre'; S.yd=yd; S.down=down; S.togo=togo; S.goal=100-yd; S.fourth=down===4; S.hand={pass:deal('pass'),run:deal('run')}; S.call=S.hand[S.kind][0]; reset(); }
   addEventListener('resize',()=>size());
@@ -2630,7 +2632,7 @@ function makeGame(){
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
-  return { _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); },
+  return { _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); },
     returner(){ const r=retPick(); return (r&&r.w&&r.w.n)||''; },
     /* (12-10) the extra point on the kick meter: from their 15, the ball in the middle; cb(good) when it lands */
     pat(cb){ BF=0; S.nextBF=null; S.kick=null; sitOnly(85,1,10); fgStart(S.goal+17,cb); }, regroup, refresh(){ buttons(); },
