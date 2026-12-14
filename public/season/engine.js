@@ -2584,7 +2584,7 @@ function makeGame(){
     for(const p of S.P){ if(p.side!=='d'||p.pos==='DL'||p.down||p.state==='dive'||(p.missed&&t<(p.upAt||0))) continue;
       if((p.lockedBy&&dist(p,p.lockedBy)<1.3)||(p.blocked&&!p.shed)) continue;
       const dx=p.x-c.x, dy=p.y-c.y, d=Math.hypot(dx,dy); if(d>3.5||dx*fx+dy*fy<-.3) continue;
-      if(Math.random()>=tkOk(p,el)*(1-JUKE(el))){ p.mirL=c.juke; if(window.LAB) LAB.mirLossN=(LAB.mirLossN||0)+1; continue; }
+      if(Math.random()>=tkOk(p,el)*(1-JUKE(el))){ p.mirL=c.juke; p.plantUntil=t+.2; p.plantDir=-dir; p.mir=t+.3; p.mirC=c; dust(p,4,dir*2); if(window.LAB) LAB.mirLossN=(LAB.mirLossN||0)+1; continue; }   /* (user 12-14: "if a defender loses its juke roll I still want the animation played") he bites: feet planted the wrong way, square to him, his own dust, so a lost roll shows; looks only, his path and odds unchanged */
       p.vx=lat*.95+p.vx*.05; p.mirW=t+.5; p.plantUntil=t+.08; p.plantDir=dir; p.mir=t+.3; p.mirC=c; dust(p,4,-dir*2); if(window.LAB) LAB.mirN=(LAB.mirN||0)+1; } }
   function labTap(px,py){
     if(S.carrier&&!S.carrier.down&&S.carrier.state!=='leap'&&!S.seq&&!S.ps){ const c=S.carrier, [cx,cy]=toS(c.x,c.y), dir=px<cx?-1:1, el=c.pos==='RB'?A(c,1):c.pos==='WR'?.2+A(c,1)*.6:.4;
