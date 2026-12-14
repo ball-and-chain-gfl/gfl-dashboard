@@ -1085,15 +1085,15 @@ function makeGame(){
              deep he respects till .95 as before */
           const shortR=r=>r.route&&Math.max(...r.route.map(q=>q[1]))+r.y0<9, quickR=r=>r.route&&(shortR(r)||r.route[0][1]+r.y0<=8), rd=.4+.35*(1-Df(p,'cov'));
           if(!deep&&p.pos==='CB'&&Math.abs(p.spot[0])>=12&&seen>rd){ let sh=null; S.rec.forEach(r=>{ if(r.route&&!r.down&&Math.sign(r.x)===Math.sign(p.spot[0])&&Math.abs(r.x)>5&&r.y<9&&(seen>.95||shortR(r))&&(!sh||Math.abs(r.x)>Math.abs(sh.x))) sh=r; });
-            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.25; ty=sh.y+3+Math.max(0,p.mvy)*.3; deep=null; p.rally=true; } else p.rally=false; }
+            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.25; ty=sh.y+1.5+Math.max(0,p.mvy)*.3;   /* 1.5 yds over him (was 3; user 12-13: "seems like guys are getting open a lot"): close enough to drive on the throw */ deep=null; p.rally=true; } else p.rally=false; }
           /* THE ROBBER (user 12-06: open men in zone): a safety with a half or a quarter and nobody coming deep into it comes
              down, after a second's read, on the open man underneath on his side; anyone who then goes deep there takes him back */
           else if(!deep&&p.pos==='S'&&p.spot[0]!==0&&seen>1.1+.3*(1-Df(p,'cov'))){ let sh=null, bd=99; S.rec.forEach(r=>{ if(!r.route||r.down||r.y>=9||r.y<-1||Math.abs(r.x-p.spot[0])>10) return;
               if(S.P.some(q=>q!==p&&q.side==='d'&&!q.down&&(q.man===r||q.carry===r||q.plaster===r||(q.rally&&q._deep===r))&&dist(q,r)<4)) return; const d=dist(p,r); if(d<bd){ bd=d; sh=r; } });
-            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.4; ty=sh.y+3+Math.max(0,p.mvy)*.3; p.rally=true; } else p.rally=false; } else p.rally=false;
+            if(sh){ p._deep=sh; track(p,sh,dt); tx=sh.x+p.mvx*.4; ty=sh.y+1.5+Math.max(0,p.mvy)*.3;   /* 1.5 over him, as the corner (was 3, 12-13) */ p.rally=true; } else p.rally=false; } else p.rally=false;
           if(p.rally){ /* closing on the short man, set above */ }
           else if(deep){ track(p,deep,dt); const ph=p.pos==='CB'&&seen>1.5&&dist(p,deep)<2.2;   /* a corner who has run with him plays him in phase; a safety stays over the top */
-            tx=deep.x+p.mvx*.3+(ph?(deep.x<FC?.55:-.55):0); ty=ph?deep.y-.25:deep.y+Math.max(0,p.mvy)*.45+(seen>1.6?1:2.4);   /* in phase: at his hip, a touch behind, so a ball led out in front is still the receiver's to win */ if(!ph&&deep.vy>1.5&&deep.y<p.y) ty=Math.max(ty,Math.min(p.y,deep.y+7)); p.inPhase=ph?deep:null; }
+            tx=deep.x+p.mvx*.3+(ph?(deep.x<FC?.55:-.55):0); ty=ph?deep.y-.25:p.pos==='CB'?deep.y+Math.max(0,p.mvy)*.2+(seen>1.6?.6:1.5):deep.y+Math.max(0,p.mvy)*.45+(seen>1.6?1:2.4);   /* (user 12-13: open men in zone) a deep-third corner plays tighter over the top: a fifth of a second of his run ahead and .6 / 1.5 yds (was nearly half a second and 1 / 2.4, which left 3-9 yds under him); a safety keeps the old depth */   /* in phase: at his hip, a touch behind, so a ball led out in front is still the receiver's to win */ if(!ph&&deep.vy>1.5&&deep.y<p.y) ty=Math.max(ty,Math.min(p.y,deep.y+7)); p.inPhase=ph?deep:null; }
           /* THE SLOW PEDAL (user 11-25): an outside third or quarter with nobody threatening him deep yet doesn't sprint to his
              landmark; he pedals, keeping six yards on the man outside on his side with outside leverage, so a quick throw in
              front of him is a short one he can drive on. Once someone gets past 9 he plays over the top as above. */
