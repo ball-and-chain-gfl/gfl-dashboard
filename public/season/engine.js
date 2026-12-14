@@ -1204,14 +1204,14 @@ function makeGame(){
           const ok=Math.random()<tkOk(p,el)*(cut?1-JUKE(el)*(p.set&&t<p.set?0.3+.3*(1-Df(p,'stop')):1):1)*(p.set&&t<p.set&&c===S.QB?1-Math.max(0,dist(p,c)-.95)*.6:1);   /* (12-08) p.set: the read end who stayed home, squared up for the keep: harder to juke, and he gets an arm on him a little further out */
           if(ok) return tackled(c,p); if(move(c,p,0,el,sp)) break; dive(p,c); p.missed=true; p.upAt=t+1.1; c.slow=t+.35*(1-pw*.6); c.slowK=.6; }
         /* THE DIVING TACKLE, the defense's juke: a man a step or two short who can't close (beside him or behind him, the
-           runner getting away) lays out for his legs, once a play. It reaches to 2.1 yds but catches less than a tackle, the
-           longer the dive the less, and a cut just before it beats it the way a juke beats a tackle. Miss and he's on the
+           runner getting away) lays out for his legs, once a play. It reaches to 2.1 yds but catches less than a tackle, as
+           well from his longest reach as from up close (user 12-13: "I dont think dive percentage should vary by distance"), and a cut just before it beats it the way a juke beats a tackle. Miss and he's on the
            ground for a second. Two men at most dive a play, and a man who gets the look takes it 3 times in 10. */
         else if(p.pos!=='DL'&&!p.dived&&!p.blocked&&(!p.tried||t-p.tried>.5)){   /* linemen don't dive */ const dd=dist(p,c), sp=Math.hypot(c.vx,c.vy);
           if(dd>=1.2&&dd<1.8+.6*Df(p,'tkl')&&sp>3&&((c.x-p.x)*c.vx+(c.y-p.y)*c.vy)/(dd*sp)>.3&&c.vmax>=p.vmax*.97&&(S.dove||0)<2&&(p.dived=true,Math.random()<.2)){   /* a chance, not a habit: a man who gets the look takes it 2 times in 10 (user 12-13, was 3) */
             S.dove=(S.dove||0)+1; p.tried=t; const el=elOf(c);
             const base=tkOk(p,el);
-            if(Math.random()<base*(.8+.4*Df(p,'tkl'))*(1-(dd-.95)*.35)*(c.juke&&t<c.juke?1-JUKE(el):1)*(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
+            if(Math.random()<base*(.8+.4*Df(p,'tkl'))*.9125*(c.juke&&t<c.juke?1-JUKE(el):1)*   /* .9125: what a dive from 1.2 yds caught, now for every dive (was 1-(dd-.95)*.35, less the further) */(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
             dive(p,c); p.missed=true; p.upAt=t+1.0; pop(c.juke&&t<c.juke?'Juked the dive':'Dove and missed','#4C9EFF',c,.2); } } }
       if(Math.abs(c.x-FC)>SIDE) return end('Out of bounds',spotText(c),c.y>0?'gain':'loss',Math.round(c.y));
       if(S.home&&(S.home.rain||S.home.snow)&&c!==S.QB&&Math.hypot(c.vx,c.vy)>4.5&&Math.random()<dt*SLIP) return slip(c,true);   /* the same for everyone running flat out; only a cut is likelier */
