@@ -353,6 +353,9 @@ function makeGame(){
   const TKT=[[40,.80],[60,.885],[70,.925],[80,.952],[90,.975],[99,.995]];
   const tkT=r=>{ r=clamp(r,40,99); for(let i=1;i<TKT.length;i++) if(r<=TKT[i][0]){ const [a,x]=TKT[i-1],[b,y]=TKT[i]; return x+(y-x)*(r-a)/(b-a); } return TKT[TKT.length-1][1]; };
   const tkOk=(p,el)=>clamp(tkT(ds(p,'tkl'))+.035-el*.07,.3,.99);
+  /* A JUKE'S EDGE: his elusiveness's bite out of a tackle. (user 12-13: "we might need to lower the % chances on jukes") three
+     quarters of what it was: 99 v 99 about 38% (was a coin flip), 80 v 80 27% (was 33%). The truck keeps its own (.05+p*.429). */
+  const JUKE=el=>(.05+el*.429)*.75;
   /* a lineman with no ball hawk gets his hands on it with his rush; a backer with his coverage */
   const hawkOf=p=>p&&p.s&&p.s.hawk!=null?'hawk':p&&p.pos==='DL'?'rush':'cov';
   /* THE TEN MEN. Made once per defense from its real season and never changed. Who is best comes from what the defense
@@ -878,7 +881,7 @@ function makeGame(){
     const q={xJuke:specP(c,'elu',.2,.5),xHurdle:specP(c,'elu',.2,.5),xTruck:specP(c,'pow',.2,.5)}; if(!q.xJuke&&!q.xTruck) return z;
     let src;
     if(!cut&&front&&tk) src={xTruck:1-tkOk(p,pT)*(1-(.05+pT*.429))};
-    else { const p2=!cut&&front&&pw>0?.15*pw*(1-.6*Df(p,'tkl')):0, ok=tkOk(p,el)*(cut?1-(.05+el*.429)*(p.set&&S.t<p.set?.3+.3*(1-Df(p,'stop')):1):1)*(p.set&&S.t<p.set&&c===S.QB?1-Math.max(0,dist(p,c)-.95)*.6:1), m3=(1-p2)*(1-ok);
+    else { const p2=!cut&&front&&pw>0?.15*pw*(1-.6*Df(p,'tkl')):0, ok=tkOk(p,el)*(cut?1-JUKE(el)*(p.set&&S.t<p.set?.3+.3*(1-Df(p,'stop')):1):1)*(p.set&&S.t<p.set&&c===S.QB?1-Math.max(0,dist(p,c)-.95)*.6:1), m3=(1-p2)*(1-ok);
       src={xTruck:p2,xJuke:cut?m3*(el>.55?.5:1):0,xHurdle:!cut&&front?m3*(.14+el*.2):0}; }
     let tot=0; for(const k in src) tot+=(src[k]||0)*q[k]; const f=tot>SPEC_CAP?SPEC_CAP/tot:1;
     for(const k in src) z[k]=q[k]*f; return z; }
@@ -1198,7 +1201,7 @@ function makeGame(){
              call, power alone can still run a man over now and then. */
           if(!cut&&front&&tk){ if(Math.random()<tkOk(p,pT)*(1-(.05+pT*.429))) return tackled(c,p); if(window.LAB&&LAB.note) LAB.note('truck'); startSeq(Math.random()<sp.xTruck?'xTruck':'truck',c,p); break; }
           if(!cut&&front&&pw>0&&Math.random()<.15*pw*(1-.6*Df(p,'tkl'))){ startSeq(Math.random()<sp.xTruck?'xTruck':'truck',c,p); break; }
-          const ok=Math.random()<tkOk(p,el)*(cut?1-(.05+el*.429)*(p.set&&t<p.set?0.3+.3*(1-Df(p,'stop')):1):1)*(p.set&&t<p.set&&c===S.QB?1-Math.max(0,dist(p,c)-.95)*.6:1);   /* (12-08) p.set: the read end who stayed home, squared up for the keep: harder to juke, and he gets an arm on him a little further out */
+          const ok=Math.random()<tkOk(p,el)*(cut?1-JUKE(el)*(p.set&&t<p.set?0.3+.3*(1-Df(p,'stop')):1):1)*(p.set&&t<p.set&&c===S.QB?1-Math.max(0,dist(p,c)-.95)*.6:1);   /* (12-08) p.set: the read end who stayed home, squared up for the keep: harder to juke, and he gets an arm on him a little further out */
           if(ok) return tackled(c,p); if(move(c,p,0,el,sp)) break; dive(p,c); p.missed=true; p.upAt=t+1.1; c.slow=t+.35*(1-pw*.6); c.slowK=.6; }
         /* THE DIVING TACKLE, the defense's juke: a man a step or two short who can't close (beside him or behind him, the
            runner getting away) lays out for his legs, once a play. It reaches to 2.1 yds but catches less than a tackle, the
@@ -1208,7 +1211,7 @@ function makeGame(){
           if(dd>=1.2&&dd<1.8+.6*Df(p,'tkl')&&sp>3&&((c.x-p.x)*c.vx+(c.y-p.y)*c.vy)/(dd*sp)>.3&&c.vmax>=p.vmax*.97&&(S.dove||0)<2&&(p.dived=true,Math.random()<.2)){   /* a chance, not a habit: a man who gets the look takes it 2 times in 10 (user 12-13, was 3) */
             S.dove=(S.dove||0)+1; p.tried=t; const el=elOf(c);
             const base=tkOk(p,el);
-            if(Math.random()<base*(.8+.4*Df(p,'tkl'))*(1-(dd-.95)*.35)*(c.juke&&t<c.juke?1-(.05+el*.429):1)*(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
+            if(Math.random()<base*(.8+.4*Df(p,'tkl'))*(1-(dd-.95)*.35)*(c.juke&&t<c.juke?1-JUKE(el):1)*(S.home&&(S.home.rain||S.home.snow)?.75:1)){ pop('Diving tackle','#D9325E',p); return tackled(c,p,'shoe'); }
             dive(p,c); p.missed=true; p.upAt=t+1.0; pop(c.juke&&t<c.juke?'Juked the dive':'Dove and missed','#4C9EFF',c,.2); } } }
       if(Math.abs(c.x-FC)>SIDE) return end('Out of bounds',spotText(c),c.y>0?'gain':'loss',Math.round(c.y));
       if(S.home&&(S.home.rain||S.home.snow)&&c!==S.QB&&Math.hypot(c.vx,c.vy)>4.5&&Math.random()<dt*SLIP) return slip(c,true);   /* the same for everyone running flat out; only a cut is likelier */
@@ -1650,7 +1653,7 @@ function makeGame(){
           const cut=R.juke&&t<R.juke&&!(p.mirW&&t<p.mirW), front=((p.x-R.x)*R.vx+(p.y-R.y)*R.vy)/(Math.hypot(R.vx,R.vy)||1)>-.3, tk=R.truck&&t<R.truck, pT=ptOf(R);
           if(!cut&&front&&tk){ if(Math.random()<1-(1-tkOk(p,pT)*(1-(.05+pT*.429)))*(T.ko?RET_MISS.ko:RET_MISS.punt)) return retTackled(R,p); startSeq('truck',R,p); break; }   /* (12-11) the called truck: power on the juke's curve */
           if(!cut&&front&&pw>0&&Math.random()<.15*pw*(1-.6*Df(p,'tkl'))){ startSeq('truck',R,p); break; }
-          const ok=Math.random()<1-(1-tkOk(p,el)*(cut?1-(.05+el*.429):1))*(T.ko?RET_MISS.ko:RET_MISS.punt);
+          const ok=Math.random()<1-(1-tkOk(p,el)*(cut?1-JUKE(el):1))*(T.ko?RET_MISS.ko:RET_MISS.punt);
           if(ok) return retTackled(R,p); if(move(R,p,0,el)) break; dive(p,R); p.missed=true; p.upAt=t+1.1; R.slow=t+.35*(1-pw*.6); R.slowK=.6; }
         else if(!p.chased&&chasing(p,R,RET_DIVE[0])){   /* the lunge at his heels */
           p.chased=t; if(Math.random()<RET_DIVE[1]*(.5+Df(p,'tkl'))){ const v=Math.hypot(R.vx,R.vy); p.x=R.x-R.vx/v*.9; p.y=R.y-R.vy/v*.9; return retTackled(R,p,'shoe'); } } }   /* a miss leaves him on his feet, still chasing: he only gets the one try */
@@ -2396,7 +2399,7 @@ function makeGame(){
     if(choosing&&S.rec){ let span=0; S.rec.forEach(p=>{ span=Math.max(span,Math.abs(p.x-S.cam.x)); if(p.route&&S.phase!=='live') p.route.forEach(([rx])=>span=Math.max(span,Math.abs(p.x+rx-S.cam.x))); else if(p.route) span=Math.max(span,Math.abs(routeAt(p,S.t+.6).x-S.cam.x)); }); tgt=clamp(2*(span+4),30,48); }
     VIEW+=(tgt-VIEW)*Math.min(1,rdt*(tgt>VIEW?3:1.6)); if(W){ K=W/VIEW; SC=36/VIEW; } }
   function loop(now){ const rdt=Math.min(.04,(now-last)/1000)||0; last=now; if(S.on&&S.P&&S.P.length&&!FP) frame(rdt);
-    try{ if(S.on&&FP){ filmTick(rdt); draw(); } else if(S.on){ const slow=S.t<(S.slow||0)||readSlow(), dt=rdt*(S.hold||(S.press&&S.press.hold&&(S.phase==='live'||S.phase==='ret'))?.45:1)*(slow?.4:1), M=MATCH;
+    try{ if(S.on&&FP){ filmTick(rdt); draw(); } else if(S.on){ const slow=S.t<(S.slow||0), dt=rdt*(S.hold||(S.press&&S.press.hold&&(S.phase==='live'||S.phase==='ret'))?.65:1)*(slow?.4:readSlow()?.6:1), M=MATCH;   /* (user 12-13: "speed up the slow mo on the qb passing, and choosing a running lane") holding to throw or to pick a lane 65% speed (was 45%), the read and the back picking his hole 60% (was 40%); a callout's own slow moment as it was */
       if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(M&&M.liveTick) M.liveTick(dt); }
       else if(S.phase==='regroup'){ runRegroup(rdt); if(M&&M.preTick) M.preTick(rdt); }
       else if(S.phase==='motion') runMotion(rdt);
@@ -2564,7 +2567,7 @@ function makeGame(){
     for(const p of S.P){ if(p.side!=='d'||p.pos==='DL'||p.down||p.state==='dive'||(p.missed&&t<(p.upAt||0))) continue;
       if((p.lockedBy&&dist(p,p.lockedBy)<1.3)||(p.blocked&&!p.shed)) continue;
       const dx=p.x-c.x, dy=p.y-c.y, d=Math.hypot(dx,dy); if(d>3.5||dx*fx+dy*fy<-.3) continue;
-      if(Math.random()>=tkOk(p,el)*(1-(.05+el*.429))){ p.mirL=c.juke; if(window.LAB) LAB.mirLossN=(LAB.mirLossN||0)+1; continue; }
+      if(Math.random()>=tkOk(p,el)*(1-JUKE(el))){ p.mirL=c.juke; if(window.LAB) LAB.mirLossN=(LAB.mirLossN||0)+1; continue; }
       p.vx=lat*.95+p.vx*.05; p.mirW=t+.5; p.plantUntil=t+.08; p.plantDir=dir; p.mir=t+.3; p.mirC=c; dust(p,4,-dir*2); if(window.LAB) LAB.mirN=(LAB.mirN||0)+1; } }
   function labTap(px,py){
     if(S.carrier&&!S.carrier.down&&S.carrier.state!=='leap'&&!S.seq&&!S.ps){ const c=S.carrier, [cx,cy]=toS(c.x,c.y), dir=px<cx?-1:1, el=c.pos==='RB'?A(c,1):c.pos==='WR'?.2+A(c,1)*.6:.4;
