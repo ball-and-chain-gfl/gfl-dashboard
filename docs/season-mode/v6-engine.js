@@ -435,6 +435,20 @@ function makeGame(){
     const taken=new Set(S.P.filter(q=>q!==p&&q.side==='o'&&q.dfb).map(q=>q.dfb));
     const c=pool.filter(d=>!d.down&&!(d.lockedBy&&d.lockedBy!==p)&&!(d.blocked&&!d.shed)&&!taken.has(d)&&dist(d,ref)<10).sort((a,b)=>(dist(a,p)+.6*dist(a,ref))-(dist(b,p)+.6*dist(b,ref)))[0];
     p.dfb=c||null; return p.dfb; }
+  /* SCORING (user 12-14: "the scores of the games are going way up ... we need to find a way to make these like regular games").
+     Real games averaged 3.7 points a drive (NFL about 2), 72% caught, 8.1 yds a throw, almost no sacks. A drive bot that plays
+     like the best managers (jukes, a sharp QB, every play but motion) went 4.1 a drive before and 2.4-3.0 with this set:
+     rushK   a pass rusher gets off his block twice as fast (runs unchanged)
+     press   a rusher in the QB's face throws him off twice as much, less the better he escapes (80% less at 99 escape)
+     covK    backers and DBs covering someone run 15% faster until the catch, then their own speed; never a blitzer, spy or lineman
+     covAcc  their turns and starts in coverage half again as quick, until the catch
+     covRead they read a receiver's break three times as fast
+     zoneDy  underneath zones sit 2 yds shallower (not on the goal line or in prevent)
+     zoneBreak a zone man reacts to the throw in 40% of the time
+     hitWide the hit as it arrives (a tackle on the spot, sometimes jarred loose) on outside throws too, not just over the middle:
+             a quick throw against an off corner was caught 74% for 7.4 yds, 4.2 after the catch; with it 73% for 6.0, 2.7 after */
+  const SCORE_SET={rushK:2,pressK:2,pressEsc:.8,covK:1.15,covAcc:1.5,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1};
+  const KNOB=(k,d)=>typeof window!=='undefined'&&window.LAB&&LAB[k]!=null?LAB[k]:SCORE_SET[k]!=null?SCORE_SET[k]:d;
   const LAB_ON=()=>!(window.LAB&&LAB.newBlock===false), LAB_DIS=()=>!(window.LAB&&LAB.disguise===false), LAB_CTL=()=>!(window.LAB&&LAB.control===false);   /* on for everyone; the lab can switch each one off */
   const PULL_V=+(window.LAB&&LAB.pullV)||6.4;   /* a pulling lineman at full tilt */
   const BT_ROUND=.25, BT_STEP=.34, BT_SHED=-1.0, BT_PANCAKE=2.3;
@@ -636,6 +650,7 @@ function makeGame(){
     if(look==='man'){ [DL[0],DL[3]].forEach((d,i)=>{ d.x=i?5.8:-5.8; d.y=1.4; d.state='stance'; }); }
     if(look==='cover0'){ LB.forEach((l,i)=>{ l.x=i?1.2:-1.2; l.y=2.2; }); }
     if(look==='blitz'){ LB.forEach((l,i)=>{ l.x=i?.9:-.9; l.y=2.2; }); }
+    if(KNOB('zoneDy',0)&&look!=='goalline'&&look!=='prevent') [...DL,...LB,...CB,...SF].forEach(d=>{ if(d.role==='zone'&&d.spot) d.spot=[d.spot[0],Math.max(2,d.spot[1]-KNOB('zoneDy',0))]; });   /* zoneDy (12-14 scoring) */
     { const back=S.goal+10; [...DL,...LB,...CB,...SF].forEach(d=>{ d.y=Math.min(d.y,back-1.5); if(d.spot) d.spot[1]=Math.min(d.spot[1],back-2); }); }
     /* LAB, NEAR THE GOAL (user 12-05): the corners squeeze their receivers (no more than 2 yards off inside the 5, a little
        looser further out) and the backers come up; the safeties stay, the end line already limits how deep they can go */
@@ -660,7 +675,7 @@ function makeGame(){
     pairs.forEach(([oi,d])=>S.eng.push({o:ols[oi],d,w:0,dbl:false}));
     if(!runCall){ S.eng.forEach(e=>{ if(S.eng.filter(f=>f.d===e.d).length>1) e.dbl=true; }); }
     else { const ps=PL.dir>0?1:0; ols[2].role='climb'; ols[2].climb=LB[PL.wide?1-ps:ps]; TE.climb=LB[PL.wide?ps:1-ps]; }
-    S.eng.forEach(e=>{ const sk=runCall?'stop':'rush', diff=(ds(e.d,sk)-e.o.r)/20; e.rate=Math.max(.3,(runCall?.34+(Dn(e.d,'stop')-.5)*.3:.36+(Dn(e.d,'rush')-.5)*.4)+diff*.3+Eg(e.d,sk)*.14+gauss()*.1);   /* even a poor line gets off its block in the end */ e.d.blocked=true; e.o.blocking=e.d; });
+    S.eng.forEach(e=>{ const sk=runCall?'stop':'rush', diff=(ds(e.d,sk)-e.o.r)/20; e.rate=Math.max(.3,(runCall?.34+(Dn(e.d,'stop')-.5)*.3:.36+(Dn(e.d,'rush')-.5)*.4)+diff*.3+Eg(e.d,sk)*.14+gauss()*.1)*(runCall?1:KNOB('rushK',1));   /* rushK (12-14 scoring) */   /* even a poor line gets off its block in the end */ e.d.blocked=true; e.o.blocking=e.d; });
     if(runCall&&LAB_ON()) labScheme(PL,ols,DL,LB,TE,RB); else { S.holeX=null; S.scheme=null; }
     /* (12-08) THE READ: the back side end's blocker climbs to the backer instead, and the end decides for himself, at the
        snap, whether to crash down on the back or stay home for the QB, about as often one as the other */
@@ -720,12 +735,13 @@ function makeGame(){
        backer on the side the back is going to takes him. */
     const ax=p.man.x+p.man.vx*1.2, bx=q.man.x+q.man.vx*1.2;
     if(Math.abs(ax-bx)>1.5&&(p.x<q.x)!==(ax<bx)){ const m=p.man, c=p.cush; p.man=q.man; p.cush=q.cush; q.man=m; q.cush=c; p._tk=q._tk=null; p.banjo=q.banjo=true; } }
-  function track(p,m,dt){ if(p._tk!==m){ p._tk=m; p.mvx=m.vx; p.mvy=m.vy; } const k=Math.min(1,dt*1.6*Math.exp(2.4*Df(p,'cov')));   /* reads a break in about .3 s at 70 coverage, .12 s at 85, .06 s at 97 */ p.mvx+=(m.vx-p.mvx)*k; p.mvy+=(m.vy-p.mvy)*k; }
+  function track(p,m,dt){ if(p._tk!==m){ p._tk=m; p.mvx=m.vx; p.mvy=m.vy; } const k=Math.min(1,dt*1.6*Math.exp(2.4*Df(p,'cov'))*(p.side==='d'&&!S.carrier?KNOB('covRead',1):1));   /* covRead (12-14 scoring) */   /* reads a break in about .3 s at 70 coverage, .12 s at 85, .06 s at 97 */ p.mvx+=(m.vx-p.mvx)*k; p.mvy+=(m.vy-p.mvy)*k; }
   function steer(p,tx,ty,dt,vmax){ const dx=tx-p.x, dy=ty-p.y, d=Math.hypot(dx,dy); const want=d<.2?0:Math.min(vmax||p.vmax,d*6.5);
     const wx=d>0?dx/d*want:0, wy=d>0?dy/d*want:0; let ax=wx-p.vx, ay=wy-p.vy; const am=Math.hypot(ax,ay); let lim=p.acc*dt;
     /* TURNING WITH A BREAK, in coverage before the ball is out: a cover man's hips are his coverage, so a sharp change of
        direction comes at .8 of his pull for a poor one and 1.25 for a great one. Running straight is his speed alone. */
     if(p.turn&&!S.carrier&&!S.ball.air){ const cv=Math.hypot(p.vx,p.vy); if(cv>2&&want>0&&(p.vx*wx+p.vy*wy)/(cv*want)<.7) lim*=p.turn; }
+    if(p.side==='d'&&p.pos!=='DL'&&(p.role==='man'||p.role==='zone'||p.role==='deep')&&!S.carrier&&!S.runCall) lim*=KNOB('covAcc',1);   /* covAcc (12-14 scoring) */
     if(am>lim){ ax=ax/am*lim; ay=ay/am*lim; }
     p.vx+=ax; p.vy+=ay; }
   const inb=(x,y)=>[clamp(x,FC-SIDE+1.2,FC+SIDE-1.2),Math.min(y,S.goal+9.2)];
@@ -1031,7 +1047,7 @@ function makeGame(){
            back has the ball, then comes downhill (sooner the better he plays the run). That's the run's reward for reading him */
         else if(S.read&&S.read.C===p&&p.role==='window'&&carrier&&carrier===S.RB&&t<(S.handT||0)+0.7+0.25*(1-Df(p,'stop'))){ [tx,ty]=winPt(p); vmax*=.85; }
         else if(carrier&&(!S.runCall||p.role==='scrape'||(carrier===S.QB&&!(S.read&&S.read.kept))||(p.role==='read'&&!p.crash&&(carrier===QB||t>=(S.handT||0)+.3))||carrier.y>.5||t>=(S.handT||0)+(p.reactR||p.react||.25)+({deep:.26,zone:.15,man:.18}[p.role]??.04)+(S.jfake||(S.rev&&S.rev.done)||(S.read&&S.read.kept)?.3:0)+(S.read&&S.read.C===p&&p.bites===false?.6:0))){ const lead=Math.min(1.1,dist(p,carrier)/p.vmax); tx=carrier.x+carrier.vx*lead; ty=carrier.y+carrier.vy*lead; }
-        else if(ballAir&&t-ballAir.t0>(p.react||.25)*((ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'?.5:p.role==='zone'||p.rally?.66:.8)){ tx=ballAir.to.x; ty=ballAir.to.y; const drv=(ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'; vmax=p.vmax*(drv||(p.role==='zone'&&Math.hypot(ballAir.to.x-p.x,ballAir.to.y-p.y)<9)?1.06:1.04); if(drv) p.drive=t; }   /* a short one thrown in front of him he sees early (user 11-25); (user 12-13) any ball landing in front of him, at any depth (the comeback against an off man), and the nearest man to the ball: he sees it early and DRIVES on it (half again as quick to full speed, below) */
+        else if(ballAir&&t-ballAir.t0>(p.role==='zone'?KNOB('zoneBreak',1):1)*(p.react||.25)*((ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'?.5:p.role==='zone'||p.rally?.66:.8)){ tx=ballAir.to.x; ty=ballAir.to.y; const drv=(ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'; vmax=p.vmax*(drv||(p.role==='zone'&&Math.hypot(ballAir.to.x-p.x,ballAir.to.y-p.y)<9)?1.06:1.04); if(drv) p.drive=t; }   /* a short one thrown in front of him he sees early (user 11-25); (user 12-13) any ball landing in front of him, at any depth (the comeback against an off man), and the nearest man to the ball: he sees it early and DRIVES on it (half again as quick to full speed, below) */
         /* (12-08) THE READ END, left unblocked: down the line at the back, or he stays home on the edge, waiting for the QB */
         else if(p.role==='read'){ const R=S.RB, sd=Math.sign(p.rx0)||1, P=PLAYS[S.call].path, q=P[Math.min(P.length-1,(R.mi||0)+1)], mx=R.x*.4+q[0]*.6+sd*.3, my=R.y*.4+q[1]*.6+.4;
           if(t<.12){ tx=p.x; ty=p.y-.15; vmax*=.4; }
@@ -1105,6 +1121,7 @@ function makeGame(){
         /* COVERING A MAN he paces him: never more than .35 a second faster than the receiver can run, so a fast DB closes a
            lost step slowly and a slow one loses ground on a long route; what wins or loses the breaks is his read and his turn */
         if(v>1.5&&d>.8) vmax=Math.min(vmax,m.vmax+.35); } }
+      if(p.side==='d'&&p.pos!=='DL'&&(p.role==='man'||p.role==='zone'||p.role==='deep')&&!carrier&&!S.runCall) vmax*=KNOB('covK',1);   /* covK (12-14 scoring): faster in coverage, his own speed once the ball is caught; only backers and DBs covering someone */
       if(p.burst&&t<p.burst) vmax*=1.18;
       if(p.side==='d') ty=Math.min(ty,S.goal+9.5);
       /* the ball carrier bursts: he gets up to speed quicker than the men chasing him */
@@ -1888,7 +1905,7 @@ function makeGame(){
     const QB=S.QB, aim=toY(px,py), d=Math.hypot(aim.x-QB.x,aim.y-QB.y);
     const rush=Math.min(...S.P.filter(p=>p.side==='d'&&(p.shed||!p.blocked)).map(p=>dist(p,QB)),99);
     /* accuracy sets how far a throw strays; arm keeps long ones on line and gets them there sooner; pressure costs less the better he escapes */
-    const arm=A(QB,0), acc=A(QB,1), zone=1.9*((1.5-acc*1.4)*(.3+d/20)+(1-arm)*Math.max(0,d-18)/18*.9)+(rush<2.5?1.1:0);   /* QB RATINGS. Arm: how fast it gets there (scaling what the zip meter asks for). Accuracy: how far it lands from where you tapped, further on a long throw. Escape: slipping a rusher. Legs: scrambling. */
+    const arm=A(QB,0), acc=A(QB,1), zone=1.9*((1.5-acc*1.4)*(.3+d/20)+(1-arm)*Math.max(0,d-18)/18*.9)+(rush<2.5?1.1*KNOB('pressK',1)*(1-KNOB('pressEsc',0)*A(QB,3)):0);   /* QB RATINGS. Arm: how fast it gets there (scaling what the zip meter asks for). Accuracy: how far it lands from where you tapped, further on a long throw. Escape: slipping a rusher. Legs: scrambling. */
     /* THE LANDING ZONE: a circle around where he aimed, as big as his accuracy (and, deep, his arm) and a rusher in his face
        make it; the ball is as likely to come down anywhere in it as anywhere else. A great QB's circle is a dot. */
     S.tgt=S.rec.filter(r=>!r.down).sort((a,b)=>Math.hypot(a.x-aim.x,a.y-aim.y)-Math.hypot(b.x-aim.x,b.y-aim.y))[0]||null;
@@ -2016,7 +2033,7 @@ function makeGame(){
       S.secure=Math.max(r.until||0,S.t+.24); r.slowK=r.slow>S.t?.6:.88; r.slow=Math.max(r.slow||0,S.secure);
       if(r.y>=S.goal){ if(!r.seqd&&!r.fxd&&!S.ps&&Math.random()<.35){ r.state='tdFall'; r.until=S.t+1.25; }   /* (12-08) sometimes he falls back and sits there holding it up */
         return end('Touchdown',(r.name||'#'+r.num)+' catches it in the end zone.','td',S.goal); }
-      if(!snatch&&!laser&&Math.abs(to.x)<5.5&&to.y>3&&d&&dd<2.4) S.bigHit={d,at:S.t+(contested?.34:.18),sk:contested&&hasC?cs:rh};   /* (12-11) a contested catch holds on through the hit by his contested skill */
+      if(!snatch&&!laser&&(Math.abs(to.x)<5.5||KNOB('hitWide',0))&&to.y>3&&d&&dd<2.4) S.bigHit={d,at:S.t+(contested?.34:.18),sk:contested&&hasC?cs:rh};   /* (12-11) a contested catch holds on through the hit by his contested skill */
       return; }
     if(dbl) pop('Double covered','#D9325E',r);
     if(diving){ dive(r,to); pop('Just missed','#F0CE26',r); }
