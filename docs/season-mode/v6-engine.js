@@ -440,14 +440,15 @@ function makeGame(){
      like the best managers (jukes, a sharp QB, every play but motion) went 4.1 a drive before and 2.4-3.0 with this set:
      rushK   a pass rusher gets off his block twice as fast (runs unchanged)
      press   a rusher in the QB's face throws him off twice as much, less the better he escapes (80% less at 99 escape)
-     covK    backers and DBs covering someone run 15% faster until the catch, then their own speed; never a blitzer, spy or lineman
-     covAcc  their turns and starts in coverage half again as quick, until the catch
+     (covK, backers and DBs 15% faster in coverage until the catch, came out the same day on the user's word: "we should remove that
+      added coverage speed increase"; the bot scored the same without it, 2.5 a drive against 2.7)
+     covAcc  backers and DBs covering someone turn and start half again as quick, until the catch (never a blitzer, spy or lineman)
      covRead they read a receiver's break three times as fast
      zoneDy  underneath zones sit 2 yds shallower (not on the goal line or in prevent)
      zoneBreak a zone man reacts to the throw in 40% of the time
      hitWide the hit as it arrives (a tackle on the spot, sometimes jarred loose) on outside throws too, not just over the middle:
              a quick throw against an off corner was caught 74% for 7.4 yds, 4.2 after the catch; with it 73% for 6.0, 2.7 after */
-  const SCORE_SET={rushK:2,pressK:2,pressEsc:.8,covK:1.15,covAcc:1.5,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1};
+  const SCORE_SET={rushK:2,pressK:2,pressEsc:.8,covAcc:1.5,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1};
   const KNOB=(k,d)=>typeof window!=='undefined'&&window.LAB&&LAB[k]!=null?LAB[k]:SCORE_SET[k]!=null?SCORE_SET[k]:d;
   const LAB_ON=()=>!(window.LAB&&LAB.newBlock===false), LAB_DIS=()=>!(window.LAB&&LAB.disguise===false), LAB_CTL=()=>!(window.LAB&&LAB.control===false);   /* on for everyone; the lab can switch each one off */
   const PULL_V=+(window.LAB&&LAB.pullV)||6.4;   /* a pulling lineman at full tilt */
@@ -1121,7 +1122,6 @@ function makeGame(){
         /* COVERING A MAN he paces him: never more than .35 a second faster than the receiver can run, so a fast DB closes a
            lost step slowly and a slow one loses ground on a long route; what wins or loses the breaks is his read and his turn */
         if(v>1.5&&d>.8) vmax=Math.min(vmax,m.vmax+.35); } }
-      if(p.side==='d'&&p.pos!=='DL'&&(p.role==='man'||p.role==='zone'||p.role==='deep')&&!carrier&&!S.runCall) vmax*=KNOB('covK',1);   /* covK (12-14 scoring): faster in coverage, his own speed once the ball is caught; only backers and DBs covering someone */
       if(p.burst&&t<p.burst) vmax*=1.18;
       if(p.side==='d') ty=Math.min(ty,S.goal+9.5);
       /* the ball carrier bursts: he gets up to speed quicker than the men chasing him */
