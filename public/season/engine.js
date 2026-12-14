@@ -447,8 +447,11 @@ function makeGame(){
      zoneDy  underneath zones sit 2 yds shallower (not on the goal line or in prevent)
      zoneBreak a zone man reacts to the throw in 40% of the time
      hitWide the hit as it arrives (a tackle on the spot, sometimes jarred loose) on outside throws too, not just over the middle:
-             a quick throw against an off corner was caught 74% for 7.4 yds, 4.2 after the catch; with it 73% for 6.0, 2.7 after */
-  const SCORE_SET={rushK:2,pressK:2,pressEsc:.8,covAcc:1.5,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1};
+             a quick throw against an off corner was caught 74% for 7.4 yds, 4.2 after the catch; with it 73% for 6.0, 2.7 after
+     cbCush  (user: "still seeing outside corners play off a lot and give up free catches", then "make it 40%") a corner with a
+             deep zone lines up 40% closer (7 yds off to 4.2) and keeps 40% less cushion on a quick route; never on the goal line
+             or in prevent */
+  const SCORE_SET={rushK:2,pressK:2,pressEsc:.8,covAcc:1.5,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1,cbCush:.6};
   const KNOB=(k,d)=>typeof window!=='undefined'&&window.LAB&&LAB[k]!=null?LAB[k]:SCORE_SET[k]!=null?SCORE_SET[k]:d;
   const LAB_ON=()=>!(window.LAB&&LAB.newBlock===false), LAB_DIS=()=>!(window.LAB&&LAB.disguise===false), LAB_CTL=()=>!(window.LAB&&LAB.control===false);   /* on for everyone; the lab can switch each one off */
   const PULL_V=+(window.LAB&&LAB.pullV)||6.4;   /* a pulling lineman at full tilt */
@@ -651,6 +654,7 @@ function makeGame(){
     if(look==='man'){ [DL[0],DL[3]].forEach((d,i)=>{ d.x=i?5.8:-5.8; d.y=1.4; d.state='stance'; }); }
     if(look==='cover0'){ LB.forEach((l,i)=>{ l.x=i?1.2:-1.2; l.y=2.2; }); }
     if(look==='blitz'){ LB.forEach((l,i)=>{ l.x=i?.9:-.9; l.y=2.2; }); }
+    if(KNOB('cbCush',1)!==1&&look!=='goalline'&&look!=='prevent') CB.forEach(c=>{ if(c.role==='deep'&&c.y>=4) c.y=Math.max(3,c.y*KNOB('cbCush',1)); });   /* cbCush: a deep-zone corner lines up this share of his usual cushion */
     if(KNOB('zoneDy',0)&&look!=='goalline'&&look!=='prevent') [...DL,...LB,...CB,...SF].forEach(d=>{ if(d.role==='zone'&&d.spot) d.spot=[d.spot[0],Math.max(2,d.spot[1]-KNOB('zoneDy',0))]; });   /* zoneDy (12-14 scoring) */
     { const back=S.goal+10; [...DL,...LB,...CB,...SF].forEach(d=>{ d.y=Math.min(d.y,back-1.5); if(d.spot) d.spot[1]=Math.min(d.spot[1],back-2); }); }
     /* LAB, NEAR THE GOAL (user 12-05): the corners squeeze their receivers (no more than 2 yards off inside the 5, a little
@@ -1115,7 +1119,7 @@ function makeGame(){
              landmark; he pedals, keeping six yards on the man outside on his side with outside leverage, so a quick throw in
              front of him is a short one he can drive on. Once someone gets past 9 he plays over the top as above. */
           else if(p.pos==='CB'&&Math.abs(p.spot[0])>=12){ let o=null; S.rec.forEach(r=>{ if(r.route&&!r.down&&Math.sign(r.x)===Math.sign(p.spot[0])&&Math.abs(r.x)>5&&(!o||Math.abs(r.x)>Math.abs(o.x))) o=r; });
-            if(o&&quickR(o)){ tx=o.x+Math.sign(p.spot[0])*1.2; ty=Math.min(p.spot[1],Math.max(o.y+6,p.y-.2)); } else { tx=p.spot[0]; ty=p.spot[1]; } }
+            if(o&&quickR(o)){ tx=o.x+Math.sign(p.spot[0])*1.2; ty=Math.min(p.spot[1],Math.max(o.y+6*(S.look==='prevent'||S.look==='goalline'?1:KNOB('cbCush',1)),p.y-.2)); } else { tx=p.spot[0]; ty=p.spot[1]; } }
           else { tx=p.spot[0]; ty=p.spot[1]; } }
       }
       if(p.side==='d'&&!carrier&&!ballAir){ const m=p.role==='man'?p.man:p.plaster||(p.role==='zone'?p.carry:null)||p._deep; if(m&&!m.down&&m.route){ const v=Math.hypot(m.vx,m.vy), dx=m.x-p.x, dy=m.y-p.y, d=Math.hypot(dx,dy);
