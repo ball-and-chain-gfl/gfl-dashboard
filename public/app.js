@@ -20695,19 +20695,26 @@ function renderLeaguePicks(){
   /* OPEN FROM THE START OF THE WEEK (user 12-15: "the winner and loser picks
      dont need to be blocked out, they can be open. just waiting on the matchup
      picks"). Only the slate waits for BFT; these lock with the first game. */
-  const waiting=false;
   const sent=lpSubmitted(season,wk);
   const seeds=poSeedTable(season), seedOf={}; seeds.forEach(x=>{ seedOf[x.id]=x.seed; });
   const team=id=>(_teams||[]).find(t=>Number(t.id)===Number(id))||{id:Number(id),name:''};
   const ab=id=>{ const t=team(id); return t.abbrev||teamInitials(t.name||''); };
   const nm=id=>takesEsc(team(id).name||'');
-  const off=locked||waiting||sent||_lpBusy;
   const picker=(kind,title,icon,pool)=>{
+    /* ONCE THEY ARE IN, EACH IS ONE LINE (user 12-15: "condense the sections
+       once theyre chosen ... check mark on the right side"): the question, the
+       team that was SENT, and a check. Reopen brings the twelve teams back. */
+    if(sent||locked){
+      const id=lpSentPick(kind,season,wk);
+      return `<div class="lp-done"${id?` title="${nm(id)}"`:''}><i class="fa ${icon}"></i><span class="lp-dt">${title}</span>${id
+        ?`<span class="lp-dp">${logoImg(Number(id),'team-logo-sm')}<span>${ab(id)}</span></span><i class="fa fa-check lp-dk"></i>`
+        :'<span class="lp-dp lp-dn">No pick</span>'}</div>`;
+    }
     const mine=lpMine(kind,season,wk);
     return `<div class="lp-blk lp-blk-${kind}">
       <div class="lp-h"><i class="fa ${icon}"></i>${title}</div>
-      <div class="lp-teams lp-c${pool.length%3===0?3:2}${waiting?' lp-waiting':''}${sent||locked?' lp-sent':''}">${pool.map(id=>`<button type="button"
-        class="lp-t${mine===String(id)?' on':''}" ${off?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
+      <div class="lp-teams lp-c${pool.length%3===0?3:2}">${pool.map(id=>`<button type="button"
+        class="lp-t${mine===String(id)?' on':''}" ${_lpBusy?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
         title="${nm(id)}"><span class="lp-seed">${seedOf[id]||''}</span>${logoImg(id)}<span class="lp-ab">${ab(id)}</span></button>`).join('')}</div>
     </div>`;
   };
@@ -20715,7 +20722,6 @@ function renderLeaguePicks(){
   /* the same three endings as the slate: a button, "in" with Reopen, locked */
   const foot=_lpErr?`<div class="lp-note lp-err"><i class="fa fa-triangle-exclamation"></i>${takesEsc(_lpErr)}</div>`:'';
   const action=locked?`<div class="bk-fin"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
-    :waiting?`<div class="lp-note"><i class="fa fa-hourglass-half lp-wait-i"></i>These open with this week's picks.</div>`
     :!_me?`<div class="lp-note">Sign in to make your picks.</div>`
     :sent?`<div class="pk-sent"><span><i class="fa fa-check"></i>Your picks are in</span>
         <button class="pk-reopen" onclick="lpReopen()">Reopen</button></div>`
