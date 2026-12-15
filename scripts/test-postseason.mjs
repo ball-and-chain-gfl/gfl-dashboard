@@ -152,6 +152,36 @@ ok('the regular season: off', M.lpOn(), null);
 M.set('live', { season: '2025', week: 15 });
 ok('a past season: off', M.lpOn(), null);
 
+head('with nothing to name, the picks wait for BFT to open them');
+const G = assemble(grab, ['const pkOpenKey=', 'function pkOpened(){', 'const motwIsSet=', 'function ntMotwPick(out){'],
+  ['motwIsSet', 'ntMotwPick', 'S'], `
+const S={rows:[], dbl:true, chosen:null, me:{k1:'bft'}, wk:15};
+const MOTW_PICKER='bft';
+const motwInfo=()=>({season:'2026',week:S.wk}), motwWeek=()=>S.wk, bkLeagueSeason=()=>'2026';
+const pkAllDoubleNow=()=>S.dbl, motwChosen=()=>S.chosen;
+let _cpRows=[]; let _me=null; let _motwArmed=null, _motwSetBusy=false, _pkOpenBusy=false;
+const _teams=[1,2,3,4].map(id=>({id,name:'Team '+id,abbrev:'T'+id}));
+const teamInitials=n=>n; const logoImg=id=>'<l'+id+'>';
+const ntResultsDay=()=>0;
+const pkGames=()=>[{home:{teamId:1,totalPoints:0},away:{teamId:2,totalPoints:0}},{home:{teamId:3,totalPoints:0},away:{teamId:4,totalPoints:0}}];
+Object.defineProperty(S,'sync',{get(){ _cpRows=S.rows; _me=S.me; return true; }});`);
+const card = () => { G.S.sync; const out = []; G.ntMotwPick(out); return out; };
+G.S.sync;
+ok('week 15, nothing from BFT yet: closed', (G.S.sync, G.motwIsSet()), false);
+ok('BFT gets the card to open them, listing the slate', card().map(n => [n.id, n.title, /pkOpenWeek\(\)/.test(n.art), (n.art.match(/nt-mw-ro/g) || []).length]),
+  [['pkopen:2026:15', "Open this week's picks", true, 2]]);
+G.S.me = { k1: 'goob' };
+ok('nobody else does', card().length, 0);
+G.S.me = { k1: 'bft' }; G.S.rows = [{ id: 'bft', pkopen_2026_w15: '1' }];
+ok('BFT opens week 15: open', (G.S.sync, G.motwIsSet()), true);
+ok('and the card goes', card().length, 0);
+G.S.wk = 16;
+ok('week 16 starts closed again', (G.S.sync, G.motwIsSet()), false);
+G.S.dbl = false; G.S.wk = 5; G.S.rows = [];
+ok('a week with a Matchup to name still waits on the naming', (G.S.sync, G.motwIsSet()), false);
+G.S.chosen = [1, 2];
+ok('and opens when it is named', (G.S.sync, G.motwIsSet()), true);
+
 head('no weekly punishment in the playoffs');
 M.set('cfg', { punishment: { schedule: { 14: 'Hot & Spicy' } } });
 M.set('meta', { 2026: meta([...reg]) });

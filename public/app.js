@@ -20414,7 +20414,9 @@ function renderWeekPicks(){
     ${pkAllDblHTML()}
     <div class="pk-grid${waiting?' pk-waiting':''}">${order.map(cell).join('')}</div>
     ${waiting
-      ?`<div class="pk-wait"><i class="fa fa-hourglass-half"></i>Waiting on the Matchup
+      ?pkAllDoubleNow()?`<div class="pk-wait"><i class="fa fa-hourglass-half"></i>This week's picks aren't open yet.
+          They open as soon as BFT says they're ready.</div>`
+      :`<div class="pk-wait"><i class="fa fa-hourglass-half"></i>Waiting on the Matchup
           of the Week. Picks open as soon as it is named.</div>`
       :pkLocked()?`<div class="bk-fin"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
       :`<button class="pk-go" ${done.length===games.length&&!_pkBusy?'':'disabled'} onclick="pkSubmit()">
@@ -20468,7 +20470,7 @@ function lpDone(){
 async function lpPick(kind,tid,el){
   if(el&&el.blur) el.blur();
   if(!_me){ openSignIn(); return; }
-  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
+  const on=lpOn(); if(!on||pkLocked()||!motwIsSet()||_lpBusy) return;
   const pool=kind==='w'?on.alive.champ:on.alive.loser;
   if(!pool.includes(Number(tid))) return;
   if(lpMine(kind,on.season,on.wk)===String(tid)) return;
@@ -20492,16 +20494,20 @@ function renderLeaguePicks(){
   const on=lpOn();
   if(!on){ el.innerHTML=''; return; }
   const {season,wk,alive}=on, locked=pkLocked();
+  /* closed until BFT opens the week's picks, with the slate (see pkOpened) */
+  const waiting=!locked&&!motwIsSet();
   const seeds=poSeedTable(season), seedOf={}; seeds.forEach(x=>{ seedOf[x.id]=x.seed; });
   const team=id=>(_teams||[]).find(t=>Number(t.id)===Number(id))||{id:Number(id),name:''};
   const ab=id=>{ const t=team(id); return t.abbrev||teamInitials(t.name||''); };
   const nm=id=>takesEsc(team(id).name||'');
   const picker=(kind,title,icon,pool)=>{
     const mine=lpMine(kind,season,wk), busy=_lpBusy===lpKey(kind,season,wk);
-    return `<div class="lp-h"><i class="fa ${icon}"></i>${title}${busy?'<i class="fa fa-circle-notch fa-spin lp-spin"></i>':''}</div>
-      <div class="lp-teams lp-c${pool.length%3===0?3:2}">${pool.map(id=>`<button type="button"
-        class="lp-t${mine===String(id)?' on':''}" ${locked||_lpBusy?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
-        title="${nm(id)}"><span class="lp-seed">${seedOf[id]||''}</span>${logoImg(id)}<span class="lp-ab">${ab(id)}</span></button>`).join('')}</div>`;
+    return `<div class="lp-blk lp-blk-${kind}">
+      <div class="lp-h"><i class="fa ${icon}"></i>${title}${busy?'<i class="fa fa-circle-notch fa-spin lp-spin"></i>':''}</div>
+      <div class="lp-teams lp-c${pool.length%3===0?3:2}${waiting?' lp-waiting':''}">${pool.map(id=>`<button type="button"
+        class="lp-t${mine===String(id)?' on':''}" ${locked||waiting||_lpBusy?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
+        title="${nm(id)}"><span class="lp-seed">${seedOf[id]||''}</span>${logoImg(id)}<span class="lp-ab">${ab(id)}</span></button>`).join('')}</div>
+    </div>`;
   };
   const both=!!lpMine('w',season,wk)&&!!lpMine('l',season,wk);
   const weeks=[]; for(let w=regEndOf(season)+1;w<=poFinalWeek(season);w++) weeks.push(w);
@@ -20512,32 +20518,40 @@ function renderLeaguePicks(){
     const r=rows.find(p=>Number(p.teamId)===tid);
     return r&&r[lpKey(kind,season,w)]?String(r[lpKey(kind,season,w)]):'';
   };
-  const cell=(tid,w)=>{
+  /* ONE PICK A CELL, ONE TABLE A QUESTION (user 12-15: "winner and loser should
+     be more clear and separated"). The first cut put both picks in one cell,
+     winner ringed, which read as two crests and left you to remember which was
+     which. Now the winners and the losers are two tables, each titled, each
+     cell one crest and its name. */
+  const cell=(tid,kind,w)=>{
     if(w>wk) return '<span class="lp-cell"></span>';
-    const a=pickOf(tid,'w',w), b=pickOf(tid,'l',w);
-    if(!a&&!b) return '<span class="lp-cell lp-none">–</span>';
+    const id=pickOf(tid,kind,w);
+    if(!id) return '<span class="lp-cell lp-none">–</span>';
     /* this week's, covered until yours are in or the games start */
     if(w===wk&&!locked&&!both&&tid!==myTeam)
       return '<span class="lp-cell lp-hid" title="Picked"><i class="fa fa-check"></i></span>';
-    const one=(id,k)=>id?`<span class="lp-p lp-p${k}" title="${k==='w'?'Winner':'Loser'}: ${nm(id)}">${logoImg(Number(id),'team-logo-sm')}</span>`
-      :'<span class="lp-p lp-none">–</span>';
-    return `<span class="lp-cell">${one(a,'w')}${one(b,'l')}</span>`;
+    return `<span class="lp-cell" title="${nm(id)}">${logoImg(Number(id),'team-logo-sm')}<span class="lp-cab">${ab(id)}</span></span>`;
   };
   const order=seeds.map(x=>x.id);
+  const table=(kind,title,icon)=>`<div class="lp-blk lp-blk-${kind}">
+    <div class="lp-h"><i class="fa ${icon}"></i>${title}</div>
+    <div class="lp-tbl" style="--lp-n:${weeks.length}">
+      <div class="lp-tr lp-th"><span></span>${weeks.map(w=>`<span>Week ${w}</span>`).join('')}</div>
+      ${order.map(tid=>`<div class="lp-tr${tid===myTeam?' lp-me':''}">
+        <span class="lp-mgr" title="${nm(tid)}">${logoImg(tid,'team-logo-sm')}<span>${ab(tid)}</span></span>
+        ${weeks.map(w=>cell(tid,kind,w)).join('')}</div>`).join('')}
+    </div>
+  </div>`;
   el.innerHTML=`<div class="lp">
     ${picker('w',"Who's Winning the League",'fa-trophy',alive.champ)}
     ${picker('l',"Who's Losing the League",'fa-arrow-trend-down',alive.loser)}
     ${_lpErr?`<div class="lp-note lp-err"><i class="fa fa-triangle-exclamation"></i>${takesEsc(_lpErr)}</div>`
       :locked?`<div class="lp-note"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
+      :waiting?`<div class="lp-note"><i class="fa fa-hourglass-half lp-wait-i"></i>These open with this week's picks.</div>`
       :!_me?`<div class="lp-note">Sign in to make your picks.</div>`
       :`<div class="lp-note">${both?'<i class="fa fa-check"></i>Saved. ':''}Change them any time before the week's first game.</div>`}
-    <div class="lp-h lp-h2"><i class="fa fa-table-list"></i>Everyone's Picks</div>
-    <div class="lp-tbl" style="--lp-n:${weeks.length}">
-      <div class="lp-tr lp-th"><span></span>${weeks.map(w=>`<span>Week ${w}<em>win · lose</em></span>`).join('')}</div>
-      ${order.map(tid=>`<div class="lp-tr${tid===myTeam?' lp-me':''}">
-        <span class="lp-mgr" title="${nm(tid)}">${logoImg(tid,'team-logo-sm')}<span>${ab(tid)}</span></span>
-        ${weeks.map(w=>cell(tid,w)).join('')}</div>`).join('')}
-    </div>
+    ${table('w',"Everyone's Winner Picks",'fa-trophy')}
+    ${table('l',"Everyone's Loser Picks",'fa-arrow-trend-down')}
   </div>`;
 }
 /* Picks close when the week's football does. weekHasStarted is the same signal
@@ -20651,7 +20665,36 @@ const PK_ALL_DOUBLE_FROM=2026;
    after -- so a season of a different length moves with it. */
 function pkAllDouble(season,wk){ wk=Number(wk)||0; return Number(season)>=PK_ALL_DOUBLE_FROM&&wk>=regEndOf(season)-2; }
 const pkAllDoubleNow=()=>pkAllDouble(motwInfo().season||bkLeagueSeason(),motwWeek());
-const motwIsSet=()=>pkAllDoubleNow()||!!motwChosen();
+/* ── WITH NOTHING TO NAME, BFT OPENS THE PICKS (user 12-15) ─────────────────
+   "wait on the matchup picks for this week they arent ready yet. give the bft
+   a notification to say when they can open". From week 12 on every game counts
+   double and there is no Matchup of the Week to name, so the picks used to
+   open the moment the week turned over -- before the playoff fixtures were
+   settled. Now BFT's weekly card in those weeks is "Open this week's picks",
+   and the slate and the league winner and loser pickers wait for it exactly
+   as they wait on the naming in other weeks. One field on BFT's own profile,
+   pkopen_<season>_w<week>, which arrives with the rows the homepage reads. */
+const pkOpenKey=()=>`pkopen_${motwInfo().season||bkLeagueSeason()}_w${motwWeek()}`;
+function pkOpened(){
+  const r=(_cpRows||[]).find(p=>p&&p.id===MOTW_PICKER);
+  return !!(r&&String(r[pkOpenKey()]||'')==='1');
+}
+const motwIsSet=()=>pkAllDoubleNow()?pkOpened():!!motwChosen();
+let _pkOpenBusy=false;
+async function pkOpenWeek(){
+  if(!_me||_me.k1!==MOTW_PICKER||_pkOpenBusy||motwWeek()<=0) return;
+  _pkOpenBusy=true; try{ renderNotifications(); }catch(e){}
+  const patch={[pkOpenKey()]:'1'};
+  let r=null; try{ r=await gflPatchProfile(_me.k1,patch); }catch(e){ r=null; }
+  if(r&&r.ok){
+    const row=(_cpRows||[]).find(p=>p&&p.id===_me.k1);
+    if(row) Object.assign(row,patch);
+  }
+  _pkOpenBusy=false;
+  try{ renderNotifications(); }catch(e){}
+  try{ renderWeekPicks(); }catch(e){}
+  try{ orderHomeTodo(); }catch(e){}
+}
 /* ── THE TITLE GAME IS THE LAST MATCHUP OF THE WEEK, AT 4x (user 12-15) ──────
    "week 17 matchup of the week is whoever is in the championship game and it
    should be worth 4x". Nobody names it: in the final round it is the game
@@ -21284,6 +21327,22 @@ function ntMotwPick(out){
   const wk=motwWeek();
   const nm=id=>(_teams.find(t=>t.id===id)||{}).name||'Team';
   const ab=id=>{const t=_teams.find(x=>x.id===id);return (t&&t.abbrev)||teamInitials(nm(id));};
+  /* nothing to name: the card is the go-ahead, with the slate it opens */
+  if(pkAllDoubleNow()){
+    out.push({kind:'motw', day:ntResultsDay(Date.now()), pin:2,
+      id:`pkopen:${motwInfo().season||bkLeagueSeason()}:${wk}`,
+      title:`Open this week's picks`,
+      art:`<div class="nt-motw">${games.map(g=>`<div class="nt-mw nt-mw-ro">
+          <span class="nt-mw-s">${logoImg(g.away.teamId,'nt-mw-l')}<span>${ab(g.away.teamId)}</span></span>
+          <span class="nt-mw-at">@</span>
+          <span class="nt-mw-s">${logoImg(g.home.teamId,'nt-mw-l')}<span>${ab(g.home.teamId)}</span></span>
+        </div>`).join('')}
+        <div class="nt-po-note">Picks stay closed for everyone until you open them.</div>
+        <button class="nt-mw-go" ${_pkOpenBusy?'disabled':''} onclick="pkOpenWeek()">
+          ${_pkOpenBusy?'Opening…':`Open week ${wk} picks`}</button>
+      </div>`});
+    return;
+  }
   /* Two steps, not one. A tap used to send it, which is a lot of finality for
      a thing sitting between two crests on a phone — and it is the one call that
      rewrites everyone else's card. Tapping arms a fixture, Confirm commits it,
