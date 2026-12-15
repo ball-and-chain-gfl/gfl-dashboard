@@ -36,12 +36,14 @@ const M = assemble(grab, [
   'const weekDecided=', 'const weekScored=', 'function weeksOf(schedule){', 'function weekOver(byWeek,w){',
   'function regEndOf(season){', 'const pkPairKey=', 'function poSeedTable(season){', 'function pkSeeds(season){',
   'function pkPlayoffFiller(season,wk){', 'function poRegOver(season){', 'function poFillerOf(season,week){',
-  'function poSeasonDone(season){', 'function postGameCounts(season,mu){', 'function schedByes(owner,info){',
+  'function poSeasonDone(season){', 'function poFinalWeek(season){', 'function poAlive(season,week){',
+  'function pkAllDouble(season,wk){', 'const PK_TITLE_FROM=', 'const pkTitleWeek=', 'function pkTitleIndex(season,wk,games){', 'function pkWeight(season,wk,big){',
+  'const LP_FROM=', 'function lpOn(){', 'function postGameCounts(season,mu){', 'function schedByes(owner,info){',
   'function schedFinalSeeds(info){', 'function schedBracketsHTML(){',
   'function punishWeek(){', 'function punishOff(){',
 ], ['poSeedTable', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
-  'schedBracketsHTML', 'punishOff', 'set'], `
-const REGULAR_SEASON_END=14, ALL_SEASONS=['2025','2026'];
+  'schedBracketsHTML', 'punishOff', 'poFinalWeek', 'poAlive', 'pkTitleIndex', 'pkWeight', 'lpOn', 'set'], `
+const REGULAR_SEASON_END=14, ALL_SEASONS=['2025','2026'], PK_ALL_DOUBLE_FROM=2026;
 let _seasonMeta={}, _info=null, _CFG={}, _liveInfo=null;
 const set=(k,v)=>{ if(k==='meta') _seasonMeta=v; if(k==='info') _info=v; if(k==='cfg') _CFG=v; if(k==='live') _liveInfo=v; };
 const getSeason=()=>'2026', liveWeekInfo=()=>_liveInfo;
@@ -115,6 +117,40 @@ ok('round one played: championship losers step back, winners go through',
 ok('and in the losers\' bracket the WINNERS step back -- the losers carry on, 12 meeting the better seed',
   sides(H).slice(8), ['7x', '8', '9', '10x', '12', '8', '11', '9']);
 ok('a filled slot keeps the line that feeds it', (H.match(/spb-fed/g) || []).length, 4);
+
+head('who is still alive, week by week');
+/* week 16 as the brackets have it after round one: 1 v 5 and 2 v 3 for the
+   title, 12 v 8 and 11 v 9 at the bottom, and the two filler games */
+const r2 = [g(16, 1, 5, 100, 90, 'HOME'), g(16, 2, 3, 90, 100, 'AWAY'), g(16, 12, 8, 100, 90, 'HOME'), g(16, 11, 9, 90, 100, 'AWAY'),
+  g(16, 4, 6, 100, 90, 'HOME'), g(16, 7, 10, 100, 90, 'HOME')];
+const r3 = [[1, 3], [2, 5], [4, 6], [7, 10], [8, 11], [9, 12]].map(([h, a]) => g(17, h, a, 0, 0));
+M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]) });
+ok('round one: the top six and the bottom six', M.poAlive('2026', 15), { champ: [1, 2, 3, 4, 5, 6], loser: [7, 8, 9, 10, 11, 12] });
+ok('round two: the round-one losers are out of the title race, the round-one WINNERS out of the bottom one',
+  M.poAlive('2026', 16), { champ: [1, 2, 3, 5], loser: [8, 9, 11, 12] });
+ok('the final: two left in each', M.poAlive('2026', 17), { champ: [1, 3], loser: [8, 11] });
+M.set('meta', { 2026: meta([...reg, ...r1(false)]) });
+ok('a round not yet settled moves nobody', M.poAlive('2026', 16), { champ: [1, 2, 3, 4, 5, 6], loser: [7, 8, 9, 10, 11, 12] });
+M.set('meta', { 2026: meta([g(14, 1, 12, 0, 0), ...reg.slice(1)]) });
+ok('nothing before the regular season is over', M.poAlive('2026', 15), null);
+
+head('the title game is the last Matchup of the Week, at 4x');
+M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]), 2025: past });
+ok('the final round is week 17, off regEnd and the field', M.poFinalWeek('2026'), 17);
+ok('week 17: the game between the two still alive', M.pkTitleIndex('2026', 17, r3), 0);
+ok('no title game in any other week', [M.pkTitleIndex('2026', 16, r2), M.pkTitleIndex('2026', 15, r1(true))], [-1, -1]);
+ok('worth 4x; every other playoff game double', [M.pkWeight('2026', 17, true), M.pkWeight('2026', 17, false), M.pkWeight('2026', 15, false)], [4, 2, 2]);
+ok('forward-only: 2025 keeps its old scoring', [M.pkTitleIndex('2025', 17, r3), M.pkWeight('2025', 17, true), M.pkWeight('2025', 17, false)], [-1, 2, 1]);
+
+head('the league winner and loser pickers');
+M.set('live', { season: '2026', week: 16 });
+ok('a playoff week: the pickers are on, with the field still alive', M.lpOn(), { season: '2026', wk: 16, alive: { champ: [1, 2, 3, 5], loser: [8, 9, 11, 12] } });
+M.set('live', { season: '2026', week: 17 });
+ok('the final week: two a side', M.lpOn().alive, { champ: [1, 3], loser: [8, 11] });
+M.set('live', { season: '2026', week: 14 });
+ok('the regular season: off', M.lpOn(), null);
+M.set('live', { season: '2025', week: 15 });
+ok('a past season: off', M.lpOn(), null);
 
 head('no weekly punishment in the playoffs');
 M.set('cfg', { punishment: { schedule: { 14: 'Hot & Spicy' } } });

@@ -191,10 +191,11 @@ const GRADER_PRELUDE = [
   'const setMeta=v=>{_seasonMeta=v;};',
   'const setMotw=v=>{_motw=v;};',
   'const setSeason=v=>{_season=v;};',
-  'const PK_ALL_DOUBLE_FROM=2026;',
+  'const PK_ALL_DOUBLE_FROM=2026; const PK_TITLE_FROM=2026; const poFinalWeek=()=>17;',
 ].join(String.fromCharCode(10));
 const G2 = assemble(grab,
-  ['function ldPickRecord(prof){', 'function bkPickScore(p){', 'function regEndOf(season){', 'function pkAllDouble(season,wk){'],
+  ['function ldPickRecord(prof){', 'function bkPickScore(p){', 'function regEndOf(season){', 'function pkAllDouble(season,wk){',
+   'const pkTitleWeek=', 'function pkWeight(season,wk,big){'],
   ['ldPickRecord', 'bkPickScore', 'setMeta', 'setMotw', 'setSeason', 'pkAllDouble'], GRADER_PRELUDE);
 
 /* A finished week. Home wins three, away wins three. */
@@ -260,6 +261,10 @@ head('weeks 12 to 14: no Matchup of the Week, every game counts double (2026 on)
     ok(`week ${wk}: six wrong is minus twelve`, G2.bkPickScore({ [`pk_2026_w${wk}`]: JSON.stringify(allWrong) }), -12); });
   [15, 16, 17].forEach(wk => { G2.setMeta(at(wk));
     ok(`playoff week ${wk} doubles too: six right is twelve`, G2.bkPickScore(slate(wk)), 12); });
+  G2.setMeta(at(17)); G2.setMotw(0);
+  ok('week 17: the title game is the Matchup of the Week at 4x, the other five double: six right is fourteen', G2.bkPickScore(slate(17)), 14);
+  ok('and six wrong is minus fourteen', G2.bkPickScore({ pk_2026_w17: JSON.stringify(allWrong) }), -14);
+  G2.setMotw(-1);
   [11].forEach(wk => { G2.setMeta(at(wk)); ok(`week ${wk} is ordinary: six right is six`, G2.bkPickScore(slate(wk)), 6); });
   G2.setMeta(at(12)); G2.setSeason(2025);
   ok('a past season keeps its old scoring: 2025 week 12, six right is six', G2.bkPickScore({ pk_2025_w12: JSON.stringify(byFixture) }), 6);
@@ -271,7 +276,7 @@ head('weeks 12 to 14: no Matchup of the Week, every game counts double (2026 on)
 
 head('each week is graded against its own Matchup of the Week, not the one on the board now');
 { const G3 = assemble(grab, ['function regEndOf(season){', 'function pkAllDouble(season,wk){', 'function pkMotwIndexFor(season,wk,games){'], ['pkMotwIndexFor', 'setRows', 'setWeek'], [
-    'let _cpRows=[], _wk=12, _live=[9,7]; const MOTW_PICKER="bft"; const PK_ALL_DOUBLE_FROM=2026; const _seasonMeta={}; const REGULAR_SEASON_END=14;',
+    'let _cpRows=[], _wk=12, _live=[9,7]; const MOTW_PICKER="bft"; const PK_ALL_DOUBLE_FROM=2026; const _seasonMeta={}; const REGULAR_SEASON_END=14; const pkTitleIndex=()=>-1;',
     'const motwWeekKey=(season,wk)=>"motwwk_"+season+"_w"+wk; const motwWeek=()=>_wk; const motwInfo=()=>({season:"2026",week:_wk}); const bkLeagueSeason=()=>"2026";',
     'const motwChosen=()=>_live; const setRows=v=>{_cpRows=v;}; const setWeek=v=>{_wk=v;};',
   ].join(String.fromCharCode(10)));

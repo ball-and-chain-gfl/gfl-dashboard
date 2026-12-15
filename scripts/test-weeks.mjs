@@ -127,6 +127,7 @@ const parts = [
   /* schedSeason asks these whether the season, and the regular season, are over */
   grab('function regEndOf(season){'),
   grab('function poSeasonDone(season){'),
+  grab('function poFinalWeek(season){'),
   grab('function poRegOver(season){'),
   grab('function poBounds(list,floorW,ceilW,o){'),
 ];

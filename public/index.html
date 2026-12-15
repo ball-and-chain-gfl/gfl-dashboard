@@ -810,6 +810,48 @@
     .pk-lock .pk-s{cursor:not-allowed;}
     .pk-at{flex:0 0 auto;display:flex;align-items:center;font-family:'Inter',sans-serif;
       font-size:9px;font-weight:700;color:var(--text3);}
+    /* who's winning the league and who's losing it, under the slate (user 12-15) */
+    .lp{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+    .lp-h{display:flex;align-items:center;gap:7px;margin:14px 0 8px;font-family:'Inter',sans-serif;
+      font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text2);}
+    .lp>.lp-h:first-child{margin-top:0;}
+    .lp-h i{color:var(--accent);}
+    .lp-h .lp-spin{margin-left:auto;color:var(--text3);}
+    .lp-teams{display:grid;gap:6px;}
+    .lp-c3{grid-template-columns:repeat(3,minmax(0,1fr));}
+    .lp-c2{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .lp-t{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:8px 6px;
+      border-radius:8px;border:1px solid transparent;background:rgba(0,0,0,0.3);color:var(--text2);
+      cursor:pointer;font-family:'Inter',sans-serif;font-size:11px;font-weight:800;letter-spacing:.3px;
+      -webkit-tap-highlight-color:transparent;transition:background .15s,color .15s,border-color .15s;}
+    @media (hover:hover){ .lp-t:not(:disabled):hover{background:rgba(255,255,255,0.05);color:var(--text);} }
+    .lp-t:focus{outline:none;}
+    .lp-t:disabled{cursor:default;}
+    .lp-t.on{border-color:var(--accent);background:rgba(var(--accent-rgb),0.18);color:var(--accent);}
+    .lp-seed{font-size:9px;font-weight:700;color:var(--text3);}
+    .lp-ab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .lp-note{margin-top:9px;font-family:'Inter',sans-serif;font-size:11px;color:var(--text3);}
+    .lp-note i{margin-right:6px;color:#3fd07a;}
+    .lp-note.lp-err,.lp-note.lp-err i{color:#e5736b;}
+    /* everyone's choices: a row a manager, a column a playoff week */
+    .lp-tbl{display:flex;flex-direction:column;gap:3px;}
+    .lp-tr{display:grid;grid-template-columns:74px repeat(var(--lp-n,3),minmax(0,1fr));align-items:center;
+      gap:4px;padding:4px 6px;border-radius:7px;background:rgba(0,0,0,0.22);}
+    .lp-th{background:none;padding-bottom:2px;}
+    .lp-th span{text-align:center;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:800;
+      letter-spacing:.5px;text-transform:uppercase;color:var(--text2);}
+    .lp-th em{display:block;font-style:normal;font-size:8.5px;font-weight:700;letter-spacing:.3px;
+      text-transform:none;color:var(--text3);}
+    .lp-me{box-shadow:0 0 0 1px rgba(var(--accent-rgb),0.45) inset;}
+    .lp-mgr{display:flex;align-items:center;gap:6px;min-width:0;font-family:'Inter',sans-serif;
+      font-size:10.5px;font-weight:800;color:var(--text2);}
+    .lp-mgr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .lp-cell{display:flex;align-items:center;justify-content:center;gap:6px;min-height:22px;
+      font-family:'Inter',sans-serif;font-size:11px;color:var(--text3);}
+    .lp-p{display:inline-flex;border-radius:5px;}
+    /* the winner pick ringed, so a cell reads left to right as win, lose */
+    .lp-pw{box-shadow:0 0 0 1.5px var(--accent);}
+    .lp-hid i{color:#3fd07a;}
     /* ── The slate as the league has it ─────────────────────────────────────
        Once your picks are in: each matchup with the crests of who took each
        side and what the book has riding on it. Away reads from the left edge,

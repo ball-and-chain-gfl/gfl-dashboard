@@ -32,6 +32,7 @@ const PRELUDE = [
   'const ntDone=()=>S.nt;',
   'const pkSubmitted=()=>S.pk;',
   'const pkLocked=()=>false;',
+  'const lpDone=()=>true;',
   'const bkQuestions=()=>S.bkAsked?[1,2,3]:[];',
   'const bkSubmitted=()=>S.bk;',
   'const setState=v=>{S={...S,...v};',

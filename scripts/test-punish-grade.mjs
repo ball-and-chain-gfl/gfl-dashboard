@@ -30,10 +30,10 @@ const M = assemble(grab, [
   'function ntWeekResultsDay(', 'const takesEsc=',
   'const PG_SCALE=', 'const PG_WEEKS=', 'const PG_MID=', 'const PG_FROM=',
   'function pgOpenDay(', 'function pgIsOpen(',
-  'const pgKey=', 'const pgIdx=', 'const pgTone=', 'const pgSeason=',
+  'const PG_REVOTE=', 'const pgRevote=', 'const pgKey=', 'const pgCardId=', 'const pgIdx=', 'const pgTone=', 'const pgSeason=',
   'function pgLowest(', 'function pgGrades(', 'function pgComposite(',
   'let _pgPick=', 'function pgMine(', 'function ntPunishGrades(', 'function ntNeedsVote(',
-], ['pgLowest', 'pgComposite', 'pgMine', 'pgTone', 'pgOpenDay', 'pgIsOpen', 'ntPunishGrades', 'ntNeedsVote',
+], ['pgLowest', 'pgComposite', 'pgMine', 'pgTone', 'pgOpenDay', 'pgIsOpen', 'ntPunishGrades', 'ntNeedsVote', 'pgKey', 'pgCardId',
   'PG_SCALE', 'PG_MID', 'set', 'sent'], [
   "let _seasonMeta={}, _cpRows=null, _me=null, _teams=[], _CFG={};",
   "let _today=new Date(2026,10,6).getTime();   // Friday 6 November 2026, week 9 being played",
@@ -154,6 +154,27 @@ ok('the schedule shows who took each finished week', src.includes("(low?pgWhoHTM
 ok('the grade goes on the grader\'s own profile', src.includes('gflPatchProfile(_me.k1,{[k]:g})'), true);
 ok('and nothing is sent for a week that has not opened', /async function pgSubmit\([^)]*\)\{[^}]*\}\s*if\(!pgIsOpen\(season,week\)\) return;/.test(src), true);
 ok('the card is dated the day the week opens', src.includes("out.push({kind:'pgrade', day:pgOpenDay(season,w),"), true);
+
+console.log(NL + 'a re-vote: week 12 of 2026 opened again (user 12-15)');
+ok('its grades go under a new key', [M.pgKey('2026', 12), M.pgKey('2026', 11)], ['pg_2026_w12_r2', 'pg_2026_w11']);
+ok('and its card is a new card', [M.pgCardId('2026', 12), M.pgCardId('2026', 11)], ['pg:2026:12:r2', 'pg:2026:11']);
+{ const wk = (w, lowTeam) => [game(w, 1, lowTeam === 1 ? 60 : 100, 2, lowTeam === 2 ? 60 : 90, 'HOME'), game(w, 3, 95, 4, 80, 'HOME')];
+  M.set({ meta: { 2026: { schedule: [...wk(12, 2), ...wk(13, 1), ...wk(14, 1)] } }, cfg: { punishment: { schedule: { 12: 'Fast Banana' } } },
+    teams, today: new Date(2026, 11, 14).getTime(),
+    rows: [row('a', 1, { 12: 'F' }), row('c', 3, { 12: 'F' }), row('d', 4, {})], me: { k1: 'a', teamId: '1' } });
+  ok('team 1 graded round one, and still gets a card dated the day it reopens, 15 December',
+    cards().map(n => [n.id, new Date(n.day).getMonth(), new Date(n.day).getDate()]), [['pg:2026:12:r2', 11, 15]]);
+  ok('and before that day it takes no grade', M.pgIsOpen('2026', 12), false);
+  M.set({ today: new Date(2026, 11, 15, 9).getTime() });
+  ok('the day it reopens: team 1 is asked again, though it graded round one', cards().map(n => n.id), ['pg:2026:12:r2']);
+  ok('and the card says so', cards()[0] && cards()[0].title, 'Grade the punishment again');
+  ok('round one\'s Fs no longer count', M.pgComposite('2026', 12), null);
+  M.set({ rows: [row('a', 1, { 12: 'F' }), Object.assign(row('c', 3, { 12: 'F' }), { pg_2026_w12_r2: 'A' })] });
+  ok('round two\'s grades are the composite', (M.pgComposite('2026', 12) || {}).letter, 'A');
+  M.set({ me: { k1: 'c', teamId: '3' } });
+  ok('and a manager who has graded round two is not asked again', cards().map(n => n.id), []);
+  M.set({ me: { k1: 'x', teamId: '2' }, rows: [row('x', 2, {})] });
+  ok('the team that took it: still no card for them', cards().map(n => n.id), []); }
 
 console.log(NL + `${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

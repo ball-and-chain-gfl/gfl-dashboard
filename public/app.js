@@ -726,8 +726,13 @@ function poSeasonDone(season){
   if(!g.length) return false;
   if(String(season)!==String(ALL_SEASONS[ALL_SEASONS.length-1]))
     return g.every(m=>(m.home.totalPoints||0)>0||(m.away.totalPoints||0)>0);
-  const rounds=Math.ceil(Math.log2(Math.max(2,Number(meta.playoffTeamCount)||6)));
-  return weekOver(weeksOf(meta.schedule),regEndOf(season)+rounds);
+  return weekOver(weeksOf(meta.schedule),poFinalWeek(season));
+}
+/* the week of the last playoff round: as many rounds as the field needs after
+   the regular season -- six teams, three rounds */
+function poFinalWeek(season){
+  const meta=_seasonMeta[season];
+  return regEndOf(season)+Math.ceil(Math.log2(Math.max(2,Number(meta&&meta.playoffTeamCount)||6)));
 }
 /* the one question everything else asks */
 function postGameCounts(season,mu){
@@ -6054,10 +6059,23 @@ const PG_FROM=new Date(2026,10,5).getTime();
 /* the day week N can be graded: the Tuesday after the week its punishment is
    done in, which is the results day of week N+1 */
 function pgOpenDay(season,week){
-  return Math.max(ntWeekResultsDay(season,(Number(week)||0)+1),PG_FROM);
+  const r=pgRevote(season,week);
+  return Math.max(ntWeekResultsDay(season,(Number(week)||0)+1),PG_FROM,r?r.from:0);
 }
 function pgIsOpen(season,week){ return pgOpenDay(season,week)<=ntToday(); }
-const pgKey=(season,week)=>`pg_${season}_w${week}`;
+/* A RE-VOTE. A week whose grading has to start again is listed here with the
+   day it reopens (user 12-15: "we also need to open the vote for the week 12
+   banana punishment again"). That day everyone gets a fresh card, the grades
+   go under a new key -- pg_<season>_w<week>_r2 -- and the first round's
+   letters stay on the profiles but stop counting. Nothing is deleted. */
+const PG_REVOTE={'2026:12':{round:2,from:new Date(2026,11,15).getTime()}};
+const pgRevote=(season,week)=>PG_REVOTE[`${season}:${week}`]||null;
+const pgKey=(season,week)=>{ const r=pgRevote(season,week);
+  return `pg_${season}_w${week}${r?'_r'+r.round:''}`; };
+/* the notification's id, new for a re-vote so no earlier swipe or seen-mark
+   carries over to it */
+const pgCardId=(season,week)=>{ const r=pgRevote(season,week);
+  return `pg:${season}:${week}${r?':r'+r.round:''}`; };
 const pgIdx=g=>PG_SCALE.indexOf(String(g==null?'':g).trim());
 const pgTone=i=>'pg-'+String(PG_SCALE[i]||'F').charAt(0).toLowerCase();
 const pgSeason=()=>{ try{ return ntSeason(); }catch(e){ return null; } };
@@ -6174,7 +6192,7 @@ async function pgSubmit(season,week){
   _ntVoteMsg={ok:`Week ${week} graded ${g}.`};
   try{ clearTimeout(_ntVoteMsgT); }catch(e){}
   _ntVoteMsgT=setTimeout(ntVoteMsgClear,8000);
-  _ntUndo=_ntUndo.filter(id=>id!==`pg:${season}:${week}`);
+  _ntUndo=_ntUndo.filter(id=>id!==pgCardId(season,week));
   renderNotifications();
   try{ orderHomeTodo(); }catch(e){}
   try{ pgSchedRepaint(); }catch(e){}
@@ -20047,6 +20065,31 @@ function poFillerOf(season,week){
   const F=pkPlayoffFiller(String(season),Number(week)||0);
   return m=>!!(F.size&&m&&m.home&&m.away&&F.has(pkPairKey(m)));
 }
+/* WHO IS STILL IN IT going into a playoff week, by seed: {champ, loser}.
+   Championship bracket: the top seeds (playoffTeamCount) who have not lost a
+   playoff game that counts. Losers' bracket: everyone else who has not WON
+   one -- losing is what carries a team on there. A bye loses nothing. Only
+   games ESPN has settled count, so the field moves when a week is final, not
+   on Sunday night's live scores. Null before the regular season is over. */
+function poAlive(season,week){
+  const meta=_seasonMeta[season]; if(!meta||!poRegOver(season)) return null;
+  const seeds=poSeedTable(season), n=Number(meta.playoffTeamCount)||6;
+  if(seeds.length<n+2) return null;
+  const champ=new Set(seeds.slice(0,n).map(x=>x.id)), loser=new Set(seeds.slice(n).map(x=>x.id));
+  const byWeek=weeksOf(meta.schedule||[]);
+  for(let w=regEndOf(season)+1;w<Number(week);w++){
+    const filler=poFillerOf(season,w);
+    (byWeek[w]||[]).forEach(m=>{
+      if(!m.home||!m.away||filler(m)) return;
+      const win=String(m.winner||'').toUpperCase();
+      if(win!=='HOME'&&win!=='AWAY') return;
+      const W=Number((win==='HOME'?m.home:m.away).teamId), L=Number((win==='HOME'?m.away:m.home).teamId);
+      champ.delete(L); loser.delete(W);
+    });
+  }
+  const order=seeds.map(x=>x.id);
+  return {champ:order.filter(id=>champ.has(id)),loser:order.filter(id=>loser.has(id))};
+}
 /* ── A SLATE IS A SET OF TEAMS, NOT A LIST OF POSITIONS ──────────────────────
    Picks were stored against the INDEX of a game in pkGames(), and there are two
    differently ordered copies of the week's fixtures in this app:
@@ -20284,14 +20327,14 @@ function pkLeagueHTML(games,order,picks,motw,wk){
   const card=i=>{
     const g=games[i], big=i===motw;
     return `<div class="pkl-g${big?' pk-motw':''}">
-      ${big?`<div class="pk-badge"><i class="fa fa-fire"></i>Matchup of the Week · double</div>`:''}
+      ${big?pkMotwBadge():''}
       <div class="pkl-sides">${side(g,g.away.teamId,false)}<span class="pk-at">@</span>${side(g,g.home.teamId,true)}</div>
     </div>`;
   };
   const yet=(_teams||[]).filter(t=>!pickers.has(Number(t.id)));
   return `<div class="bk-meta"><span>Week ${wk}</span>
       <span class="bk-count">${pickers.size} of ${(_teams||[]).length} picked</span></div>
-    ${pkAllDoubleNow()?'<div class="pk-badge pk-alldbl"><i class="fa fa-fire"></i>Every game counts double this week</div>':''}
+    ${pkAllDblHTML()}
     <div class="pkl-list">${order.map(card).join('')}</div>
     ${yet.length?`<div class="cp-yet"><span class="cp-yet-l">${locked?'No picks':'Yet to pick'}</span>
       <span class="cp-yet-logos">${yet.map(t=>`<span class="cp-yet-t" title="${nm(t.id)}">${logoImg(t.id,'cp-logo')}</span>`).join('')}</span></div>`:''}
@@ -20306,6 +20349,7 @@ function renderWeekPicks(){
   const games=pkGames();
   if(!games.length){ if(sec) sec.style.display='none'; return; }
   if(sec) sec.style.display='';
+  try{ renderLeaguePicks(); }catch(e){}
   const picks=pkSlate(games);
   const nm=id=>(_teams.find(t=>t.id===id)||{}).name||'Team';
   const ab=id=>{const t=_teams.find(x=>x.id===id);return (t&&t.abbrev)||teamInitials(nm(id));};
@@ -20331,7 +20375,7 @@ function renderWeekPicks(){
       ${locked||waiting?'disabled':`onclick="pkPick(${i},${t},this)"`} title="${nm(t).replace(/"/g,'&quot;')}">
       ${logoImg(t,'pk-logo')}${pollBadge(t)}<span>${ab(t)}</span></button>`;
     return `<div class="pk-g${mine!=null?' picked':''}${big?' pk-motw':''}${locked?' pk-lock':''}">
-      ${big?`<div class="pk-badge"><i class="fa fa-fire"></i>Matchup of the Week · double</div>`:''}
+      ${big?pkMotwBadge():''}
       <div class="pk-sides2">${side(g.away.teamId)}<span class="pk-at">@</span>${side(g.home.teamId)}</div>
     </div>`;
   };
@@ -20367,7 +20411,7 @@ function renderWeekPicks(){
   el.innerHTML=`
     <div class="bk-meta"><span>Week ${wk}</span>
       <span class="bk-count">${waiting?'waiting':`${done.length} of ${games.length}`}</span></div>
-    ${pkAllDoubleNow()?'<div class="pk-badge pk-alldbl"><i class="fa fa-fire"></i>Every game counts double this week</div>':''}
+    ${pkAllDblHTML()}
     <div class="pk-grid${waiting?' pk-waiting':''}">${order.map(cell).join('')}</div>
     ${waiting
       ?`<div class="pk-wait"><i class="fa fa-hourglass-half"></i>Waiting on the Matchup
@@ -20379,6 +20423,122 @@ function renderWeekPicks(){
       <i class="fa fa-circle-check"></i>Your last submitted slate still counts until you
       send this one.</div>`:''}`;
   orderHomeTodo();
+}
+/* ── WHO'S WINNING THE LEAGUE, AND WHO'S LOSING IT (user 12-15) ─────────────
+   "a section under the picks, that says Whos Winning the League and it gives
+   you an option every week for week 15 and 16 and 17 with the teams remaining
+   in the playoffs. Same for the losers bracket for the loser ... I want that
+   information saved each week. there should be a 3 column section under the 2
+   new pickers that show everyones choices for each week".
+
+   Every playoff week each manager picks a champion from the teams still alive
+   in the championship bracket and a loser from the teams still alive in the
+   losers' bracket (poAlive). One tap saves it to their own profile, lw_ and
+   ll_<season>_w<week> -- the rows the homepage already has, so no new reads --
+   and it can be changed until the week's games start (pkLocked, the same lock
+   as the slate). The weeks are the playoff rounds after regEnd, so next season
+   does the same with nobody touching it.
+
+   The table under the pickers is every manager's choices, a column a week.
+   This week's stay covered until you have made both of yours, or the week has
+   started -- the same reason the slate stays a form until it is in. */
+const LP_FROM=2026;
+let _lpSent={},_lpBusy=null,_lpErr=null;
+const lpKey=(kind,season,wk)=>`${kind==='w'?'lw':'ll'}_${season}_w${wk}`;
+/* the playoff week the pickers are on, or null outside the playoffs */
+function lpOn(){
+  const info=_liveInfo||liveWeekInfo(); if(!info) return null;
+  const season=String(info.season||''), wk=Number(info.week)||0;
+  if(!(Number(season)>=LP_FROM)) return null;
+  if(!(wk>regEndOf(season)&&wk<=poFinalWeek(season))) return null;
+  const alive=poAlive(season,wk); if(!alive) return null;
+  return {season,wk,alive};
+}
+function lpMine(kind,season,wk){
+  const k=lpKey(kind,season,wk);
+  if(_lpSent[k]!=null) return String(_lpSent[k]);
+  const row=_me&&(_cpRows||[]).find(p=>p&&p.id===_me.k1);
+  return row&&row[k]?String(row[k]):'';
+}
+/* both of this week's picks are in, or there is nothing to pick */
+function lpDone(){
+  const on=lpOn(); if(!on||!_me) return true;
+  return !!lpMine('w',on.season,on.wk)&&!!lpMine('l',on.season,on.wk);
+}
+async function lpPick(kind,tid,el){
+  if(el&&el.blur) el.blur();
+  if(!_me){ openSignIn(); return; }
+  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
+  const pool=kind==='w'?on.alive.champ:on.alive.loser;
+  if(!pool.includes(Number(tid))) return;
+  if(lpMine(kind,on.season,on.wk)===String(tid)) return;
+  const k=lpKey(kind,on.season,on.wk);
+  _lpBusy=k; _lpErr=null; renderLeaguePicks();
+  let res=null;
+  try{ res=await gflPatchProfile(_me.k1,{[k]:String(tid)}); }catch(e){ res={error:'offline'}; }
+  _lpBusy=null;
+  if(!res||res.error){
+    _lpErr=res&&res.error==='quota'?`${fsLimitText().head} — that pick did not save. Try again ${fsLimitText().when}.`
+      :'That pick did not save. Check your connection and try again.';
+  } else {
+    _lpSent[k]=String(tid);
+    const me=(_cpRows||[]).find(p=>p&&p.id===_me.k1); if(me) me[k]=String(tid);
+  }
+  renderLeaguePicks();
+  try{ orderHomeTodo(); }catch(e){}
+}
+function renderLeaguePicks(){
+  const el=document.getElementById('lp-body'); if(!el) return;
+  const on=lpOn();
+  if(!on){ el.innerHTML=''; return; }
+  const {season,wk,alive}=on, locked=pkLocked();
+  const seeds=poSeedTable(season), seedOf={}; seeds.forEach(x=>{ seedOf[x.id]=x.seed; });
+  const team=id=>(_teams||[]).find(t=>Number(t.id)===Number(id))||{id:Number(id),name:''};
+  const ab=id=>{ const t=team(id); return t.abbrev||teamInitials(t.name||''); };
+  const nm=id=>takesEsc(team(id).name||'');
+  const picker=(kind,title,icon,pool)=>{
+    const mine=lpMine(kind,season,wk), busy=_lpBusy===lpKey(kind,season,wk);
+    return `<div class="lp-h"><i class="fa ${icon}"></i>${title}${busy?'<i class="fa fa-circle-notch fa-spin lp-spin"></i>':''}</div>
+      <div class="lp-teams lp-c${pool.length%3===0?3:2}">${pool.map(id=>`<button type="button"
+        class="lp-t${mine===String(id)?' on':''}" ${locked||_lpBusy?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
+        title="${nm(id)}"><span class="lp-seed">${seedOf[id]||''}</span>${logoImg(id)}<span class="lp-ab">${ab(id)}</span></button>`).join('')}</div>`;
+  };
+  const both=!!lpMine('w',season,wk)&&!!lpMine('l',season,wk);
+  const weeks=[]; for(let w=regEndOf(season)+1;w<=poFinalWeek(season);w++) weeks.push(w);
+  const rows=(_cpRows||[]).filter(p=>p&&p.id!==TEST_PROFILE&&p.teamId);
+  const myTeam=Number(_me&&_me.teamId)||0;
+  const pickOf=(tid,kind,w)=>{
+    if(tid===myTeam&&_me) return lpMine(kind,season,w);
+    const r=rows.find(p=>Number(p.teamId)===tid);
+    return r&&r[lpKey(kind,season,w)]?String(r[lpKey(kind,season,w)]):'';
+  };
+  const cell=(tid,w)=>{
+    if(w>wk) return '<span class="lp-cell"></span>';
+    const a=pickOf(tid,'w',w), b=pickOf(tid,'l',w);
+    if(!a&&!b) return '<span class="lp-cell lp-none">–</span>';
+    /* this week's, covered until yours are in or the games start */
+    if(w===wk&&!locked&&!both&&tid!==myTeam)
+      return '<span class="lp-cell lp-hid" title="Picked"><i class="fa fa-check"></i></span>';
+    const one=(id,k)=>id?`<span class="lp-p lp-p${k}" title="${k==='w'?'Winner':'Loser'}: ${nm(id)}">${logoImg(Number(id),'team-logo-sm')}</span>`
+      :'<span class="lp-p lp-none">–</span>';
+    return `<span class="lp-cell">${one(a,'w')}${one(b,'l')}</span>`;
+  };
+  const order=seeds.map(x=>x.id);
+  el.innerHTML=`<div class="lp">
+    ${picker('w',"Who's Winning the League",'fa-trophy',alive.champ)}
+    ${picker('l',"Who's Losing the League",'fa-arrow-trend-down',alive.loser)}
+    ${_lpErr?`<div class="lp-note lp-err"><i class="fa fa-triangle-exclamation"></i>${takesEsc(_lpErr)}</div>`
+      :locked?`<div class="lp-note"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
+      :!_me?`<div class="lp-note">Sign in to make your picks.</div>`
+      :`<div class="lp-note">${both?'<i class="fa fa-check"></i>Saved. ':''}Change them any time before the week's first game.</div>`}
+    <div class="lp-h lp-h2"><i class="fa fa-table-list"></i>Everyone's Picks</div>
+    <div class="lp-tbl" style="--lp-n:${weeks.length}">
+      <div class="lp-tr lp-th"><span></span>${weeks.map(w=>`<span>Week ${w}<em>win · lose</em></span>`).join('')}</div>
+      ${order.map(tid=>`<div class="lp-tr${tid===myTeam?' lp-me':''}">
+        <span class="lp-mgr" title="${nm(tid)}">${logoImg(tid,'team-logo-sm')}<span>${ab(tid)}</span></span>
+        ${weeks.map(w=>cell(tid,w)).join('')}</div>`).join('')}
+    </div>
+  </div>`;
 }
 /* Picks close when the week's football does. weekHasStarted is the same signal
    the sportsbook and bet-cancellation use, so none of the three can disagree
@@ -20492,7 +20652,31 @@ const PK_ALL_DOUBLE_FROM=2026;
 function pkAllDouble(season,wk){ wk=Number(wk)||0; return Number(season)>=PK_ALL_DOUBLE_FROM&&wk>=regEndOf(season)-2; }
 const pkAllDoubleNow=()=>pkAllDouble(motwInfo().season||bkLeagueSeason(),motwWeek());
 const motwIsSet=()=>pkAllDoubleNow()||!!motwChosen();
+/* ── THE TITLE GAME IS THE LAST MATCHUP OF THE WEEK, AT 4x (user 12-15) ──────
+   "week 17 matchup of the week is whoever is in the championship game and it
+   should be worth 4x". Nobody names it: in the final round it is the game
+   between the two teams still alive in the championship bracket (poAlive),
+   and every other game that week counts double like the rest of the playoffs.
+   Read off regEnd and the field size, from 2026 on. */
+const PK_TITLE_FROM=2026;
+const pkTitleWeek=(season,wk)=>Number(season)>=PK_TITLE_FROM&&Number(wk)===poFinalWeek(String(season));
+function pkTitleIndex(season,wk,games){
+  if(!pkTitleWeek(season,wk)) return -1;
+  const a=poAlive(String(season),Number(wk)); if(!a||a.champ.length!==2) return -1;
+  const [x,y]=a.champ.map(String);
+  return (games||[]).findIndex(g=>{ const ids=[g.home.teamId,g.away.teamId].map(String); return ids.includes(x)&&ids.includes(y); });
+}
+/* what a pick on a game is worth, right or wrong */
+function pkWeight(season,wk,big){
+  if(big&&pkTitleWeek(season,wk)) return 4;
+  return (big||pkAllDouble(season,wk))?2:1;
+}
+const pkMotwBadge=()=>`<div class="pk-badge"><i class="fa fa-fire"></i>Matchup of the Week · ${
+  pkTitleWeek(motwInfo().season||bkLeagueSeason(),motwWeek())?'4x':'double'}</div>`;
+const pkAllDblHTML=()=>pkAllDoubleNow()?`<div class="pk-badge pk-alldbl"><i class="fa fa-fire"></i>${
+  pkTitleWeek(motwInfo().season||bkLeagueSeason(),motwWeek())?'The title game counts 4x, every other game double':'Every game counts double this week'}</div>`:'';
 function pkMotwIndex(games){
+  const t=pkTitleIndex(motwInfo().season||bkLeagueSeason(),motwWeek(),games); if(t>=0) return t;
   if(pkAllDoubleNow()) return -1;            // weeks 12 on, playoffs included: no featured game, they all count double
   const pair=motwChosen();
   if(!pair) return -1;
@@ -20503,6 +20687,7 @@ function pkMotwIndex(games){
   });
 }
 function pkMotwIndexFor(season,wk,games){
+  const t=pkTitleIndex(season,wk,games); if(t>=0) return t;
   if(pkAllDouble(season,wk)) return -1;
   const r=(_cpRows||[]).find(p=>p&&p.id===MOTW_PICKER);
   const m=r&&/^(\d+)-(\d+)$/.exec(String(r[motwWeekKey(season,wk)]||'').trim());
@@ -23823,7 +24008,7 @@ function ntPunishGrades(out){
     if(pgMine(season,w)) continue;
     const t=(_teams||[]).find(x=>Number(x.id)===Number(low.teamId));
     out.push({kind:'pgrade', day:pgOpenDay(season,w),
-      id:`pg:${season}:${w}`, title:'Grade the punishment',
+      id:pgCardId(season,w), title:pgRevote(season,w)?'Grade the punishment again':'Grade the punishment',
       art:`<div class="pg-who">
           ${logoImg(t?t.id:Number(low.teamId))}
           <span class="pg-who-t">
@@ -24472,7 +24657,7 @@ const HOME_TODO=[
      they are seen they go to the very bottom, under Ball Knowledge, rather
      than holding a slot above the picks. */
   {id:'nt-sec', done:()=>ntDone(), sinkWhenDone:true},
-  {id:'pk-sec', done:()=>pkSubmitted()||pkLocked()},
+  {id:'pk-sec', done:()=>pkLocked()||(pkSubmitted()&&lpDone())},
   {id:'pe-sec', done:()=>pkeOpen().length===0},
   {id:'bk-sec', done:()=>{ const at=bkDailyAt(); if(at) return bkDailyWaiting(at)===0;
     const qs=bkQuestions(); if(!qs.length) return true;
@@ -24709,7 +24894,9 @@ async function cpSync(){
       /* and the two Ride cards, which are BFT's and the Tinglers' slates */
       try{ if(_activeTab==='book') sbPromosPaint(); }catch(e){}
       /* and the grades on the Punishments schedule */
-      try{ pgSchedRepaint(); }catch(e){} }
+      try{ pgSchedRepaint(); }catch(e){}
+      /* and everyone's league winner and loser picks, under the slate */
+      try{ renderLeaguePicks(); }catch(e){} }
   }catch(e){}
 }
 function cpToggle(teamId){
@@ -25285,7 +25472,7 @@ function bkPickScore(p){
       if(hp===0&&ap===0) return;                       // not played
       const winner=hp>ap?g.home.teamId:ap>hp?g.away.teamId:null;
       if(winner==null) return;                          // a tie pays neither way
-      const w=(gi===motw||pkAllDouble(getSeason(),wk))?2:1;   // the featured game counts double; from week 12 on they all do
+      const w=pkWeight(getSeason(),wk,gi===motw);   // the featured game double (the title game 4x); from week 12 on they all count double
       s+=(String(winner)===String(teamId)?w:-w);
     });
   });
@@ -29928,6 +30115,7 @@ async function loadDashboard(){
             <div class="sec wm mod-pk" data-wm="&#xf0e7;" id="pk-sec">
               <div class="sec-head"><i class="fa fa-burst"></i>Matchup Picks</div>
               <div id="pk-body"></div>
+              <div id="lp-body"></div>
             </div>
             ${pkeAt()?`<div class="sec wm mod-pe" data-wm="&#xf24e;" id="pe-sec">
               <div class="sec-head"><i class="fa fa-scale-balanced"></i>Daily Pick'em</div>
