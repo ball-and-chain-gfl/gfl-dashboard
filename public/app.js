@@ -712,11 +712,31 @@ function finalRoundWeek(season){
     &&((m.home.totalPoints||0)>0||(m.away.totalPoints||0)>0));
   return (_pcCache[k]=played.length?Math.max(...played.map(m=>m.matchupPeriodId||0)):0);
 }
+/* ── WHEN A SEASON IS OVER ──────────────────────────────────────────────────
+   A past season is over when every game on it has been played. The newest one
+   is not, on that test: ESPN only writes a playoff round once the round before
+   it is settled, so between the regular season and the final there are hours
+   when every game it lists has been played and the season is nowhere near done
+   -- and the schedule page used to call it final and show a results table. The
+   newest season is over when its last playoff round is, and the number of
+   rounds comes from the playoff field (six teams, three rounds). */
+function poSeasonDone(season){
+  const meta=_seasonMeta[season]; if(!meta) return false;
+  const g=(meta.schedule||[]).filter(m=>m.home&&m.away&&(m.matchupPeriodId||0)>0);
+  if(!g.length) return false;
+  if(String(season)!==String(ALL_SEASONS[ALL_SEASONS.length-1]))
+    return g.every(m=>(m.home.totalPoints||0)>0||(m.away.totalPoints||0)>0);
+  const rounds=Math.ceil(Math.log2(Math.max(2,Number(meta.playoffTeamCount)||6)));
+  return weekOver(weeksOf(meta.schedule),regEndOf(season)+rounds);
+}
 /* the one question everything else asks */
 function postGameCounts(season,mu){
   const meta=_seasonMeta[season]; if(!meta||!mu||!mu.home||!mu.away) return true;
   const w=Number(mu.matchupPeriodId)||0, regEnd=meta.regEnd||14;
   if(!w||w<=regEnd) return true;                       // regular season
+  /* a postseason still being played: the bracket cannot be rebuilt out of games
+     that have not happened, so the playoff shape says which ones are filler */
+  if(!poSeasonDone(season)) return !poFillerOf(season,w)(mu);
   if(w===finalRoundWeek(season)) return true;          // final round: all placements count
   return postRealSet(season).has(w+':'+mu.home.teamId+':'+mu.away.teamId);
 }
@@ -5921,7 +5941,21 @@ function punishName(){
   if(cfg.name) return String(cfg.name);
   return String((cfg.schedule||{})[punishWeek()]||'').trim();
 }
+/* ── NO WEEKLY PUNISHMENT IN THE PLAYOFFS (user 12-15) ──────────────────────
+   The weekly punishment is a regular-season thing: from the first playoff week
+   on there is none, so the pinned bar comes off and the cards say so. Keyed on
+   the league's regEnd, so it turns over by itself every season. A punishment
+   pinned by hand in the config (punishment.week or .name) still shows. */
+function punishOff(){
+  const cfg=_CFG.punishment||{};
+  if((cfg.week!=null&&cfg.week!=='')||cfg.name) return false;
+  let i=null; try{ i=_liveInfo||liveWeekInfo(); }catch(e){}
+  const wk=punishWeek();
+  return wk>0&&wk>regEndOf(String((i&&i.season)||getSeason()));
+}
+const PUNISH_OFF_HTML='<div class="tab-loading" style="padding:22px">No weekly punishment in the playoffs.</div>';
 function homePunishHTML(){
+  if(punishOff()) return PUNISH_OFF_HTML;
   const wk=punishWeek(), nm=punishName();
   if(!nm && !wk) return '<div class="tab-loading" style="padding:22px">No punishment set this week.</div>';
   return `<div class="home-punish">
@@ -5950,7 +5984,7 @@ function renderPunishment(){
   try{ cpSync(); }catch(e){}
   el.innerHTML=`
     <div class="sec"><div class="sec-head"><i class="fa fa-gavel"></i>This Week</div>
-      <div id="punish-rules-body">${punishRulesHTML()}</div></div>
+      <div id="punish-rules-body">${punishOff()?PUNISH_OFF_HTML:punishRulesHTML()}</div></div>
     <div class="sec"><div class="sec-head"><i class="fa fa-calendar-days"></i>Season Schedule</div>
       <div id="ps-sched">${punishScheduleHTML()}</div></div>`;
 }
@@ -7836,14 +7870,21 @@ function renderForecast(info){
     el.innerHTML=`<div class="lr-none">Sign in to see your matchup broken down.</div>`; return;
   }
   const mine=Number(_me.teamId);
-  const games=(info.games||[]).filter(m=>m&&m.home&&m.away);
-  const g=games.find(m=>m.home.teamId===mine||m.away.teamId===mine);
-  if(!g){ el.innerHTML=`<div class="lr-none">No game on the slate for you this week.</div>`; return; }
-  const home=g.home.teamId===mine;
+  /* the week's real games: a playoff game that decides nothing is a bye (poFillerOf) */
+  const filler=poFillerOf(info.season,info.week);
+  const games=(info.games||[]).filter(m=>m&&m.home&&m.away&&!filler(m));
+  const g=games.find(m=>m.home.teamId===mine||m.away.teamId===mine)||null;
+  /* ── A BYE STILL GETS THE WEEK (user 12-15) ──────────────────────────────────
+     A manager with no game -- a playoff bye -- used to get one line and none of
+     the week's curves. They get every other game's pane now, under a line that
+     says why theirs is not first, and no trash talk box: there is nobody to
+     send it to. */
+  if(!g&&!games.length){ el.innerHTML=`<div class="lr-none">No game on the slate for you this week.</div>`; return; }
+  const home=g?g.home.teamId===mine:false;
   const meT=_teams.find(t=>t.id===mine);
-  const oppId=home?g.away.teamId:g.home.teamId;
-  const oppT=_teams.find(t=>t.id===oppId);
-  if(!meT||!oppT){ el.innerHTML=`<div class="lr-none">Could not read that matchup.</div>`; return; }
+  const oppId=g?(home?g.away.teamId:g.home.teamId):null;
+  const oppT=g?_teams.find(t=>t.id===oppId):null;
+  if(g&&(!meT||!oppT)){ el.innerHTML=`<div class="lr-none">Could not read that matchup.</div>`; return; }
 
   /* ── THE WHOLE SLATE, NOT JUST YOURS ──────────────────────────────────────
      Yours first, so the card opens on exactly what it always opened on, and
@@ -7854,7 +7895,7 @@ function renderForecast(info){
      to a game you are not in. (The Playoff odds fold that sat beside it came
      off in v797, at the user's call.) */
   const rest=games.filter(m=>m!==g);
-  const panes=[fcPaneHTML(info,mine,oppId,home?'home':'away')]
+  const panes=(g?[fcPaneHTML(info,mine,oppId,home?'home':'away')]:[])
     .concat(rest.map(m=>fcPaneHTML(info,m.home.teamId,m.away.teamId,null)))
     .filter(Boolean);
   /* ── AND IT HAS TO LOOK LIKE IT SCROLLS ──────────────────────────────────
@@ -7886,9 +7927,10 @@ function renderForecast(info){
     f:document.activeElement===_ttEl}:null;
   const _crests=imgsKeep(el);
   el.innerHTML=`
+    ${g?'':'<div class="lr-none fc-bye">You have a bye this week.</div>'}
     ${dots}
     <div class="fc-scroll" id="fc-scroll">${panes.join('')}</div>
-    ${ttBoxHTML(fcOppKey(oppT),oppT.name)}`;
+    ${g?ttBoxHTML(fcOppKey(oppT),oppT.name):''}`;
   imgsBack(el,_crests);
   fcBindScroll();
   const sc=document.getElementById('fc-scroll');
@@ -10054,6 +10096,7 @@ function myMatchupHTML(compact){
    the video is gone — so it renders from config alone and does not wait on a
    sign-in or a game being in progress. */
 function punishBarHTML(){
+  if(punishOff()) return '';
   const wk=punishWeek(), nm=punishName();
   if(!nm && !wk) return '';
   return `<div class="pb-bar">
@@ -10079,7 +10122,9 @@ function renderLiveMatchups(){
   const owners=info.meta.owners||{};
   const nm=o=>(_franchises.find(f=>f.owner===o)||{}).name||info.meta.names?.[o]?.name||o;
   const rowOf=o=>{const b=sbBuild();return b?b.rows.find(r=>r.owner===o):null;};
-  const cards=(info.games||[]).map(m=>{
+  /* the week's real games only: a playoff game that decides nothing is a bye */
+  const filler=poFillerOf(info.season,info.week);
+  const cards=(info.games||[]).filter(m=>!filler(m)).map(m=>{
     const ao=owners[m.home.teamId], bo=owners[m.away.teamId];
     if(!ao||!bo) return '';
     const k=liveMKey(ao,bo), aFirst=[ao,bo].sort()[0]===ao;
@@ -11730,9 +11775,12 @@ function schedSeason(){
   if(y===String(ALL_SEASONS[ALL_SEASONS.length-1])){
     try{ week=Number((_liveInfo||liveWeekInfo()||{}).week)||0; }catch(e){ week=0; }
   }
+  const complete=poSeasonDone(y);
   return {season:y,meta:meta||{schedule:[]},games,played,unplayed,week,
     live:played.length>0&&unplayed.length>0,
-    complete:games.length>0&&unplayed.length===0,
+    complete,
+    /* the regular season is over and the playoffs are being played */
+    post:!complete&&poRegOver(y),
     regEnd:(meta&&meta.regEnd)||14};
 }
 /* Every game this franchise played that season, in order, with the result.
@@ -12246,7 +12294,8 @@ function schedRows(owner){
   const out=[];
   const rivalWeeks={}; rivalsFor(owner).forEach(r=>{ rivalWeeks[r.owner]=r.week; });
   // real slate when ESPN has one, otherwise the sample round robin
-  let pairs=info.unplayed.map(m=>({week:m.matchupPeriodId,
+  /* a playoff game that decides nothing is a bye, not a fixture (poFillerOf) */
+  let pairs=info.unplayed.filter(m=>!poFillerOf(info.season,m.matchupPeriodId)(m)).map(m=>({week:m.matchupPeriodId,
     ho:owners[m.home.teamId], ao:owners[m.away.teamId]}));
   let sample=false;
   if(!pairs.length){
@@ -12324,7 +12373,18 @@ function schedCall(owner,oppOwner,p){
   const pa=(schedTeamOf(owner)||{}).pf||0, pb=(schedTeamOf(oppOwner)||{}).pf||0;
   return {win:pa>=pb,why:'level at 50% · more points this season'};
 }
+/* the regular season over: where it actually finished, and the seed it earned */
+function schedFinalRecHTML(owner,info){
+  const x=poSeedTable(info.season).find(t=>t.owner===owner); if(!x) return '';
+  const fr=(_franchises||[]).find(f=>f.owner===owner)||{};
+  return `<div class="spj-row">
+    <span class="spj-team">${sbAvatar(owner,22)}<span class="spj-ab">${sbTeamAb(owner,fr.name||'')}</span></span>
+    <span class="spj-lbl">Final record · ${ordinal(x.seed)} seed</span>
+    <span class="spj-rec">${x.w}–${x.l}${x.t?`–${x.t}`:''}</span>
+  </div>`;
+}
 function schedProjHTML(owner,d){
+  if(d&&d.info&&d.info.post) return schedFinalRecHTML(owner,d.info);
   const games=((d&&d.rows)||[]).filter(r=>!r.playoff).map(r=>({...r,...schedCall(owner,r.oppOwner,r.p)}));
   if(!games.length) return '';
   const tm=schedTeamOf(owner)||{};
@@ -12383,25 +12443,70 @@ function schedProjSeeds(){
   const seeds=Object.values(T).sort((a,b)=>pct(b)-pct(a)||b.ppf-a.ppf).map((x,i)=>({...x,seed:i+1}));
   return {seeds,left:left.length};
 }
+/* ── THE BRACKETS ONCE THEY ARE REAL (user 12-15) ──────────────────────────────
+   The regular season over, the same two brackets are drawn from the seeds the
+   league actually finished with (poSeedTable: record, then points for) instead
+   of a projection, and they fill in as the playoffs are played: the second-week
+   slot takes whoever ESPN has drawn there, or failing that whoever the first
+   week sent through, and a team that has lost a game in it is dimmed. Still
+   weeks one and two of the playoffs only, still nothing in an undecided slot. */
+function schedFinalSeeds(info){
+  const meta=info.meta||{};
+  const seeds=poSeedTable(info.season).map(x=>({...x,tid:x.id,name:(schedTeamOf(x.owner)||{}).name||''}));
+  const byWeek=weeksOf(meta.schedule||[]);
+  const gameOf=(w,tid)=>(byWeek[w]||[]).find(m=>Number(m.home.teamId)===tid||Number(m.away.teamId)===tid)||null;
+  /* who a team plays in a week, as ESPN has drawn it */
+  const opp=(w,tid)=>{ const m=gameOf(w,tid); if(!m) return null;
+    return Number(m.home.teamId)===tid?Number(m.away.teamId):Number(m.home.teamId); };
+  /* who won the game between two teams, once that week is over */
+  const won=(w,a,b)=>{ if(!weekOver(byWeek,w)||opp(w,a)!==b) return null;
+    const m=gameOf(w,a), h=m.home.totalPoints||0, x=m.away.totalPoints||0; if(h===x) return null;
+    return Number(h>x?m.home.teamId:m.away.teamId); };
+  return {seeds,left:0,opp,won};
+}
 function schedBracketsHTML(){
-  let P=null; try{ P=schedProjSeeds(); }catch(e){ P=null; }
-  if(!P||!P.left||P.seeds.length<12) return '';
+  const info=schedSeason();
+  let P=null;
+  if(info.post){ try{ P=schedFinalSeeds(info); }catch(e){ P=null; } }
+  else { try{ P=schedProjSeeds(); }catch(e){ P=null; } if(P&&!P.left) P=null; }
+  if(!P||P.seeds.length<12) return '';
   const S=n=>P.seeds[n-1];
+  const re=info.regEnd||14, w1=re+1, w2=re+2;
   const rec=x=>`${x.w}–${x.l}${x.t?`–${x.t}`:''}`;
-  const team=x=>`<div class="spb-team"><span class="spb-seed">${x.seed}</span>${sbAvatar(x.owner,20)}`
+  const team=(x,out,fed)=>`<div class="spb-team${out?' spb-out':''}${fed?' spb-fed':''}"><span class="spb-seed">${x.seed}</span>${sbAvatar(x.owner,20)}`
     +`<span class="spb-ab">${sbTeamAb(x.owner,x.name)}</span><span class="spb-rec">${rec(x)}</span></div>`;
   const tbd='<div class="spb-team spb-tbd"></div>';
-  const g15=(row,a,b)=>`<div class="spb-game spb-w15" style="grid-row:${row}">${team(a)}${team(b)}</div>`;
-  const g16=(row,a)=>`<div class="spb-game spb-w16" style="grid-row:${row}">${team(a)}${tbd}</div>`;
+  /* results: the playoffs only. A side whose game has taken it OUT of the
+     bracket steps back -- the loser in the championship bracket, and the
+     WINNER in the losers' bracket, where losing is what carries a team on. */
+  const gone=(w,x,y,los)=>{ const W=P.won&&x&&y?P.won(w,x.tid,y.tid):null; return W!=null&&(los?W===x.tid:W!==x.tid); };
+  const g15=(row,a,b,los)=>`<div class="spb-game spb-w15" style="grid-row:${row}">${team(a,gone(w1,a,b,los))}${team(b,gone(w1,b,a,los))}</div>`;
+  const g16=(row,a,b,los)=>`<div class="spb-game spb-w16" style="grid-row:${row}">${team(a,gone(w2,a,b,los))}${b?team(b,gone(w2,b,a,los),true):tbd}</div>`;
+  const byTid=t=>t==null?null:(P.seeds.find(x=>x.tid===t)||null);
+  /* who meets a waiting seed in the second week: ESPN's draw, else the first week's result */
+  const drawn=x=>P.opp?byTid(P.opp(w2,x.tid)):null;
+  const winner=(a,b)=>P.won?byTid(P.won(w1,a.tid,b.tid)):null;
+  const loser=(a,b)=>{ const W=winner(a,b); return W?(W===a?b:a):null; };
+  /* the first week as ESPN drew it, in the playoffs: 2026 paired the losers'
+     bracket 7 v 8 and 9 v 10 where 2024 and 2025 ran 7 v 10 and 8 v 9. The
+     layout's pairing stands in for a game not drawn yet, and for a projection. */
+  const pair=(a,b)=>(P.opp&&byTid(P.opp(w1,a.tid)))||b;
+  const A1=S(4), B1=pair(S(4),S(5)), A2=S(3), B2=pair(S(3),S(6));
+  const C1=S(7), D1=pair(S(7),S(10));
+  const rest=[S(8),S(9),S(10)].filter(x=>x!==D1);
+  const C2=rest[0], D2=pair(C2,rest[1]);
+  let l12=null,l11=null;
+  if(P.won){ const x=loser(C1,D1), y=loser(C2,D2);
+    if(x&&y){ const [hi,lo]=x.seed<y.seed?[x,y]:[y,x]; l12=hi; l11=lo; } }
   const bracket=(cls,icon,title,body)=>`<div class="spb-bracket ${cls}"><div class="spb-bh"><i class="fa ${icon}"></i>${title}</div>`
-    +`<div class="spb-grid"><div class="spb-rh spb-w15">Week 15</div><div class="spb-rh spb-w16">Week 16</div>${body}</div></div>`;
+    +`<div class="spb-grid"><div class="spb-rh spb-w15">Week ${w1}</div><div class="spb-rh spb-w16">Week ${w2}</div>${body}</div></div>`;
   return `<div class="spb">
     ${bracket('champ','fa-trophy','Championship bracket',
-      g15(2,S(4),S(5))+'<div class="spb-link" style="grid-row:2"></div>'+g16(2,S(1))
-      +g15(3,S(3),S(6))+'<div class="spb-link" style="grid-row:3"></div>'+g16(3,S(2)))}
+      g15(2,A1,B1)+'<div class="spb-link" style="grid-row:2"></div>'+g16(2,S(1),drawn(S(1))||winner(A1,B1))
+      +g15(3,A2,B2)+'<div class="spb-link" style="grid-row:3"></div>'+g16(3,S(2),drawn(S(2))||winner(A2,B2)))}
     ${bracket('losers','fa-toilet-paper','Losers\' bracket',
-      g15(2,S(7),S(10))+g15(3,S(8),S(9))+'<div class="spb-link merge" style="grid-row:2 / span 2"></div>'
-      +g16(2,S(12))+g16(3,S(11)))}
+      g15(2,C1,D1,true)+g15(3,C2,D2,true)+'<div class="spb-link merge" style="grid-row:2 / span 2"></div>'
+      +g16(2,S(12),drawn(S(12))||l12,true)+g16(3,S(11),drawn(S(11))||l11,true))}
   </div>`;
 }
 function schedPctCol(p){
@@ -12463,10 +12568,36 @@ function schedTopProjected(owner,season,n=3){
    rather than a projection, and their drawer opens on the record of the game
    instead of a scouting report: the best performance on each side, and the
    curve of who was winning it. */
-function schedPlayedStripHTML(owner,season){
+/* The playoff weeks a team has no game that counts in: no game at all (the top
+   two in round one) or only filler (poFillerOf). Weeks ESPN has not drawn yet
+   are left out -- there is nothing to say about them until it does. */
+function schedByes(owner,info){
+  const meta=info.meta||{}, owners=meta.owners||{}, re=info.regEnd||14;
+  const tid=Number(Object.keys(owners).find(k=>owners[k]===owner))||0;
+  if(!tid) return [];
+  const byWeek=weeksOf(meta.schedule||[]);
+  const rounds=Math.ceil(Math.log2(Math.max(2,Number(meta.playoffTeamCount)||6)));
+  const out=[];
+  for(let w=re+1;w<=re+rounds;w++){
+    const games=byWeek[w]; if(!games||!games.length) continue;
+    const fill=poFillerOf(info.season,w);
+    const real=games.some(m=>!fill(m)&&(Number(m.home.teamId)===tid||Number(m.away.teamId)===tid));
+    if(!real) out.push({week:w,bye:true,playoff:true,over:weekOver(byWeek,w)});
+  }
+  return out;
+}
+const schedByeRowHTML=r=>`<div class="sch-row sch-bye"><span class="sch-wk">PO${r.week}</span>
+  <span class="sch-team"><span class="sch-byet">Bye</span></span></div>`;
+/* opt (the playoffs only): {byes, more}. A playoff game that decides nothing is
+   shown as the Bye it is, the past byes sit in their weeks, and "Still to come"
+   is drawn only when something is. */
+function schedPlayedStripHTML(owner,season,opt){
   let d=null; try{ d=schedPlayedRows(owner); }catch(e){}
   if(!d||!d.rows.length) return '';
-  return d.rows.map(r=>{
+  const list=(opt?d.rows.filter(r=>!(r.playoff&&!r.counts)):d.rows)
+    .concat((opt&&opt.byes)||[]).sort((a,b)=>a.week-b.week);
+  return list.map(r=>{
+    if(r.bye) return schedByeRowHTML(r);
     const cls=!r.counts?' sch-dead':(r.res==='W'?' sch-won':r.res==='L'?' sch-lost':'');
     /* ── sch-inline: THESE ROWS ARE NOT THE RESULTS TABLE ────────────────────
        sch-res was written for schedResultsHTML, a finished season drawn as
@@ -12494,9 +12625,9 @@ function schedPlayedStripHTML(owner,season){
       <span class="r sch-c4"></span><span class="r sch-sc">${wkScoreBadge(r.oppOwner,r.week)}</span>
     </div>
     <div class="sch-detail" data-season="${season}"></div>`;
-  }).join('')+`<div class="sch-deadline"><span class="sch-dl-l"></span>
+  }).join('')+(opt&&!opt.more?'':`<div class="sch-deadline"><span class="sch-dl-l"></span>
     <span class="sch-dl-t"><i class="fa fa-forward"></i>Still to come</span>
-    <span class="sch-dl-l"></span></div>`;
+    <span class="sch-dl-l"></span></div>`);
 }
 /* the record of a game that has been played: the best start on each side, and
    the shape of the week as it happened */
@@ -12878,7 +13009,7 @@ function playoffOutlook(){
      field reads 100% and everyone else 0% rather than a simulation of games
      that have all been played. Qualification is the regular-season seed against
      the league's playoff spot count. */
-  if(info.complete){
+  if(info.complete||info.post){
     const owners=meta.owners, spots=meta.playoffTeamCount||6;
     const regEnd=info.regEnd||14;
     const rec={}; Object.values(owners).forEach(o=>{ if(o) rec[o]={w:0,l:0,t:0}; });
@@ -12892,9 +13023,14 @@ function playoffOutlook(){
       else {rec[ho].t++;rec[ao].t++;}
     });
     const seedOf={},nameOf={};
+    /* seeded the league's way -- record, then points for -- from 2026 on, and
+       always once the regular season is over and the playoffs are on. ESPN's
+       playoffSeed is what the older seasons were shown with, and stays theirs. */
+    const ours=info.post||Number(info.season)>=2026;
+    if(ours) poSeedTable(info.season).forEach(x=>{ if(x.owner) seedOf[x.owner]=x.seed; });
     Object.entries(meta.teams||{}).forEach(([tid,tm])=>{
       if(!tm||!tm.owner) return;
-      seedOf[tm.owner]=Number(tm.seed)||99;
+      if(!ours) seedOf[tm.owner]=Number(tm.seed)||99;
       const fr=_franchises.find(f=>f.owner===tm.owner);
       nameOf[tm.owner]=(fr&&fr.name)||tm.name||'Team';
     });
@@ -12904,7 +13040,7 @@ function playoffOutlook(){
         odds:made?1:0, now:sd, fBest:sd, fWorst:sd, lo:rec[o].w, hi:rec[o].w, seed:sd};
     }).sort((a,b)=>a.seed-b.seed);
     _poCache={teams,spots,left:0,runs:0,season:info.season,
-      maxW:regEnd,regEnd,played:true,final:true,size:teams.length};
+      maxW:regEnd,regEnd,played:true,final:true,post:!!info.post,size:teams.length};
     return _poCache;
   }
   const owners=meta.owners, regEnd=info.regEnd||14;
@@ -13279,7 +13415,7 @@ function playoffOutlookHTML(){
       <span class="po-seed">${t.seed<=d.spots?`#${t.seed} seed`:'—'}</span>
       <span class="po-odds" style="color:${t.odds?'var(--green)':'var(--red)'}">${t.odds?'100%':'0%'}</span>
     </div>`).join('')}</div>
-    <div class="po-note">${d.season} is finished, so this is the field as it actually fell rather than a projection — the top ${d.spots} seeds made the playoffs, everyone else did not.</div>
+    <div class="po-note">${d.post?'The regular season is over':d.season+' is finished'}, so this is the field as it actually fell rather than a projection — the top ${d.spots} seeds made the playoffs, everyone else did not.</div>
   </div>`;
   return `<div class="sec po-sec">
     <div class="sec-head"><i class="fa fa-chart-simple"></i>Playoff Outlook
@@ -13358,8 +13494,24 @@ function poScenarios(owner){
   _pcMemo={key,v};
   return v;
 }
+/* The regular season over, the outcome is known: in or out, and the seed. */
+function poFinalCardHTML(owner,d){
+  const t=d.teams.find(x=>x.owner===owner); if(!t) return '';
+  const inn=t.seed<=d.spots;
+  const nm=(_franchises.find(f=>f.owner===owner)||{}).name||t.name||'Team';
+  const rec=`${t.played.w}–${t.played.l}${t.played.t?'–'+t.played.t:''}`;
+  return `<div class="sec pc-sec">
+    <div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes</div>
+    <div class="pc-top">${sbAvatar(owner,34)}
+      <span class="pc-tn">${nm}<span class="pc-trec">${rec}</span></span>
+      <span class="pc-odds" style="color:${inn?'var(--green)':'var(--red)'}">${inn?'100%':'0%'}</span></div>
+    <div class="pc-split"><span style="width:${inn?100:0}%"></span></div>
+    <div class="pc-shut">${inn?`In · the ${ordinal(t.seed)} seed`:`Out · the ${ordinal(t.seed)} seed, in the losers' bracket`}</div>
+  </div>`;
+}
 function playoffOutcomesHTML(owner){
   const d=playoffOutlook();
+  if(owner&&d&&d.final&&d.post) return poFinalCardHTML(owner,d);
   if(!owner||!d||d.final||!d.hasOdds) return '';
   const wk=Number(d.week)||0, re=Number(d.regEnd)||14;
   if(wk<re-3||wk>re) return '';
@@ -13412,11 +13564,23 @@ function renderSchedule(){
   /* a finished season shows what actually happened rather than a projection */
   const done=schedSeason();
   if(done.complete){ el.innerHTML=schedResultsHTML(owner); return; }
-  const d=owner?schedRows(owner):null;
-  if(!d||!d.rows.length){
+  /* ── THE PLAYOFFS ARE STILL THE SCHEDULE (user 12-15) ──────────────────────
+     Once the regular season is over a team can have nothing left to price --
+     the top two seeds have no first-round game at all -- and this used to stop
+     at "no unplayed games", taking every section under the table with it. From
+     the first playoff week the page keeps the whole season instead: every game
+     played, the playoff games still to come, a Bye for a week with no game that
+     counts, and every section below in its finished form. All of it keys off
+     the league's regEnd (schedSeason's post), so next season does it by itself. */
+  const post=!!done.post;
+  let d=owner?schedRows(owner):null;
+  if(!post&&(!d||!d.rows.length)){
     el.innerHTML=`<div class="tab-loading" style="padding:40px 16px">No unplayed games on the schedule for ${done.season}.</div>`;
     return;
   }
+  if(!d) d={info:done,rows:[],sosCount:0};
+  const byes=post&&owner?schedByes(owner,done):[];
+  const ahead=d.rows.concat(byes.filter(b=>!b.over)).sort((a,b)=>a.week-b.week);
   /* the opponent name opens a drawer with their toughest players to face */
   const nm=r=>`<span class="sch-team sch-open" role="button" tabindex="0"
     data-opp="${r.opp.owner}" data-name="${String(r.opp.name).replace(/"/g,'&quot;')}"
@@ -13434,14 +13598,14 @@ function renderSchedule(){
              fifty next to an opponent read as the OPPONENT's chance */}
       <span class="r" title="${(_franchises.find(f=>f.owner===owner)||{}).name||'This team'}'s chance to win that week">Win%</span><span class="r sch-c4">Line</span><span class="r" title="Where that team's score ranked in the league that week">Scored</span>
     </div>
-    <div class="sch-list">${schedPlayedStripHTML(owner,d.info.season)}${d.rows.map((r,i)=>`
+    <div class="sch-list">${schedPlayedStripHTML(owner,d.info.season,post?{byes:byes.filter(b=>b.over),more:ahead.length>0}:null)}${ahead.map((r,i)=>r.bye?schedByeRowHTML(r):`
       ${(() => {
         /* The deadline falls between two weeks, so it is drawn before the first
            game past it rather than attached to a row. Skipped when the schedule
            on screen already starts after it. */
         const dl=Number(_CFG.tradeDeadlineWeek||0);
         if(!dl||r.playoff||r.week<=dl) return '';
-        const prev=d.rows[i-1];
+        const prev=ahead[i-1];
         if(prev&&!prev.playoff&&prev.week>dl) return '';
         return `<div class="sch-deadline"><span class="sch-dl-l"></span>
           <span class="sch-dl-t"><i class="fa fa-gavel"></i>Trade deadline · after week ${dl}</span>
@@ -19829,16 +19993,21 @@ function pkGames(){
    If the games don't come out in that shape (the bottom pair's game in round
    one, one game per bracket in round two), nothing is dropped: a full slate beats a wrong one. */
 const pkPairKey=g=>[g.home.teamId,g.away.teamId].map(Number).sort((a,b)=>a-b).join('-');
-function pkSeeds(season){
+/* The regular season's table, seeded the league's way: win percentage, then
+   points for. Each row carries its record, so the schedule page's final field,
+   its brackets and its final-record line all read the same seeds the playoff
+   slate is cut from. */
+function poSeedTable(season){
   const meta=_seasonMeta[season]; if(!meta) return [];
-  const re=regEndOf(season), T={};
+  const re=regEndOf(season), T={}, owners=meta.owners||{};
   (meta.schedule||[]).forEach(m=>{ if(!m.home||!m.away||(m.matchupPeriodId||0)>re) return;
     const h=m.home.totalPoints||0, a=m.away.totalPoints||0; if(!h&&!a) return;
-    [[m.home,h,a],[m.away,a,h]].forEach(([t,me,them])=>{ const x=T[t.teamId]||(T[t.teamId]={id:Number(t.teamId),w:0,l:0,t:0,pf:0});
+    [[m.home,h,a],[m.away,a,h]].forEach(([t,me,them])=>{ const x=T[t.teamId]||(T[t.teamId]={id:Number(t.teamId),owner:owners[t.teamId]||null,w:0,l:0,t:0,pf:0});
       x.pf+=me; if(me>them) x.w++; else if(me<them) x.l++; else x.t++; }); });
   const pct=x=>{ const g=x.w+x.l+x.t; return g?(x.w+x.t/2)/g:0; };
-  return Object.values(T).sort((a,b)=>pct(b)-pct(a)||b.pf-a.pf).map(x=>x.id);
+  return Object.values(T).sort((a,b)=>pct(b)-pct(a)||b.pf-a.pf).map((x,i)=>({...x,seed:i+1}));
 }
+function pkSeeds(season){ return poSeedTable(season).map(x=>x.id); }
 function pkPlayoffFiller(season,wk){
   const out=new Set(), meta=_seasonMeta[season]; if(!meta) return out;
   const re=regEndOf(season); if(wk!==re+1&&wk!==re+2) return out;
@@ -19860,6 +20029,23 @@ function pkPlayoffFiller(season,wk){
     return (both(m,top6)&&res[a]==='L'&&res[b]==='L')||(!top6.has(a)&&!top6.has(b)&&res[a]==='W'&&res[b]==='W'); });
   if(f.length===2) f.forEach(m=>out.add(pkPairKey(m)));
   return out;
+}
+/* ── THE PLAYOFF WEEKS, READ OFF THE CALENDAR (user 12-15) ──────────────────
+   Everything that changes once the regular season is over keys off these two
+   and the league's own regEnd, never off a week number, so next season turns
+   over by itself:
+
+     poRegOver      the last regular-season week is over (the same turnover as
+                    the picks, the poll and the punishment)
+     poFillerOf     a scheduled game that decides nothing (pkPlayoffFiller) --
+                    a bye, as far as the league is concerned: 4, 4 and 6 games */
+function poRegOver(season){
+  const meta=_seasonMeta[season]; if(!meta) return false;
+  return weekOver(weeksOf(meta.schedule||[]),regEndOf(season));
+}
+function poFillerOf(season,week){
+  const F=pkPlayoffFiller(String(season),Number(week)||0);
+  return m=>!!(F.size&&m&&m.home&&m.away&&F.has(pkPairKey(m)));
 }
 /* ── A SLATE IS A SET OF TEAMS, NOT A LIST OF POSITIONS ──────────────────────
    Picks were stored against the INDEX of a game in pkGames(), and there are two
@@ -27905,7 +28091,9 @@ function sbWeekData(){
      stay as the second way in, for a week the scoreboard no longer carries. */
   const begun=nflWeekBegun(week,season);
   const wkStarted=begun!=null?begun:(byWeek[week]||[]).some(scored);
-  const games=(byWeek[week]||[]).map(m=>{
+  /* no market on a playoff game that decides nothing: it is a bye (poFillerOf) */
+  const filler=poFillerOf(season,week);
+  const games=(byWeek[week]||[]).filter(m=>!filler(m)).map(m=>{
     const rowOf=tid=>book.rows.find(r=>r.tid===tid);
     const a=rowOf(m.home.teamId), b=rowOf(m.away.teamId);
     const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;

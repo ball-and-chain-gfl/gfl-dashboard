@@ -51,6 +51,8 @@ jobs:
         run: node scripts/test-livefinal.mjs
       - name: a wiped week is put back
         run: node scripts/test-livekeep.mjs
+      - name: the playoffs turn over by themselves
+        run: node scripts/test-postseason.mjs
       - name: the slate as the league has it
         run: node scripts/test-pickslate.mjs
       - name: the social feed

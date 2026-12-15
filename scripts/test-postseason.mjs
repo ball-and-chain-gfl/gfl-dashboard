@@ -1,0 +1,130 @@
+/* THE PLAYOFFS TURN OVER BY THEMSELVES (user 12-15).
+ *
+ * Week 15 of 2026 opened with the schedule tab empty for the 1 seed (it has no
+ * game, and the page gave up at "no unplayed games"), the punishment bar still
+ * asking for a week-15 punishment, and the 11 v 12 filler game on the homepage
+ * as if it were a game. Everything here keys off the league's regEnd, so next
+ * season does the same without anyone touching it:
+ *
+ *   SEEDS        the regular season's table, record then points for
+ *   FILLER       round one: the 11 v 12 game is a bye -- four games, not five
+ *   SEASON OVER  the newest season is over when its final round is, not when
+ *                every game ESPN has drawn so far has been played
+ *   COUNTS       a filler game in an unfinished postseason counts for nothing
+ *   BYES         the schedule page shows a Bye for a playoff week with no game
+ *                that counts: the top two in round one, and 11 and 12
+ *   BRACKETS     drawn from the real seeds and ESPN's real pairings, filled in
+ *                and dimmed as the playoffs are played
+ *   PUNISHMENT   none from the first playoff week on, unless pinned by hand
+ *
+ * Run: node scripts/test-postseason.mjs
+ */
+import { lifter, assemble } from './lib/lift.mjs';
+
+const NL = String.fromCharCode(10);
+let pass = 0, fail = 0;
+const ok = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; console.log('  PASS  ' + name); return; }
+  fail++;
+  console.log('  FAIL  ' + name + NL + '          got  ' + g + NL + '          want ' + w);
+};
+const head = t => console.log(NL + t);
+const grab = lifter(new URL('../public/app.js', import.meta.url));
+
+const M = assemble(grab, [
+  'const weekDecided=', 'const weekScored=', 'function weeksOf(schedule){', 'function weekOver(byWeek,w){',
+  'function regEndOf(season){', 'const pkPairKey=', 'function poSeedTable(season){', 'function pkSeeds(season){',
+  'function pkPlayoffFiller(season,wk){', 'function poRegOver(season){', 'function poFillerOf(season,week){',
+  'function poSeasonDone(season){', 'function postGameCounts(season,mu){', 'function schedByes(owner,info){',
+  'function schedFinalSeeds(info){', 'function schedBracketsHTML(){',
+  'function punishWeek(){', 'function punishOff(){',
+], ['poSeedTable', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
+  'schedBracketsHTML', 'punishOff', 'set'], `
+const REGULAR_SEASON_END=14, ALL_SEASONS=['2025','2026'];
+let _seasonMeta={}, _info=null, _CFG={}, _liveInfo=null;
+const set=(k,v)=>{ if(k==='meta') _seasonMeta=v; if(k==='info') _info=v; if(k==='cfg') _CFG=v; if(k==='live') _liveInfo=v; };
+const getSeason=()=>'2026', liveWeekInfo=()=>_liveInfo;
+const finalRoundWeek=()=>17, postRealSet=()=>new Set();
+const schedSeason=()=>_info, schedProjSeeds=()=>null;
+const schedTeamOf=o=>({name:'Team '+o});
+const sbAvatar=o=>'', sbTeamAb=o=>o.toUpperCase();`);
+
+/* twelve teams; team i is owner oi. Week 14 settles the table: 1-6 win, and
+   points for fall with the team number, so team i is seed i. */
+const O = i => 'o' + i;
+const owners = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, O(i + 1)]));
+const g = (w, h, a, hp, ap, winner) => ({ matchupPeriodId: w, home: { teamId: h, totalPoints: hp }, away: { teamId: a, totalPoints: ap }, winner });
+const reg = [];
+for (let i = 1; i <= 6; i++) reg.push(g(14, i, 13 - i, 200 - i * 5, 100 + i, 'HOME'));
+/* round one as ESPN drew it in 2026: 3 v 6, 4 v 5, 7 v 8, 9 v 10, and 11 v 12 for nothing */
+const r1 = (done) => [[3, 6], [4, 5], [7, 8], [9, 10], [11, 12]].map(([h, a]) =>
+  g(15, h, a, done ? 120 : 0, done ? (h === 4 || h === 9 ? 130 : 110) : 0, done ? (h === 4 || h === 9 ? 'AWAY' : 'HOME') : undefined));
+const meta = sched => ({ owners, regEnd: 14, playoffTeamCount: 6, schedule: sched });
+const past = meta([...reg, ...r1(true), g(16, 1, 5, 100, 90, 'HOME'), g(17, 1, 2, 100, 90, 'HOME')]);
+const info = m => ({ season: '2026', meta: m, regEnd: 14, post: true });
+
+head('seeds: record, then points for');
+M.set('meta', { 2025: past, 2026: meta([...reg, ...r1(false)]) });
+const T = M.poSeedTable('2026');
+ok('team i is seed i', T.map(x => x.id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+ok('each row carries its owner and record', [T[0].owner, T[0].w, T[0].l, T[11].w, T[11].l], ['o1', 1, 0, 0, 1]);
+
+head('round one: four games, 11 v 12 is a bye');
+ok('the filler is the bottom two\'s game', [...M.pkPlayoffFiller('2026', 15)], ['11-12']);
+ok('and nothing in the regular season is', [...M.pkPlayoffFiller('2026', 14)], []);
+
+head('when the season is over');
+ok('the regular season is over once week 14 is', M.poRegOver('2026'), true);
+ok('round one to play: not over', M.poSeasonDone('2026'), false);
+M.set('meta', { 2025: past, 2026: meta([...reg, ...r1(true)]) });
+ok('round one played, round two not drawn yet: still not over', M.poSeasonDone('2026'), false);
+M.set('meta', { 2025: past, 2026: meta([...reg, ...r1(true), g(16, 1, 5, 100, 90, 'HOME'), g(17, 1, 2, 100, 90, 'HOME')]) });
+ok('the final round over: over', M.poSeasonDone('2026'), true);
+ok('a past season: over once every game is played', M.poSeasonDone('2025'), true);
+
+head('what counts while the playoffs are on');
+M.set('meta', { 2025: past, 2026: meta([...reg, ...r1(true)]) });
+ok('11 v 12 in round one counts for nothing', M.postGameCounts('2026', g(15, 11, 12, 120, 110, 'HOME')), false);
+ok('3 v 6 counts', M.postGameCounts('2026', g(15, 3, 6, 120, 110, 'HOME')), true);
+ok('a regular-season game always counts', M.postGameCounts('2026', reg[0]), true);
+
+head('byes on the schedule page');
+M.set('meta', { 2025: past, 2026: meta([...reg, ...r1(false)]) });
+const I = info(meta([...reg, ...r1(false)]));
+ok('the 1 seed: a round-one bye, still to come', M.schedByes('o1', I), [{ week: 15, bye: true, playoff: true, over: false }]);
+ok('the 2 seed too', M.schedByes('o2', I).map(b => b.week), [15]);
+ok('11 and 12: their game is filler, so a bye', [M.schedByes('o11', I).length, M.schedByes('o12', I).length], [1, 1]);
+ok('a team with a real game: no bye', [M.schedByes('o3', I).length, M.schedByes('o7', I).length], [0, 0]);
+ok('weeks ESPN has not drawn are left out', M.schedByes('o1', I).some(b => b.week > 15), false);
+
+head('the brackets, from the real seeds and ESPN\'s draw');
+M.set('info', I);
+let H = M.schedBracketsHTML();
+const games = html => [...html.matchAll(/<div class="spb-game[^"]*"[^>]*>([\s\S]*?)<\/div><\/div>(?=<div class="spb-(?:game|link)|<\/div><\/div>)/g)];
+const sides = html => (html.match(/<div class="spb-team[^"]*"[^>]*>(?:<span class="spb-seed">\d+<\/span>)?/g) || [])
+  .map(t => (/spb-tbd/.test(t) ? 'tbd' : (t.match(/spb-seed">(\d+)/) || [])[1] + (/spb-out/.test(t) ? 'x' : '')));
+ok('weeks named off regEnd', /Week 15<\/div><div class="spb-rh spb-w16">Week 16/.test(H), true);
+ok('round one as drawn, round two waiting', sides(H),
+  ['4', '5', '1', 'tbd', '3', '6', '2', 'tbd', '7', '8', '9', '10', '12', 'tbd', '11', 'tbd']);
+M.set('meta', { 2025: past, 2026: meta([...reg, ...r1(true)]) });
+M.set('info', info(meta([...reg, ...r1(true)])));
+H = M.schedBracketsHTML();
+ok('round one played: championship losers step back, winners go through',
+  sides(H).slice(0, 8), ['4x', '5', '1', '5', '3', '6x', '2', '3']);
+ok('and in the losers\' bracket the WINNERS step back -- the losers carry on, 12 meeting the better seed',
+  sides(H).slice(8), ['7x', '8', '9', '10x', '12', '8', '11', '9']);
+ok('a filled slot keeps the line that feeds it', (H.match(/spb-fed/g) || []).length, 4);
+
+head('no weekly punishment in the playoffs');
+M.set('cfg', { punishment: { schedule: { 14: 'Hot & Spicy' } } });
+M.set('meta', { 2026: meta([...reg]) });
+M.set('live', { season: '2026', week: 14 });
+ok('week 14: there is one', M.punishOff(), false);
+M.set('live', { season: '2026', week: 15 });
+ok('week 15: none', M.punishOff(), true);
+M.set('cfg', { punishment: { week: 15, schedule: {} } });
+ok('unless one is pinned by hand', M.punishOff(), false);
+
+console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

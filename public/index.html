@@ -2150,6 +2150,11 @@
     .sch-row.sch-res.sch-lost{border-left-color:var(--red);
       background:linear-gradient(90deg,rgba(232,104,126,0.10),transparent 62%);}
     .sch-row.sch-res.sch-dead{border-left-color:transparent;opacity:0.45;}
+    /* a playoff week with no game that counts: the week and the word, nothing else */
+    /* its own class: .sch-nm is hidden on a phone, where rows show abbreviations */
+    /* and clear of the week: "PO15" is wider than the phone's 22px week column */
+    .sch-row.sch-bye .sch-byet{margin-left:8px;font-family:'Inter',sans-serif;font-size:12px;font-weight:800;
+      letter-spacing:.6px;text-transform:uppercase;color:var(--text3);}
     .sch-dead-tag{margin-left:8px;padding:2px 7px;border-radius:999px;font-family:'Inter',sans-serif;
       font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;
       background:rgba(255,255,255,0.09);color:var(--text3);white-space:nowrap;}
@@ -6575,6 +6580,12 @@
       background:rgba(var(--spb-rgb),0.55);}
     .spb-w15.spb-game::after{left:100%;}
     .spb-tbd::before{right:100%;}
+    /* the playoffs: a decided second-week slot keeps the line that feeds it, and
+       a team that has lost a game in the bracket steps back */
+    .spb-fed::before{content:'';position:absolute;top:calc(50% - 1px);right:100%;width:10px;height:2px;
+      background:rgba(var(--spb-rgb),0.55);}
+    .spb-team.spb-out{opacity:.42;}
+    .fc-bye{margin-bottom:10px;}
     .spb-link{grid-column:2;position:relative;}
     .spb-link::before{content:'';position:absolute;left:9px;width:2px;top:calc(50% - 1px);bottom:calc(25% - 1px);
       background:rgba(var(--spb-rgb),0.55);}
