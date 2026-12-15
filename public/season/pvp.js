@@ -139,8 +139,8 @@ async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=t
   PVP_BOX=box; const me=pvpTid();
   try{ if(window.parent!==window) parent.postMessage({gfl:'season-pvpbox',tid:me,games:box.games,tour:box.tour},location.origin); }catch(e){} if(!$('#pv-list')) return;   /* the list was left before it loaded */
   const hh=box.games.filter(x=>!x.tour);   /* tournament games live only in the tournament (user 12-01) */
-  if(!hh.some(x=>!(x.st==='done'&&pvpFinSeen(x)))){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
-  const live=hh.filter(x=>x.st!=='done'&&x.st!=='declined'), old=hh.filter(x=>(x.st==='done'&&!pvpFinSeen(x))||x.st==='declined');
+  if(hh.every(pvpGone)){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
+  const live=hh.filter(x=>x.st!=='done'&&x.st!=='declined'), old=hh.filter(x=>(x.st==='done'||x.st==='declined')&&!pvpGone(x));
   const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
     o[x.ff?(x.ff===x.role?'l':'w'):a>b?'w':a<b?'l':'t']++; if(!x.ff){ o.pf+=a; o.pa+=b; } });   /* a forfeit counts as a loss for whoever forfeited, whatever the score */
   const recs=Object.values(rec), row=x=>{ const yours=x.turn===me, sc=x.score?`${x.score[x.role]}–${x.score[x.role==='a'?'b':'a']}`:'';
@@ -148,6 +148,7 @@ async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=t
     const act=x.st==='invited'&&x.role==='b'?`<button class="btn w" data-acc="${x.id}">See terms</button><button class="btn" data-dec="${x.id}">Decline</button>`:x.st==='active'||x.st==='done'?`<button class="btn${yours?' w':''}" data-open="${x.id}">${x.st==='done'?'See it':yours?'Play':'Watch'}</button>`:'';
     return `<div class="pv-g${yours&&x.st!=='done'?' you':''}"><span class="pv-c">${crest(x.opp)}</span><span class="pv-t"><b>${esc(x.opp.name)}</b><small>${st}</small></span><span class="pv-a">${act}</span></div>`; };
   $('#pv-list').innerHTML=(live.length?`<span class="qs-l">Games</span>${live.map(row).join('')}`:'')+(old.length?`<span class="qs-l">Finished</span>${old.map(row).join('')}`:'');
+  old.filter(x=>x.st==='declined').forEach(pvpMarkDeclined);
   document.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>pvpAccept(b.dataset.acc));
   document.querySelectorAll('[data-dec]').forEach(b=>b.onclick=()=>pvpDecline(b.dataset.dec));
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>pvpOpen(b.dataset.open)); }
@@ -226,6 +227,10 @@ function pvpBuilt(){ const b=PVP_BUILD; PVP_BUILD=null; PVP_FORCE=null; const go
 
 const pvpFinKey=id=>'gfl-pvp-fin-'+PVP_NS+'-'+id;
 const pvpFinSeen=x=>{ if(x.seen) return true; try{ return localStorage.getItem(pvpFinKey(x.id))==='1'; }catch(e){ return false; } };
+/* WHAT HAS LEFT THE LIST: a final once its end has been seen, and a declined invite (user 12-15: one was "still there"):
+   at once for whoever declined it, and for whoever sent it after the list has shown it to him once */
+const pvpGone=x=>(x.st==='done'&&pvpFinSeen(x))||(x.st==='declined'&&(x.role==='b'||pvpFinSeen(x)));
+function pvpMarkDeclined(x){ try{ localStorage.setItem(pvpFinKey(x.id),'1'); }catch(e){} pvpBoxSet(pvpTid(),Object.assign({},x,{seen:1})).catch(()=>{}); }
 function pvpMarkSeen(g){ if(!g||g.status!=='done') return; try{ localStorage.setItem(pvpFinKey(g.id),'1'); }catch(e){} pvpBoxes(g,{seen:1},'me').catch(()=>{}); }
 
 /* ═══ ACCEPT, DECLINE, PLAY ═══ */

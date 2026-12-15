@@ -108,6 +108,11 @@ ok('a two-point try takes no time off the clock', mat.includes("liveTick(dt){ if
 ok('Gabe Davis: 99 in all four, purple, still a Legend', [fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('PURP_IDS=new Set([4243537])'), fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes("if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); p.tag='Gabe'; }"), eng.includes('ctx.strokeStyle=p.purp?PURPC:TIERC[TIER(p.r)];')], [true, true, true]);
 { const pv=fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8');
   ok('head to head has a Gabe game: five Gabes, a 99 Legend defense, no draft, made only there', [pv.includes("['gabe','Gabe game']"), pv.includes("return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)];"), pv.includes("return Object.assign({},d,{r:99,a:[99,99,99,99]});"), pv.includes("if(rules.mode==='gabe'){")], [true, true, true, true]); }
+{ const pv=fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8'), line=pv.slice(pv.indexOf('const pvpGone='), pv.indexOf('\n', pv.indexOf('const pvpGone=')));
+  const gone=new Function('pvpFinSeen', line+' return pvpGone;')(x=>!!x.seen);
+  ok('head to head (12-15): a declined invite leaves the list, at once for whoever declined and after one look for whoever sent it; everything still going, and a final not seen yet, stays',
+    [{st:'declined',role:'b'},{st:'declined',role:'a'},{st:'declined',role:'a',seen:1},{st:'invited',role:'b'},{st:'invited',role:'a'},{st:'active',role:'b'},{st:'done',role:'b'},{st:'done',role:'b',seen:1}].map(gone), [true,false,true,false,false,false,false,true]);
+  ok('the live head-to-head file and the copy it is built from match', pv===fs.readFileSync(new URL('../docs/season-mode/v6-pvp.js', import.meta.url), 'utf8'), true); }
 ok('a timeout can be called from the result screen', eng.includes('done&&C.run&&C.tos>0?'), true);
 
 const teams = JSON.parse(fs.readFileSync(new URL('../public/season/teams.json', import.meta.url), 'utf8'));
