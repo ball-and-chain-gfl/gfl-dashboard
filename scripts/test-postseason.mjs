@@ -42,7 +42,8 @@ const M = assemble(grab, [
   'function schedFinalSeeds(info){', 'function schedBracketsHTML(){',
   'function punishWeek(){', 'function punishOff(){',
   'const poStdOrder=', 'function poBookP(a,b,week,season,meta){', 'function poProjBracket(season,kind){',
-], ['poSeedTable', 'poStdOrder', 'poProjBracket', 'setBook', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
+  'const PO_PAGE_FROM=', 'const poPageOn=',
+], ['poPageOn', 'poSeedTable', 'poStdOrder', 'poProjBracket', 'setBook', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
   'schedBracketsHTML', 'punishOff', 'poFinalWeek', 'poAlive', 'pkTitleIndex', 'pkWeight', 'lpOn', 'lpGrade', 'lpPickScore', 'set'], `
 const REGULAR_SEASON_END=14, ALL_SEASONS=['2025','2026'], PK_ALL_DOUBLE_FROM=2026;
 let _seasonMeta={}, _info=null, _CFG={}, _liveInfo=null;
@@ -253,9 +254,14 @@ head('the schedule page in the playoffs');
   M.set('meta', { 2025: past, 2026: year(13, 13) });
   ok('a 13-week season: on a week earlier', M.poRegOver('2026'), true);
   const r = grab('function renderSchedule(){'), res = grab('function schedResultsHTML(owner){');
-  ok('the brackets go above the schedule only then', /schedTop\(done\.post\?poProjBracketsHTML\(String\(done\.season\)\):''\)/.test(r), true);
+  ok('the brackets go above the schedule only then', /schedTop\(poPageOn\(done\)\?poProjBracketsHTML\(String\(done\.season\)\):''\)/.test(r), true);
+  ok('not before the playoffs', M.poPageOn({ season: '2026', post: false, complete: false }), false);
+  ok('on through them', M.poPageOn({ season: '2026', post: true, complete: false }), true);
+  ok('still there once the final is in', M.poPageOn({ season: '2026', post: false, complete: true }), true);
+  ok('and on every season after', M.poPageOn({ season: '2027', post: false, complete: true }), true);
+  ok('seasons before 2026 keep the page they had', M.poPageOn({ season: '2025', post: false, complete: true }), false);
   ok('Playoff Field is drawn only before then', /post\?''\s*:schedBracketsHTML\(\)\+playoffOutcomesHTML\(owner\)\+playoffOutlookHTML\(\)/.test(r) && r.split('playoffOutlookHTML(').length === 2, true);
-  ok('and not on the live season once its final is in', /ALL_SEASONS\[ALL_SEASONS\.length-1\]\)\?'':playoffOutlookHTML\(\)/.test(res), true);
+  ok('and not once its final is in', /poPageOn\(info\)\?'':playoffOutlookHTML\(\)/.test(res), true);
   ok('no week number is written into either', /\b1[4-7]\b/.test(r.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\d+px/g, '')), false);
 }
 

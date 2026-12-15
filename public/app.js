@@ -13618,7 +13618,7 @@ function poProjBracket(season,kind){
   const bye=new Set(byes.map(x=>x.id));
   const shares=field.map(x=>({id:x.id,owner:x.owner,seed:x.seed,bye:bye.has(x.id),v:sum[x.id]/(R-(bye.has(x.id)?1:0))}))
     .sort((x,y)=>y.v-x.v||x.seed-y.seed);
-  return {kind,rounds,shares,R,byes:bye.size};
+  return {kind,rounds,shares,R,byes:bye.size,done:rounds.every(r=>r.games.every(g=>g.settled))};
 }
 const poShareTxt=v=>(v>=1?v.toFixed(3):v.toFixed(3).replace(/^0/,''));
 function poProjBracketsHTML(season){
@@ -13636,9 +13636,10 @@ function poProjBracketsHTML(season){
       <div class="ppb-sh">${w?'Win Shares':'Loser Shares'}</div>
       <div class="ppb-sl">${B.shares.map(s=>`<div class="ppb-sr" title="${takesEsc(nm(s.owner))}"><span class="ppb-s">${s.seed}</span>${sbAvatar(s.owner,18)}<span class="ppb-ab">${sbTeamAb(s.owner,nm(s.owner))}</span>
         <span class="ppb-bar"><span style="width:${(Math.min(1,s.v)*100).toFixed(1)}%"></span></span><span class="ppb-v">${poShareTxt(s.v)}</span></div>`).join('')}</div>
-      <div class="ppb-note">${w?'Win':'Loss'} chance in each round, added up, over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.</div>
+      <div class="ppb-note">${B.done?`${w?'Wins':'Losses'} over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}.`
+        :`${w?'Win':'Loss'} chance in each round, added up, over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.`}</div>
     </div>`; };
-  return `<div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">projected on the B&amp;C Sportsbook's odds</span></div>
+  return `<div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">${[W,L].every(B=>!B||B.done)?`${season} · final`:"projected on the B&amp;C Sportsbook's odds"}</span></div>
     <div class="ppb-two">${W?bracket(W):''}${L?bracket(L):''}</div>`;
 }
 /* ── THE PLAYOFFS PUT THE BRACKETS FIRST (user 12-15) ────────────────────────
@@ -13646,7 +13647,13 @@ function poProjBracketsHTML(season){
    schedule can be swapped". From the first playoff week the projected brackets
    are a section of their own above the schedule, outside #sched-body because
    the team picker belongs to the schedule and stays with it. Nothing to show
-   takes the section away, so the rest of the year the schedule is first. */
+   takes the section away, so the rest of the year the schedule is first.
+
+   They stay up once the title game is final, above that season's results, with
+   every score in (user 12-15: "Yes, keep them"). From 2026 on, so the seasons
+   before it keep the page they had: results, then Playoff Field. */
+const PO_PAGE_FROM=2026;
+const poPageOn=i=>!!i&&(!!i.post||(!!i.complete&&Number(i.season)>=PO_PAGE_FROM));
 function schedTop(html){
   const page=document.getElementById('page-week'); if(!page) return;
   let top=document.getElementById('sched-top');
@@ -13710,7 +13717,7 @@ function renderSchedule(){
   const owner=_ownerMap[Number(_schedTeam)];
   /* a finished season shows what actually happened rather than a projection */
   const done=schedSeason();
-  schedTop(done.post?poProjBracketsHTML(String(done.season)):'');
+  schedTop(poPageOn(done)?poProjBracketsHTML(String(done.season)):'');
   if(done.complete){ el.innerHTML=schedResultsHTML(owner); return; }
   /* ── THE PLAYOFFS ARE STILL THE SCHEDULE (user 12-15) ──────────────────────
      Once the regular season is over a team can have nothing left to price --
@@ -13815,8 +13822,7 @@ function schedResultsHTML(owner){
       <span class="r">Score</span><span class="r">Margin</span>
     </div>
     <div class="sch-list">${rows}</div>
-    ${''/* hidden from the first playoff week (user 12-15), so it does not come back when that season's final is in */}${
-      String(info.season)===String(ALL_SEASONS[ALL_SEASONS.length-1])?'':playoffOutlookHTML()}
+    ${''/* hidden from the first playoff week (user 12-15), so it does not come back when that season's final is in */}${poPageOn(info)?'':playoffOutlookHTML()}
     <div class="sch-note">Final results for ${info.season}, taken from the league's own scoreboard.${
       d.dead?` ${d.dead} postseason game${d.dead===1?'':'s'} had nothing riding on ${d.dead===1?'it':'them'} — shown, but left out of the record and the points.`:''}</div>`;
 }
