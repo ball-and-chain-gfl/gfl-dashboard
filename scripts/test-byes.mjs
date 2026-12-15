@@ -107,6 +107,9 @@ same("where each score placed that week", () => [M.weekScoreRanks(15), M.weekSco
 ok('eight teams placed in round one', Object.keys(M.weekScoreRanks(15)).length, 8);
 same('share price stats', () => M.invStats('2026', 16));
 same("Tuesday's table", () => M.ntTable('2026', 16).rows);
+M.set(...world(110, 95));
+ok("Tuesday's table stops at the regular season", [15, 16, 17].map(w => JSON.stringify(M.ntTable('2026', w)) === JSON.stringify(M.ntTable('2026', 14))), [true, true, true]);
+ok('so every record is the final one', M.ntTable('2026', 16).rows.every(r => r.w + r.l + r.t === 1));
 same("Tuesday's results", () => M.ntLastWeek('2026').games.map(m => [m.home.teamId, m.home.totalPoints, m.away.totalPoints]));
 ok('four games in round two', M.ntLastWeek('2026').games.length, 4);
 

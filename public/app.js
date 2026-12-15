@@ -24287,14 +24287,18 @@ function bamReadLink(){
 
    Standings are rebuilt twice — through last week and through the week before —
    and the difference is the movement. Ties on record break on points for, the
-   same way the league's own table does. */
+   same way the league's own table does.
+
+   It stops at the last regular-season week, as the Standings page does: a
+   playoff win is not a win on the season's record (user 12-15). */
 function ntTable(season,throughWeek){
   const meta=_seasonMeta[season]; if(!meta) return null;
+  throughWeek=Math.min(throughWeek,regEndOf(season));
   const owners=meta.owners||{};
   const rec={};
   (meta.schedule||[]).forEach(m=>{
     const w=Number(m.matchupPeriodId)||0;
-    if(!w||w>throughWeek||!m.home||!m.away||byeGame(season,m)) return;
+    if(!w||w>throughWeek||!m.home||!m.away) return;
     const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;
     if(hp===0&&ap===0) return;
     const ho=owners[m.home.teamId], ao=owners[m.away.teamId];
@@ -24414,13 +24418,13 @@ function ntStandings(out){
   if(!ntResultsFresh(season,lw.week)) return;
   const rows=ntStandingsRows(season,lw.week); if(!rows) return;
   const movers=rows.filter(r=>r.move!==0).length;
-  const first=lw.week<2;
+  const first=lw.week<2, final=lw.week>regEndOf(season);
   out.push({kind:'standings', day:ntWeekResultsDay(season,lw.week), pin:1,
     id:`st:${season}:${lw.week}`,
-    title:first?`Where everyone stands · after week ${lw.week}`
+    title:final?'Final regular season standings':first?`Where everyone stands · after week ${lw.week}`
                :`Where everyone stands · week ${lw.week}`,
     art:ntStandingsArt(rows),
-    body:first?'The first table of the season.'
+    body:final?'':first?'The first table of the season.'
               :(movers?`<b>${movers}</b> team${movers===1?'':'s'} moved.`
                       :'Nobody moved this week.')});
 }
