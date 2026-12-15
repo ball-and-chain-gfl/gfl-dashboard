@@ -92,6 +92,26 @@ ok('it reads the ballot through that key', /p\[cpKeyFor\(week\)\]/.test(arch), t
 ok('and no longer reads the season field directly',
   /p\[`cp_\$\{SEASON\}`\]/.test(arch), false);
 
+/* ── the archive runs as long as the poll does ───────────────────────────────
+   It used to stop at the last regular-season week, so the polls cast in the
+   playoffs were never filed. */
+head('the playoff polls are archived too');
+const A = assemble(lifter(new URL('./archive-poll.mjs', import.meta.url)), [
+  'const wkDecided = ', 'const wkScored = ', 'function weekOver(byWeek, w) {', 'function newestFinished(d) {',
+], ['newestFinished'], '');
+const gm = (w, done) => ({ matchupPeriodId: w, winner: done ? 'HOME' : 'UNDECIDED',
+  home: { teamId: 1, totalPoints: done ? 100 : 0 }, away: { teamId: 2, totalPoints: done ? 90 : 0 } });
+const year = (upTo, drawn, set = {}) => ({ settings: { scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6, ...set } },
+  schedule: Array.from({ length: drawn }, (_, i) => gm(i + 1, i + 1 <= upTo)) });
+ok('week 14 over, week 15 being played: still week 14', A.newestFinished(year(14, 15)), 14);
+ok('week 15 over: week 15', A.newestFinished(year(15, 16)), 15);
+ok('a bye, with one side only, does not hold the week up',
+  A.newestFinished({ ...year(15, 16), schedule: [...year(15, 16).schedule, { matchupPeriodId: 15, home: { teamId: 3 } }] }), 15);
+ok('the final over: week 17', A.newestFinished(year(17, 17)), 17);
+ok('and nothing past the final', A.newestFinished(year(18, 18)), 17);
+ok('a four-team field is two rounds', A.newestFinished(year(18, 18, { playoffTeamCount: 4 })), 16);
+ok('mid-season as before', A.newestFinished(year(6, 14)), 6);
+
 /* ── the homepage card reopens ────────────────────────────────────────────── */
 head('the homepage card is outstanding again each week');
 const todo = grab('const HOME_TODO=');

@@ -84,18 +84,28 @@ function weekOver(byWeek, w) {
 /* Which week just finished. The calendar does not decide that and neither does
    a Sunday afternoon scoreboard — ESPN closing the period does. */
 async function latestFinishedWeek(season) {
-  const d = await espn(`view=mMatchup&view=mSettings&seasonId=${season}`);
-  const mpc = d?.settings?.scheduleSettings?.matchupPeriodCount;
+  return newestFinished(await espn(`view=mMatchup&view=mSettings&seasonId=${season}`));
+}
+
+/* THE POLL RUNS THROUGH THE FINAL, SO THE ARCHIVE DOES TOO. This stopped at
+   the last regular-season week, so the league voted in weeks 15, 16 and 17 and
+   each of those polls was gone once its week was over. The last week is
+   poFinalWeek's answer in app.js: the regular season plus as many rounds as
+   the playoff field needs -- six teams, three rounds. */
+function newestFinished(d) {
+  const ss = d?.settings?.scheduleSettings || {};
+  const mpc = ss.matchupPeriodCount;
   const regEnd = (mpc >= 8 && mpc <= 18) ? mpc : 14;
+  const finalWeek = regEnd + Math.ceil(Math.log2(Math.max(2, Number(ss.playoffTeamCount) || 6)));
   const byWeek = {};
   for (const m of (d.schedule || [])) {
     if (!m.home || !m.away) continue;
     const w = Number(m.matchupPeriodId) || 0;
-    if (!w || w > regEnd) continue;
+    if (!w || w > finalWeek) continue;
     (byWeek[w] || (byWeek[w] = [])).push(m);
   }
   let last = 0;
-  for (let w = 1; w <= regEnd; w++) {
+  for (let w = 1; w <= finalWeek; w++) {
     if (!weekOver(byWeek, w)) break;
     last = w;
   }
