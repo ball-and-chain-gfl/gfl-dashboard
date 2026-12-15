@@ -26,6 +26,7 @@ const parts=[
   grab('const CASHOUT_HOLD='),
   grab('const CASHOUT_MIN='),
   grab('const betWeekInPlay='),
+  grab('const SB_PO='),
   grab('const sbPoMk='),
   grab('function betInPlay(b){'),
   grab('function betSeasonInPlay(season){'),

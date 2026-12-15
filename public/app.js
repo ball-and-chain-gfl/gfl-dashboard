@@ -13632,13 +13632,14 @@ function poProjBracket(season,kind){
      bearing on the future"). A settled game decides who is still in and counts
      for nothing itself, so a team with nothing left to play has no share and is
      not listed, and a finished bracket has no shares at all. */
-  const tot={}, met=new Set(), been=new Set();
+  const tot={}, met=new Set(), been=new Set(), finals=[];
   field.forEach(x=>{ tot[x.id]={sum:0,n:0}; });
   (function walk(r,left){
     const at=`${r}:${left.map(x=>x.id).sort((x,y)=>x-y).join('-')}`;
     if(r>R||been.has(at)) return; been.add(at);
     const d=draw(r,left);
     d.games.forEach(g=>{ const k=`${r}:${g.a.id}-${g.b.id}`; if(g.settled||met.has(k)) return; met.add(k);
+      if(r===R) finals.push([g.a.id,g.b.id]);
       const pa=kind==='w'?g.p:1-g.p;
       [[g.a,pa],[g.b,1-pa]].forEach(([x,v])=>{ const t=tot[x.id]; t.sum+=v; t.n++; }); });
     d.games.reduce((ways,g)=>ways.flatMap(w=>(g.settled?[g.adv]:[g.a,g.b]).map(x=>[...w,on(g,x)])),[d.byes])
@@ -13646,7 +13647,7 @@ function poProjBracket(season,kind){
   })(1,field);
   const shares=field.filter(x=>tot[x.id].n).map(x=>({id:x.id,owner:x.owner,seed:x.seed,n:tot[x.id].n,v:tot[x.id].sum/tot[x.id].n}))
     .sort((x,y)=>y.v-x.v||x.seed-y.seed);
-  return {kind,rounds,shares,done:rounds.every(r=>r.games.every(g=>g.settled))};
+  return {kind,rounds,shares,finals,done:rounds.every(r=>r.games.every(g=>g.settled))};
 }
 /* ── WHO WINS THE LEAGUE AND WHO LOSES IT, OFF THE SHARES (user 12-15) ───────
    "the season bets in the sports book need to be converted to playoff style
@@ -13658,12 +13659,72 @@ function poProjBracket(season,kind){
    them, since somebody has to win it. The losers' bracket is the same with the
    chance to lose. Only teams still in it have a share, so a team that goes out
    comes off the board by itself. */
+const poRoundsLeft=(B,id)=>B.rounds.length-B.rounds.findIndex(r=>r.games.some(g=>!g.settled&&(g.a.id===id||g.b.id===id)));
 function poTitleOdds(B){
   if(!B||!B.shares.length) return [];
-  const R=B.rounds.length;
-  const left=id=>R-B.rounds.findIndex(r=>r.games.some(g=>!g.settled&&(g.a.id===id||g.b.id===id)));
-  const raw=B.shares.map(x=>Math.pow(x.v,left(x.id))), tot=raw.reduce((a,b)=>a+b,0)||1;
+  const raw=B.shares.map(x=>Math.pow(x.v,poRoundsLeft(B,x.id))), tot=raw.reduce((a,b)=>a+b,0)||1;
   return B.shares.map((x,i)=>({id:x.id,owner:x.owner,p:raw[i]/tot}));
+}
+/* ── WHO GETS TO THE LAST GAME, AND WHICH GAME IT IS (user 12-15) ────────────
+   "yea go ahead and do all that": makes the final, the exact title game, the
+   winning conference and the highest playoff week, and the losers' bracket its
+   own of the first two. Getting to the last game is every round but the last,
+   so it is the share once for each of those. A final is worth its two teams'
+   chances of getting there together, over every final the bracket can still
+   produce (poProjBracket's finals), and a team's chance of being in it is the
+   finals it is in -- so the two bets can never disagree. Null once the final
+   is set: there is nothing left to guess. */
+function poFinalOdds(B){
+  if(!B||!B.finals||B.finals.length<2) return null;
+  const u={}; B.shares.forEach(x=>{ u[x.id]=Math.pow(x.v,poRoundsLeft(B,x.id)-1); });
+  const w=B.finals.map(([a,b])=>(u[a]||0)*(u[b]||0)), tot=w.reduce((a,b)=>a+b,0)||1, reach={};
+  const pairs=B.finals.map(([a,b],i)=>{ const p=w[i]/tot; reach[a]=(reach[a]||0)+p; reach[b]=(reach[b]||0)+p;
+    return {a,b,p}; });
+  return {pairs,teams:B.shares.map(x=>({id:x.id,owner:x.owner,p:reach[x.id]||0}))};
+}
+/* Each team's best score in a playoff game that counts, off the weeks that are
+   over. A filler game is a bye here as it is everywhere else (poFillerOf). */
+function poHighBest(season){
+  const meta=_seasonMeta[season], best={}; if(!meta) return best;
+  const byWeek=weeksOf(meta.schedule||[]), owners=meta.owners||{};
+  for(let w=regEndOf(season)+1;w<=poFinalWeek(season);w++){
+    if(!weekOver(byWeek,w)) continue;
+    const filler=poFillerOf(season,w);
+    byWeek[w].forEach(m=>{ if(filler(m)) return;
+      [m.home,m.away].forEach(t=>{ const o=owners[t.teamId]; if(o) best[o]=Math.max(best[o]||0,t.totalPoints||0); }); });
+  }
+  return best;
+}
+/* The chance each team puts up the highest of those scores. Every week still to
+   come is a score around what the roster is projected for (sbTeamWeek), counted
+   as often as the team will have a game that counts that week: never on a bye,
+   its share's chance of still being in the bracket before the last round, and
+   always in the last round, where every game is a placement game. A score
+   already posted is the floor under that team. Then the highest of the league,
+   read straight off the twelve curves rather than by running them. */
+function poHighOdds(season,W,L){
+  const meta=_seasonMeta[season]; if(!meta) return [];
+  const re=regEndOf(season), R=poFinalWeek(season)-re, byWeek=weeksOf(meta.schedule||[]), best=poHighBest(season);
+  const teams=poSeedTable(season).map(x=>{
+    const B=[W,L].find(b=>b&&b.shares.some(s=>s.id===x.id)), v=B?B.shares.find(s=>s.id===x.id).v:0;
+    const first=B?R-poRoundsLeft(B,x.id)+1:R, avg=x.pf/Math.max(1,x.w+x.l+x.t), wk=[];
+    for(let r=1;r<=R;r++){
+      if(weekOver(byWeek,re+r)) continue;
+      const c=r===R?1:(!B||r<first)?0:Math.pow(v,r-first); if(!(c>0)) continue;
+      let t=null; try{ t=sbTeamWeek(x.id,re+r,season,meta,0,false); }catch(e){}
+      wk.push({c,mu:t?t.exp:avg});
+    }
+    return {id:x.id,owner:x.owner,floor:best[x.owner]||0,wk,p:0};
+  });
+  const F=(t,x)=>x<t.floor?0:t.wk.reduce((a,k)=>a*(1-k.c+k.c*sbNormCdf((x-k.mu)/SB_WK_SD)),1);
+  let was=teams.map(()=>0);
+  for(let x=0;x<=320;x++){
+    const now=teams.map(t=>F(t,x));
+    teams.forEach((t,i)=>{ const d=now[i]-was[i]; if(d>0) t.p+=d*teams.reduce((a,_,j)=>j===i?a:a*(now[j]+was[j])/2,1); });
+    was=now;
+  }
+  const tot=teams.reduce((a,t)=>a+t.p,0)||1;
+  return teams.map(t=>({id:t.id,owner:t.owner,p:t.p/tot})).filter(t=>t.p>0.0005);
 }
 const poShareTxt=v=>(v>=1?v.toFixed(3):v.toFixed(3).replace(/^0/,''));
 function poProjBracketsHTML(season){
@@ -15505,9 +15566,13 @@ function sbBuild(){
     /* the regular season over, there is nothing left of it to bet: the league's
        winner and loser take the board until the title game is */
     const y=String(sbSeason());
-    if(poRegOver(y)) post=['w','l'].map(k=>poTitleOdds(poProjBracket(y,k)));
+    if(poRegOver(y)){ post={champ:[],last:[],high:[]};
+      const W=poProjBracket(y,'w'), L=poProjBracket(y,'l');
+      post.champ=poTitleOdds(W); post.last=poTitleOdds(L);
+      post.mkfinal=poFinalOdds(W); post.mklast=poFinalOdds(L);
+      post.high=poHighOdds(y,W,L); }
     else fut=sbFuturesSim(rows,spots);
-  }catch(e){ fut=null; post=post||(poRegOver(String(sbSeason()))?[[],[]]:null); }
+  }catch(e){ fut=null; }
   finally{ _sbBuilding=null; }
   /* how much of each season price the standings get: none until a week is
      over, all of it once the board has its full evidence (four weeks) */
@@ -15553,8 +15618,34 @@ function sbBuild(){
       const on=field.map(x=>({r:rows.find(r=>r.owner===x.owner),p:x.p})).filter(x=>x.r);
       return on.length>1?outright(key,`${sbSeason()} ${name}`,'',on.map(x=>x.p),null,icon,on.map(x=>x.r)):null;
     };
-    const season=[title('champ','League Winner','fa-trophy',post[0]),
-      title('last','League Loser','fa-toilet-paper',post[1])].filter(Boolean);
+    const rowId=id=>rows.find(r=>Number(r.tid)===Number(id));
+    /* A side at the book's shortest price comes off by itself. On a game that
+       price means it is over and both sides lock (sbTooShort); here it only
+       means a long shot's No is a formality, and its Yes is the bet. */
+    const reach=(key,name,icon,o)=>{ if(!o) return null;
+      const on=o.teams.map(x=>({r:rowId(x.id),p:x.p})).filter(x=>x.r);
+      const m=sbYesNoAny(key,name,'',on.map(x=>({k:x.r.owner,name:x.r.name})),on.map(x=>x.p),icon,{lo:0.005,hi:0.995});
+      m.picks.forEach(p=>['yes','no'].forEach(k=>{ if(sbTooShort([p[k]])) p[k]=null; }));
+      return m; };
+    const pair=(key,name,icon,o)=>{ if(!o) return null;
+      const on=o.pairs.map(x=>({a:rowId(x.a),b:rowId(x.b),p:x.p})).filter(x=>x.a&&x.b);
+      return sbOutrightAny(key,name,'',on.map(x=>({k:[x.a.tid,x.b.tid].map(Number).sort((a,b)=>a-b).join('-'),
+        name:sbTeamAb(x.a.owner,x.a.name)+' v '+sbTeamAb(x.b.owner,x.b.name),
+        av:'<span class="sb-duo">'+sbAvatar(x.a.owner,20)+sbAvatar(x.b.owner,20)+'</span>',ab:''})),on.map(x=>x.p),icon,1,'Matchup'); };
+    /* the winner's conference is the winner's price, added up by side */
+    const side={}; post.champ.forEach(x=>{ const c=(rowId(x.id)||{}).conf; if(c) side[c]=(side[c]||0)+x.p; });
+    const cf=Object.keys(side);
+    const high=post.high.map(x=>({r:rowId(x.id),p:x.p})).filter(x=>x.r);
+    const season=[title('champ','League Winner','fa-trophy',post.champ),
+      title('last','League Loser','fa-toilet-paper',post.last),
+      reach('mkfinal','Makes the Final','fa-flag-checkered',post.mkfinal),
+      reach('mklast','Makes the Last-Place Game','fa-arrow-trend-down',post.mklast),
+      pair('titlegame','Exact Title Game','fa-people-arrows',post.mkfinal),
+      pair('lastgame','Exact Last-Place Game','fa-people-arrows',post.mklast),
+      cf.length>1?sbOutrightAny('poconf','Winning Conference','',cf.map(c=>({k:c,name:c,
+        av:'<span class="sb-field-av"><i class="fa fa-star"></i></span>',ab:''})),cf.map(c=>side[c]),'fa-star',1,'Conference'):null,
+      high.length>1?sbOutrightAny('pohigh','Highest Playoff Week','',high.map(x=>({k:x.r.owner,name:x.r.name})),high.map(x=>x.p),'fa-bolt',1,'Team'):null,
+    ].filter(Boolean);
     return (_sbCache={rows,groups:{season},season:sbSeason(),games:GAMES,spots,stamp,futures:null});
   }
   const yesno=(key,title,sub,probs,badge,icon,sim)=>({key,title,sub,type:'yesno',
@@ -26913,16 +27004,38 @@ async function sbClearSettled(){
    The retired markets keep their cases below: they can no longer be bet, but a
    slip written before they came off must still be able to settle.
    Returns null for "cannot grade yet", true/false once it can. */
-const sbPoMk=mk=>mk==='champ'||mk==='last';
-/* A bet on the league's winner or loser: false once the team is out of that
-   bracket, true once it is the only one left in it. The same field the winner
-   and loser picks are graded on (poAlive), and the league's own losers'
-   bracket rather than ESPN's final ranks. */
-function poBetResult(mk,owner,season){
-  const left=poAlive(season,poFinalWeek(season)+1); if(!left) return null;
-  const owners=_seasonMeta[season].owners||{}, ids=mk==='champ'?left.champ:left.loser;
-  if(!ids.some(id=>owners[id]===owner)) return false;
-  return ids.length===1?true:null;
+/* the playoff bets, and which bracket each is about: the winners', the losers',
+   or (h) everybody's scores */
+const SB_PO={champ:'w',mkfinal:'w',titlegame:'w',poconf:'w',last:'l',mklast:'l',lastgame:'l',pohigh:'h'};
+const sbPoMk=mk=>Object.prototype.hasOwnProperty.call(SB_PO,String(mk));
+/* A playoff bet settles off the same field the winner and loser picks are
+   graded on (poAlive), the league's own losers' bracket rather than ESPN's
+   final ranks. Each is lost the week it can no longer happen, and won the week
+   nothing else can:
+     champ last          the only team left
+     mkfinal mklast      one of the two left going into the last round
+     titlegame lastgame  both of them (the pick is the two team ids)
+     poconf              everyone left is from that conference
+     pohigh              the best score of the playoffs, once they are over */
+function poBetResult(leg,season){
+  const mk=leg.mk, [pick,side]=String(leg.pick).split(':'), kind=SB_PO[mk], fw=poFinalWeek(season);
+  const meta=_seasonMeta[season]; if(!meta||!poRegOver(season)) return null;
+  if(kind==='h'){
+    if(!weekOver(weeksOf(meta.schedule||[]),fw)) return null;
+    const best=poHighBest(season), top=Math.max(...Object.values(best)), who=Object.keys(best).filter(o=>best[o]===top);
+    return !who.includes(pick)?false:who.length>1?'push':true;
+  }
+  const field=w=>{ const a=poAlive(season,w); return a&&(kind==='w'?a.champ:a.loser); };
+  const own=id=>(meta.owners||{})[id];
+  if(mk==='champ'||mk==='last'||mk==='poconf'){
+    const left=field(fw+1); if(!left) return null;
+    const is=id=>mk==='poconf'?((meta.divisions||{})[((meta.teams||{})[id]||{}).div]||'')===pick:own(id)===pick;
+    return !left.some(is)?false:left.every(is)?true:null;
+  }
+  const into=field(fw); if(!into) return null;
+  const want=mk==='mkfinal'||mk==='mklast'?[into.find(id=>own(id)===pick)]:pick.split('-').map(Number);
+  const r=!want.every(id=>into.includes(id))?false:into.length===2?true:null;
+  return r==null?null:side==='no'?!r:r;
 }
 function betLegResult(leg,season){
   /* weekly markets settle off their own scoreboard, not off the season finals */
@@ -26930,7 +27043,7 @@ function betLegResult(leg,season){
   if(wk!=null) return betWeekResult(leg,season,wk);
   const [ownerRaw,side]=String(leg.pick).split(':');
   const owner=ownerRaw;
-  if(sbPoMk(leg.mk)) return poBetResult(leg.mk,owner,season);
+  if(sbPoMk(leg.mk)) return poBetResult(leg,season);
   const fin=sbFinals(season); if(!fin) return null;
   const num=v=>typeof v==='number'&&isFinite(v)?v:null;
   const line=(()=>{const m=/(?:Over|Under)\s+([\d.]+)/.exec(leg.pickLabel||'');return m?Number(m[1]):null;})();
@@ -28380,6 +28493,16 @@ function sbSameGame(mk,owner){
   const r=b.rows.find(x=>x.owner===owner); if(!r) return false;
   return String(r.tid)===m[1]||String(r.tid)===m[2];
 }
+/* the teams a playoff bet is about: its own, both of an exact final, or, for
+   the winning conference, everyone in the winners' bracket */
+function sbPoTeams(mk,pick){
+  const p=String(pick).split(':')[0];
+  if(mk==='titlegame'||mk==='lastgame'){ const ids=p.split('-').map(Number);
+    return ((sbBuild()||{}).rows||[]).filter(r=>ids.includes(Number(r.tid))).map(r=>r.owner); }
+  if(mk==='poconf'){ const y=String(sbSeason()), m=_seasonMeta[y]||{};
+    return poSeedTable(y).slice(0,Number(m.playoffTeamCount)||6).map(x=>x.owner); }
+  return [p];
+}
 function sbWeekOpposite(mk){
   const m=/^(wk\d+)-(high|low|close|blow)$/.exec(mk); if(!m) return null;
   const pair=SB_ENDS.find(p=>p.indexOf(m[2])>=0);
@@ -28433,13 +28556,24 @@ function sbConflict(mk,pick){
     const same=_slip.find(x=>x.mk===other&&x.pick.split(':')[0]===team);
     if(same) return {leg:same,why:'One team\'s moneyline and spread cannot share a ticket — pick one.'};
   }
-  /* A team cannot win the league without winning its game, or lose it without
-     losing it. So a title and that same team's moneyline or spread are one
-     outcome told twice, or two that cannot both happen, and neither is a
-     parlay -- the same ruling as a moneyline with its own spread (mlspClash). */
-  if(sbPoMk(mk)||/-(ml|sp)$/.test(mk)){
-    const clash=_slip.find(x=>sbPoMk(mk)?/-(ml|sp)$/.test(x.mk)&&sbSameGame(x.mk,team):sbPoMk(x.mk)&&sbSameGame(mk,x.pick));
-    if(clash) return {leg:clash,why:'A team\'s playoff bet and its own game cannot share a ticket — pick one.'};
+  /* THE PLAYOFF BETS OVERLAP, SO A TICKET HOLDS ONE FROM EACH BRACKET. Winning
+     the league is making the final, which is half of the exact final: one
+     outcome told three times, and a parlay would pay for all three -- the same
+     ruling as a moneyline with its own spread (mlspClash). The rest of it:
+     a team's bet with that team's own moneyline or spread (it cannot win the
+     league without winning its game), and its highest week of the playoffs with
+     its top score of one of them or with its own run. */
+  {
+    const gm=k=>/-(ml|sp)$/.test(k), hi=k=>/^wk\d+-high$/.test(k);
+    const meets=(k,p,x)=>sbPoTeams(k,p).some(o=>gm(x.mk)?sbSameGame(x.mk,o):hi(x.mk)&&SB_PO[k]==='h'&&x.pick===o);
+    if(sbPoMk(mk)){
+      const same=_slip.find(x=>sbPoMk(x.mk)&&(SB_PO[x.mk]===SB_PO[mk]
+        ?x.mk!==mk||((mk==='mkfinal'||mk==='mklast')&&x.pick.split(':')[0]!==team)
+        :(SB_PO[mk]==='h'||SB_PO[x.mk]==='h')&&sbPoTeams(x.mk,x.pick).some(o=>sbPoTeams(mk,p).includes(o))));
+      if(same) return {leg:same,why:'Those two playoff bets overlap, so they cannot share a ticket — pick one.'};
+    }
+    const clash=sbPoMk(mk)?_slip.find(x=>meets(mk,p,x)):(gm(mk)||hi(mk))?_slip.find(x=>sbPoMk(x.mk)&&meets(x.mk,x.pick,{mk,pick:p})):null;
+    if(clash) return {leg:clash,why:'A team\'s playoff bet and its own week cannot share a ticket — pick one.'};
   }
   // an outright can only be won by one entrant — season or week
   const m=sbAllMarkets().find(x=>x.key===mk);
@@ -28515,14 +28649,15 @@ function sbPick(mk,mkLabel,pick,pickLabel,odds){
       :'The week is under way — these bets are closed until it is over.';
     sbSyncButtons(); sbRenderSlip(); return;
   }
-  const c=sbConflict(mk,pick);
-  if(c&&c.block){
+  /* until nothing is in the way: one tap can clash with two legs, a title with
+     both another title and that team's own moneyline */
+  let c; while((c=sbConflict(mk,pick))){
+  if(c.block){
     /* Nothing to swap: every leg on the slip is still live and the tap does not
        say which of them to give up. The note says why, and the slip is left
        exactly as it was. */
     _sbNote=c.why; sbSyncButtons(); sbRenderSlip(); return;
   }
-  if(c){
     /* Swapping is what someone means by tapping the other side, so the old leg
        is replaced rather than the tap being refused outright. The note explains
        it for the cases where the two are not obviously the same market. */

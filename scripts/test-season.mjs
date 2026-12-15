@@ -41,6 +41,7 @@ const parts = [
   grab('function sbSeason(){'),
   grab('function poSeasonDone(season){'),
   grab('function poFinalWeek(season){'),
+  grab('const SB_PO='),
   grab('const sbPoMk='),
   grab('const weekDecided='),
   grab('const weekScored='),

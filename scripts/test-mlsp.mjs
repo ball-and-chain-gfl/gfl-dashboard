@@ -48,7 +48,7 @@ ok('two pairs on one ticket: one leg from each',
 ok('nothing in, nothing out', M.mlspClash(null), []);
 
 head('the slip swaps rather than stacks');
-const S = assemble(grab, ['const SB_EXCLUSIVE=', 'const sbPoMk=', 'function sbConflict(mk,pick){'], ['sbConflict', 'setSlip'], [
+const S = assemble(grab, ['const SB_EXCLUSIVE=', 'const SB_PO=', 'const sbPoMk=', 'function sbPoTeams(mk,pick){', 'function sbConflict(mk,pick){'], ['sbConflict', 'setSlip'], [
   'let _slip=[]; const setSlip=s=>{ _slip=s; };',
   'const sbAllMarkets=()=>[]; const sbSameGame=()=>false; const sbWeekOpposite=()=>null; const sbSeatCap=()=>null;',
 ].join(NL));

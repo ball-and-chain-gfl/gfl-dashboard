@@ -75,8 +75,10 @@ const parts = [
   grab('function poFillerOf(season,week){'),
   grab('function poAlive(season,week){'),
   grab('function poFinalWeek(season){'),
+  grab('function poHighBest(season){'),
+  grab('const SB_PO='),
   grab('const sbPoMk='),
-  grab('function poBetResult(mk,owner,season){'),
+  grab('function poBetResult(leg,season){'),
   grab('function betLegResult(leg,season){'),
   /* And sbFinalsStamp, which sbFinals calls on its first line. Left out, every
      season future threw "sbFinalsStamp is not defined" and the run exited 1

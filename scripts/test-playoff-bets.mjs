@@ -31,15 +31,19 @@ const build = suspended => assemble(grab, [
   'const weekDecided=', 'const weekScored=', 'function weeksOf(schedule){', 'function weekOver(byWeek,w){',
   'const REGULAR_SEASON_END=', 'function regEndOf(season){', 'const pkPairKey=', 'function poSeedTable(season){', 'function pkSeeds(season){',
   'function pkPlayoffFiller(season,wk){', 'function poRegOver(season){', 'function poFillerOf(season,week){',
-  'function poFinalWeek(season){', 'function poAlive(season,week){', 'function poTitleOdds(B){',
-  'const bucks2=', 'const sbPoMk=', 'function poBetResult(mk,owner,season){', 'function betLegWeek(', 'function betLegResult(leg,season){',
+  'function poFinalWeek(season){', 'function poAlive(season,week){', 'const poRoundsLeft=', 'function poTitleOdds(B){', 'function poFinalOdds(B){',
+  'function poHighBest(season){', 'const SB_WK_SD=', 'function poHighOdds(season,W,L){',
+  'const bucks2=', 'const SB_PO=', 'const sbPoMk=', 'function poBetResult(leg,season){', 'function betLegWeek(', 'function betLegResult(leg,season){',
   'function sbFinalsStamp(meta){', 'function sbFinals(season){', 'function betGrade(bet){',
-  'const SB_GROUPS=', 'const sbGroups=', 'const SB_EXCLUSIVE=', 'function sbSameGame(mk,owner){', 'function sbConflict(mk,pick){',
-], ['poTitleOdds', 'betGrade', 'sbFinals', 'sbGroups', 'sbConflict', 'poRegOver', 'set'], `
+  'const SB_GROUPS=', 'const sbGroups=', 'const SB_EXCLUSIVE=', 'function sbSameGame(mk,owner){', 'function sbPoTeams(mk,pick){', 'function sbConflict(mk,pick){',
+], ['poTitleOdds', 'poFinalOdds', 'poHighOdds', 'betGrade', 'sbFinals', 'sbGroups', 'sbConflict', 'poRegOver', 'set'], `
 let _seasonMeta={}, _finalsCache={}, _slip=[];
 const set=(k,v)=>{ if(k==='meta') _seasonMeta=v; if(k==='slip') _slip=v; };
 const INV_COINS_SUSPENDED=${suspended}, sbSeason=()=>2026, betWeekResult=()=>null;
-const sbAllMarkets=()=>[{key:'champ',type:'outright'},{key:'last',type:'outright'}], sbSeatCap=()=>null, sbWeekOpposite=()=>null;
+const sbNormCdf=x=>{ const t=1/(1+0.2316419*Math.abs(x)), d=0.3989423*Math.exp(-x*x/2);
+  const p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274)))); return x>0?1-p:p; };
+const sbTeamWeek=id=>({exp:100});
+const sbAllMarkets=()=>['champ','last','titlegame','lastgame','poconf','pohigh'].map(key=>({key,type:'outright'})), sbSeatCap=()=>null, sbWeekOpposite=()=>null;
 const sbBuild=()=>({rows:Array.from({length:12},(_,i)=>({owner:'o'+(i+1),tid:i+1}))});`);
 const M = build(true);
 
@@ -79,6 +83,32 @@ head('1. THE PRICE');
   ok('no bracket, or nothing left to play: nothing to sell', [M.poTitleOdds(null), M.poTitleOdds(B(last, []))], [[], []]);
 }
 
+head('1b. THE FINAL AND THE HIGHEST WEEK');
+{
+  const G = (a, b, settled) => ({ a: { id: a }, b: { id: b }, settled });
+  const all = [1, 2, 3, 4, 5, 6].map(i => ({ id: i, owner: 'o' + i, v: 0.5 }));
+  const rounds = [{ games: [G(3, 6), G(4, 5)] }, { games: [G(1, 4), G(2, 3)] }, { games: [G(1, 2)] }];
+  const finals = [1, 4, 5].flatMap(a => [2, 3, 6].map(b => [a, b]));
+  const f = M.poFinalOdds({ rounds, shares: all, finals });
+  const near = x => +x.toFixed(9);
+  ok('one final is played: the nine come to one', [f.pairs.length, near(f.pairs.reduce((a, x) => a + x.p, 0))], [9, 1]);
+  ok('two teams are in it: the six come to two', near(f.teams.reduce((a, x) => a + x.p, 0)), 2);
+  ok('a team is in the finals it is in', near(f.teams[0].p), near(f.pairs.filter(x => x.a === 1).reduce((a, x) => a + x.p, 0)));
+  ok('level shares: a bye is in it half the time, the rest a quarter', f.teams.map(x => near(x.p)), [0.5, 0.5, 0.25, 0.25, 0.25, 0.25]);
+  ok('once the final is set there is nothing to sell', [M.poFinalOdds({ rounds, shares: all, finals: [[1, 2]] }), M.poFinalOdds(null)], [null, null]);
+
+  const W = { rounds, shares: all }, L = { rounds: [{ games: [G(7, 10), G(8, 9)] }, { games: [G(12, 8), G(11, 7)] }, { games: [G(11, 12)] }],
+    shares: [7, 8, 9, 10, 11, 12].map(i => ({ id: i, owner: 'o' + i, v: 0.5 })) };
+  at(reg());
+  const h = Object.fromEntries(M.poHighOdds('2026', W, L).map(x => [x.owner, x.p]));
+  ok('somebody has it: the twelve come to one', near(Object.values(h).reduce((a, b) => a + b, 0)), 1);
+  ok('level teams: a bye is one game fewer to do it in', [h.o3 > h.o1, Math.abs(h.o3 - h.o9) < 1e-9], [true, true]);
+  at(reg(), [g(15, 3, 6, 190, 100, 'HOME'), g(15, 4, 5, 100, 120, 'AWAY'), g(15, 7, 8, 120, 100, 'HOME'), g(15, 9, 10, 100, 120, 'AWAY'), g(15, 11, 12, 300, 100, 'HOME')]);
+  const r = [{ games: [G(3, 6, true), G(4, 5, true)] }, { games: [G(1, 5), G(2, 3)] }, { games: [G(1, 2)] }];
+  const k = Object.fromEntries(M.poHighOdds('2026', { rounds: r, shares: [1, 2, 3, 5].map(i => ({ id: i, owner: 'o' + i, v: 0.5 })) }, null).map(x => [x.owner, x.p]));
+  ok('190 already up is most of the way there, and a bye\'s 300 is not a score', [k.o3 > 0.9, (k.o11 || 0) < 0.05], [true, true]);
+}
+
 head('2. THE GRADE');
 {
   at(reg(), g(15, 3, 6, 0, 0), g(15, 4, 5, 0, 0), g(15, 7, 8, 0, 0), g(15, 9, 10, 0, 0), g(15, 11, 12, 0, 0));
@@ -95,6 +125,28 @@ head('2. THE GRADE');
   ok('the title game pays', T('champ', 'o3'), { status: 'won', ret: 40 });
   ok('and so does the bottom one', T('last', 'o12'), { status: 'won', ret: 40 });
   ok('the runner-up and the one that got away do not', [st(T('champ', 'o1')), st(T('last', 'o11'))], ['lost', 'lost']);
+}
+
+head('2b. THE GRADE: THE FINAL, THE CONFERENCE AND THE HIGHEST WEEK');
+{
+  const all = (...x) => x.map(([mk, p]) => st(T(mk, p)));
+  at(reg());
+  const open = [['mkfinal', 'o1:yes'], ['mkfinal', 'o1:no'], ['mklast', 'o12:yes'], ['titlegame', '1-3'], ['lastgame', '11-12'], ['poconf', 'East'], ['pohigh', 'o3']];
+  ok('nothing settles before round one', all(...open), open.map(() => null));
+  at(reg(), r15);
+  ok('round one: out of the bracket is out of the final, and its No is won', all(['mkfinal', 'o6:yes'], ['mkfinal', 'o6:no'], ['mkfinal', 'o3:yes'], ['mklast', 'o7:yes'], ['mklast', 'o7:no']), ['lost', 'won', null, 'lost', 'won']);
+  ok('a final with either of them in it is lost', all(['titlegame', '1-6'], ['titlegame', '1-3'], ['lastgame', '7-12'], ['lastgame', '11-12']), ['lost', null, 'lost', null]);
+  at(reg(), r15, r16);
+  ok('round two: the finalists are known', all(['mkfinal', 'o1:yes'], ['mkfinal', 'o1:no'], ['mkfinal', 'o2:yes'], ['mkfinal', 'o2:no'], ['mklast', 'o12:yes'], ['mklast', 'o8:no']), ['won', 'lost', 'lost', 'won', 'won', 'won']);
+  ok('and so is the final', all(['titlegame', '1-3'], ['titlegame', '1-2'], ['lastgame', '11-12'], ['lastgame', '8-12']), ['won', 'lost', 'won', 'lost']);
+  /* 1 and 3 are both East, so the conference is won before the final is played */
+  ok('two finalists from one conference settle the conference', all(['poconf', 'East'], ['poconf', 'West']), ['won', 'lost']);
+  ok('the highest week waits for the last one', all(['pohigh', 'o1'], ['pohigh', 'o7']), [null, null]);
+  const end = (x, y) => [g(17, 1, 3, 100, x, 'AWAY'), g(17, 11, 12, y, 100, 'HOME')];
+  at(reg(), r15, r16, end(150, 120));
+  ok('then the best score takes it, regular season not counted', all(['pohigh', 'o3'], ['pohigh', 'o1'], ['pohigh', 'o11']), ['won', 'lost', 'lost']);
+  at(reg(), r15, r16, end(150, 150));
+  ok('a tie for it gives the stake back', [T('pohigh', 'o3').ret, st(T('pohigh', 'o1'))], [10, 'lost']);
 }
 
 head('3. THE SEASON SETTLES WHEN THE SEASON IS OVER');
@@ -134,11 +186,30 @@ head('5. THE SLIP');
   ok('and the other way round', [c('last', 'o7'), c('last', 'o8'), c('last', 'o9')], ['wk15-7-8-ml', 'wk15-7-8-ml', null]);
 }
 
+head('5b. THE PLAYOFF BETS AGAINST EACH OTHER');
+{
+  at(reg());
+  const put = (mk, pick) => M.set('slip', [{ k: mk + '|' + pick, mk, pick, odds: 100 }]);
+  const c = (mk, pick) => { const x = M.sbConflict(mk, pick); return x ? x.leg.mk : null; };
+  put('champ', 'o1');
+  ok('one bet from each bracket', [c('mkfinal', 'o1:yes'), c('mkfinal', 'o2:no'), c('titlegame', '1-2'), c('poconf', 'West'), c('mklast', 'o12:yes'), c('lastgame', '11-12')],
+    ['champ', 'champ', 'champ', 'champ', null, null]);
+  ok('the highest week, by anybody else', [c('pohigh', 'o1'), c('pohigh', 'o2')], ['champ', null]);
+  put('mkfinal', 'o1:yes');
+  ok('two teams to make one final is the exact final', c('mkfinal', 'o2:yes'), 'mkfinal');
+  put('titlegame', '1-3');
+  ok('an exact final and either team\'s game', [c('wk15-3-6-ml', 'o6'), c('wk15-4-5-ml', 'o4'), c('wk15-3-6-tot', 'o')], ['titlegame', null, null]);
+  put('poconf', 'West');
+  ok('a conference and a winners\' bracket game', [c('wk15-3-6-ml', 'o3'), c('wk15-7-8-ml', 'o7')], ['poconf', null]);
+  put('pohigh', 'o3');
+  ok('the highest week and that team\'s top score of one', [c('wk15-high', 'o3'), c('wk15-high', 'o4')], ['pohigh', null]);
+}
+
 head('6. THE WEEKLY SETTLER CARRIES THE SAME RULES');
 {
   const S = fs.readFileSync(new URL('./settle-bets.mjs', import.meta.url), 'utf8');
-  ok('every helper the grader calls is lifted', ['function poRegOver(season){', 'function poAlive(season,week){', 'function poBetResult(mk,owner,season){',
-    'function poFinalWeek(season){', 'function pkPlayoffFiller(season,wk){', 'const sbPoMk='].every(x => S.includes(`grab('${x}')`)));
+  ok('every helper the grader calls is lifted', ['function poRegOver(season){', 'function poAlive(season,week){', 'function poBetResult(leg,season){', 'function poHighBest(season){',
+    'function poFinalWeek(season){', 'function pkPlayoffFiller(season,wk){', 'const SB_PO=', 'const sbPoMk='].every(x => S.includes(`grab('${x}')`)));
 }
 
 console.log(`\n${fail ? 'FAILED  ' : 'ok  '}${pass} passed, ${fail} failed`);
