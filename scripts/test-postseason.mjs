@@ -41,7 +41,8 @@ const M = assemble(grab, [
   'const LP_FROM=', 'function lpOn(){', 'function lpGrade(season,wk,kind,tid){', 'function lpPickScore(p){', 'function postGameCounts(season,mu){', 'function schedByes(owner,info){',
   'function schedFinalSeeds(info){', 'function schedBracketsHTML(){',
   'function punishWeek(){', 'function punishOff(){',
-], ['poSeedTable', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
+  'const poStdOrder=', 'function poBookP(a,b,week,season,meta){', 'function poProjBracket(season,kind){',
+], ['poSeedTable', 'poStdOrder', 'poProjBracket', 'setBook', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
   'schedBracketsHTML', 'punishOff', 'poFinalWeek', 'poAlive', 'pkTitleIndex', 'pkWeight', 'lpOn', 'lpGrade', 'lpPickScore', 'set'], `
 const REGULAR_SEASON_END=14, ALL_SEASONS=['2025','2026'], PK_ALL_DOUBLE_FROM=2026;
 let _seasonMeta={}, _info=null, _CFG={}, _liveInfo=null;
@@ -50,6 +51,12 @@ const getSeason=()=>'2026', liveWeekInfo=()=>_liveInfo;
 const finalRoundWeek=()=>17, postRealSet=()=>new Set();
 const schedSeason=()=>_info, schedProjSeeds=()=>null;
 const schedTeamOf=o=>({name:'Team '+o});
+/* the book: a fair price by seed, 60% to the better one, unless a test sets its own */
+let _bp=null; const setBook=f=>{ _bp=f; };
+const nflWeekBegun=()=>false, sbTeamWeek=()=>null, sbWkSd=()=>0, sbNormCdf=()=>0.5;
+const sbBuild=()=>({rows:Array.from({length:12},(_,i)=>({owner:'o'+(i+1),tid:i+1}))});
+const schedBookPrice=(a,b,w)=>({p:_bp?_bp(a.tid,b.tid,w):(a.tid<b.tid?0.6:0.4)});
+const schedCall=(a,b,p)=>({win:p>0.5});
 const sbAvatar=o=>'', sbTeamAb=o=>o.toUpperCase();`);
 
 /* twelve teams; team i is owner oi. Week 14 settles the table: 1-6 win, and
@@ -151,6 +158,28 @@ M.set('live', { season: '2026', week: 14 });
 ok('the regular season: off', M.lpOn(), null);
 M.set('live', { season: '2025', week: 15 });
 ok('a past season: off', M.lpOn(), null);
+
+head('the playoffs, projected on the book');
+ok('seeds laid out so the top two meet last', M.poStdOrder(8), [1, 8, 4, 5, 2, 7, 3, 6]);
+const line = B => B.rounds.map(r => r.games.map(x => `${x.a.seed}v${x.b.seed}>${x.adv.seed}`).join(' '));
+M.set('meta', { 2026: meta([...reg, ...r1(false)]) });
+let PW = M.poProjBracket('2026', 'w'), PL = M.poProjBracket('2026', 'l');
+ok('title side: favourites through, 1 takes the 4/5 winner and 2 the 3/6', line(PW), ['4v5>4 3v6>3', '1v4>1 2v3>2', '1v2>1']);
+ok('losers\' side on ESPN\'s 7v8 and 9v10: the LOSER goes on, 12 meets the better seed', line(PL), ['8v7>8 10v9>10', '12v8>12 11v10>11', '12v11>12']);
+ok('weeks follow regEnd', PW.rounds.map(r => r.week), [15, 16, 17]);
+const share = (B, seed) => Number(B.shares.find(x => x.seed === seed).v.toFixed(4));
+ok('a bye team: two 60% games over two', share(PW, 1), 0.6);
+ok('no bye: 60% then 40% over three', share(PW, 4), Number(((0.6 + 0.4) / 3).toFixed(4)));
+ok('out in round one: one game\'s chance over three', share(PW, 6), Number((0.4 / 3).toFixed(4)));
+ok('loser shares: 12 has the bye and loses both', share(PL, 12), 0.6);
+ok('loser shares: 7 is favoured to win its way out', share(PL, 7), Number((0.4 / 3).toFixed(4)));
+M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]) });
+PW = M.poProjBracket('2026', 'w'); PL = M.poProjBracket('2026', 'l');
+ok('settled games are their results: 5 beat 4, 3 beat 2 in ESPN\'s draw', line(PW).slice(0, 2), ['4v5>5 3v6>3', '1v5>1 2v3>3']);
+ok('and a win played counts 1: 3 has two wins and a 40% final over three', share(PW, 3), Number(((1 + 1 + 0.4) / 3).toFixed(4)));
+ok('the losers\' side follows the played losers: 8 and 11', line(PL)[2], '11v8>11');
+M.set('meta', { 2026: meta([g(14, 1, 12, 0, 0), ...reg.slice(1)]) });
+ok('nothing before the regular season is over', M.poProjBracket('2026', 'w'), null);
 
 head('winner and loser picks, scored by week');
 /* the final played: 1 beats 3 for the title, 11 loses to 8 at the bottom */

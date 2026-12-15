@@ -13512,24 +13512,141 @@ function poScenarios(owner){
   _pcMemo={key,v};
   return v;
 }
-/* The regular season over, the outcome is known: in or out, and the seed. */
-function poFinalCardHTML(owner,d){
-  const t=d.teams.find(x=>x.owner===owner); if(!t) return '';
-  const inn=t.seed<=d.spots;
-  const nm=(_franchises.find(f=>f.owner===owner)||{}).name||t.name||'Team';
-  const rec=`${t.played.w}–${t.played.l}${t.played.t?'–'+t.played.t:''}`;
-  return `<div class="sec pc-sec">
-    <div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes</div>
-    <div class="pc-top">${sbAvatar(owner,34)}
-      <span class="pc-tn">${nm}<span class="pc-trec">${rec}</span></span>
-      <span class="pc-odds" style="color:${inn?'var(--green)':'var(--red)'}">${inn?'100%':'0%'}</span></div>
-    <div class="pc-split"><span style="width:${inn?100:0}%"></span></div>
-    <div class="pc-shut">${inn?`In · the ${ordinal(t.seed)} seed`:`Out · the ${ordinal(t.seed)} seed, in the losers' bracket`}</div>
+/* ── THE PLAYOFFS, PROJECTED (user 12-15) ────────────────────────────────────
+   "for week 15 and on, in the schedule page, we can hide the championship and
+   losers bracket, and we can turn the playoff outcomes tab into a winners and
+   losers bracket that display how the projected games are going to go. We can
+   also use win shares for the winners bracket and loser shares for the losers
+   bracket displayed underneath both brackets ... win odds should be calculated
+   based on sportsbook calculations."
+
+   Both brackets played out to the final, every game called on the book's own
+   chance (poBookP): the favourite goes through, a dead level game on the
+   Win% column's tiebreak (schedCall). A game already settled is its result
+   instead. In the losers' bracket it is the LOSER who moves on.
+
+   Nothing here is a week number or a team count: the rounds are the weeks
+   from regEnd to the final (poFinalWeek), the field is playoffTeamCount and
+   everyone else, the byes are whatever the bracket has room for, and ESPN's
+   own draw is used for every round it has drawn (poFillerOf's bye games left
+   out). Until it draws a round, the fixed bracket stands in on the title side
+   -- 1 takes the 4/5 winner, 2 the 3/6 -- and the losers' side re-pairs, the
+   worst team left against the best, which is how 2024 and 2025 both ran. */
+/* seeds by slot, so the top ones are kept apart and meet last: 1 8 4 5 2 7 3 6 */
+const poStdOrder=n=>{ let o=[1]; while(o.length<n){ const m=o.length*2+1; o=o.flatMap(s=>[s,m-s]); } return o; };
+/* the book's chance that a beats b in a week, before the hold. The week being
+   played is priced as the board prices it -- banked points plus what is left to
+   play -- and a week still to come on the best lineup each side could field. */
+function poBookP(a,b,week,season,meta){
+  if(!a||!b) return 0.5;
+  try{
+    const g=(weeksOf(meta.schedule||[])[week]||[]).find(m=>m.home&&m.away
+      &&[m.home.teamId,m.away.teamId].map(Number).sort((x,y)=>x-y).join('-')===[a.tid,b.tid].map(Number).sort((x,y)=>x-y).join('-'));
+    const begun=nflWeekBegun(week,season), started=begun!=null?begun:!!(g&&weekScored(g));
+    if(started&&g){
+      const pts=t=>Number((Number(g.home.teamId)===Number(t)?g.home:g.away).totalPoints)||0;
+      const tA=sbTeamWeek(a.tid,week,season,meta,pts(a.tid),true), tB=sbTeamWeek(b.tid,week,season,meta,pts(b.tid),true);
+      if(tA&&tB){
+        const sd=Math.sqrt(sbWkSd(tA)**2+sbWkSd(tB)**2);
+        if(sd>1) return Math.min(0.97,Math.max(0.03,sbNormCdf((tA.exp-tB.exp)/sd)));
+        return tA.exp>=tB.exp?0.97:0.03;              // nothing left to play
+      }
+    }
+  }catch(e){}
+  return schedBookPrice(a,b,week,season,meta).p;
+}
+function poProjBracket(season,kind){
+  const meta=_seasonMeta[season]; if(!meta||!poRegOver(season)) return null;
+  const seeds=poSeedTable(season), n=Number(meta.playoffTeamCount)||6;
+  const re=regEndOf(season), R=poFinalWeek(season)-re;
+  /* the losers' bracket is seeded from the bottom: the worst team is its 1 */
+  const field=(kind==='w'?seeds.slice(0,n):seeds.slice(n).reverse()).map((x,i)=>({...x,i}));
+  if(!(R>0)||field.length>2**R||field.length<=2**(R-1)) return null;
+  const book=sbBuild(), row=x=>book&&book.rows.find(r=>r.owner===x.owner);
+  const byId={}; field.forEach(x=>{ byId[x.id]=x; });
+  const std=poStdOrder(2**R), slot=x=>std.indexOf(x.i+1);
+  const byWeek=weeksOf(meta.schedule||[]);
+  const drawnIn=(w,who)=>{ const fill=poFillerOf(season,w), ids=new Set(who.map(x=>x.id));
+    return (byWeek[w]||[]).filter(m=>m.home&&m.away&&!fill(m)&&ids.has(Number(m.home.teamId))&&ids.has(Number(m.away.teamId))); };
+  const play=(a,b,w,m)=>{
+    if(a.i>b.i) [a,b]=[b,a];                       // the bracket's better seed on top
+    const win=String((m&&m.winner)||'').toUpperCase();
+    const ptsA=m?Number((Number(m.home.teamId)===a.id?m.home:m.away).totalPoints)||0:0;
+    const ptsB=m?Number((Number(m.home.teamId)===a.id?m.away:m.home).totalPoints)||0:0;
+    let W=null;
+    if(m&&(win==='HOME'||win==='AWAY')) W=Number((win==='HOME'?m.home:m.away).teamId)===a.id?a:b;
+    else if(m&&weekOver(byWeek,w)&&ptsA!==ptsB) W=ptsA>ptsB?a:b;
+    const settled=!!W;
+    const p=settled?(W===a?1:0):poBookP(row(a),row(b),w,season,meta);
+    if(!W) W=schedCall(a.owner,b.owner,p).win?a:b;
+    const L=W===a?b:a, adv=kind==='w'?W:L;
+    return {a,b,p,settled,ptsA,ptsB,adv,slot:Math.min(a.sl??slot(a),b.sl??slot(b))};
+  };
+  const rounds=[]; let who=field, byes=[];
+  for(let r=1;r<=R;r++){
+    const w=re+r;
+    let pairs=drawnIn(w,who).map(m=>[byId[m.home.teamId],byId[m.away.teamId],m]);
+    if(r===1&&pairs.length!==field.length-2**(R-1)) pairs=[];
+    const used=new Set(pairs.flatMap(([a,b])=>[a.id,b.id]));
+    const rest=who.filter(x=>!used.has(x.id));
+    if(r===1){
+      if(pairs.length) byes=rest;
+      else { const nb=2**R-field.length; byes=field.slice(0,nb);
+        const pl=field.slice(nb); for(let i=0;i<pl.length/2;i++) pairs.push([pl[i],pl[pl.length-1-i]]); }
+    } else if(kind==='w'&&rest.every(x=>x.sl!=null)){
+      /* the fixed bracket: whoever came out of the two halves of the same slot */
+      const by={}; rest.forEach(x=>{ const k=Math.floor(x.sl/2**r); (by[k]=by[k]||[]).push(x); });
+      Object.values(by).forEach(g=>{ if(g.length===2) pairs.push([g[0],g[1]]); });
+    } else {
+      /* the losers re-pair: the worst left meets the best left */
+      const s=rest.slice().sort((x,y)=>x.i-y.i);
+      for(let i=0;i<s.length/2;i++) if(s[s.length-1-i]!==s[i]) pairs.push([s[i],s[s.length-1-i]]);
+    }
+    const games=pairs.map(([a,b,m])=>play(a,b,w,m)).sort((x,y)=>Math.min(x.a.i,x.b.i)-Math.min(y.a.i,y.b.i));
+    rounds.push({week:w,games});
+    who=games.map(g=>({...g.adv,sl:g.slot})).concat(r===1?byes.map(x=>({...x,sl:slot(x)})):[]);
+    who.forEach(x=>{ byId[x.id]=x; });
+  }
+  /* each round's games sit beside the next round's game they feed */
+  for(let r=R-2;r>=0;r--){ const next=rounds[r+1].games, at=g=>next.findIndex(x=>x.a.id===g.adv.id||x.b.id===g.adv.id);
+    rounds[r].games.sort((x,y)=>at(x)-at(y)); }
+  /* WIN SHARES: a team's win chance in every round it plays, added up, over the
+     games its bracket gives it -- R, or R-1 with a bye. Loser shares are the
+     same with the chance to lose. A game already played counts 1 or 0. */
+  const sum={}; field.forEach(x=>{ sum[x.id]=0; });
+  rounds.forEach(({games})=>games.forEach(g=>{ const pa=kind==='w'?g.p:1-g.p; sum[g.a.id]+=pa; sum[g.b.id]+=1-pa; }));
+  const bye=new Set(byes.map(x=>x.id));
+  const shares=field.map(x=>({id:x.id,owner:x.owner,seed:x.seed,bye:bye.has(x.id),v:sum[x.id]/(R-(bye.has(x.id)?1:0))}))
+    .sort((x,y)=>y.v-x.v||x.seed-y.seed);
+  return {kind,rounds,shares,R,byes:bye.size};
+}
+const poShareTxt=v=>(v>=1?v.toFixed(3):v.toFixed(3).replace(/^0/,''));
+function poProjBracketsHTML(season){
+  const W=poProjBracket(season,'w'), L=poProjBracket(season,'l');
+  if(!W&&!L) return '';
+  const nm=o=>(_franchises.find(f=>f.owner===o)||{}).name||'Team';
+  const side=(g,x,v)=>{ const p=Math.round(g.p*100), pct=v==='a'?p:100-p;
+    const val=g.settled?(v==='a'?g.ptsA:g.ptsB).toFixed(1):`${pct}%`;
+    return `<div class="ppb-t${g.adv.id===x.id?' ppb-adv':' ppb-out'}" title="${takesEsc(nm(x.owner))}"><span class="ppb-s">${x.seed}</span>${sbAvatar(x.owner,16)}<span class="ppb-ab">${sbTeamAb(x.owner,nm(x.owner))}</span><span class="ppb-p">${val}</span></div>`; };
+  const bracket=B=>{ const w=B.kind==='w';
+    return `<div class="ppb ppb-${B.kind}">
+      <div class="ppb-h"><i class="fa ${w?'fa-trophy':'fa-toilet-paper'}"></i>${w?'Winners Bracket':'Losers Bracket'}<span class="ppb-cap">${w?'winner moves on':'loser moves on'}</span></div>
+      <div class="ppb-cols" style="--ppb-n:${B.rounds.length}">${B.rounds.map(r=>`<div class="ppb-col"><div class="ppb-wk">Week ${r.week}</div>
+        <div class="ppb-gs">${r.games.map(g=>`<div class="ppb-g">${side(g,g.a,'a')}${side(g,g.b,'b')}</div>`).join('')}</div></div>`).join('')}</div>
+      <div class="ppb-sh">${w?'Win Shares':'Loser Shares'}</div>
+      <div class="ppb-sl">${B.shares.map(s=>`<div class="ppb-sr" title="${takesEsc(nm(s.owner))}"><span class="ppb-s">${s.seed}</span>${sbAvatar(s.owner,18)}<span class="ppb-ab">${sbTeamAb(s.owner,nm(s.owner))}</span>
+        <span class="ppb-bar"><span style="width:${(Math.min(1,s.v)*100).toFixed(1)}%"></span></span><span class="ppb-v">${poShareTxt(s.v)}</span></div>`).join('')}</div>
+      <div class="ppb-note">${w?'Win':'Loss'} chance in each round, added up, over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.</div>
+    </div>`; };
+  return `<div class="sec ppb-sec">
+    <div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">projected on the B&amp;C Sportsbook's odds</span></div>
+    <div class="ppb-two">${W?bracket(W):''}${L?bracket(L):''}</div>
   </div>`;
 }
 function playoffOutcomesHTML(owner){
+  /* the playoffs on: the brackets, projected (poProjBracketsHTML) */
+  const si=schedSeason(); if(si&&si.post) return poProjBracketsHTML(String(si.season));
   const d=playoffOutlook();
-  if(owner&&d&&d.final&&d.post) return poFinalCardHTML(owner,d);
   if(!owner||!d||d.final||!d.hasOdds) return '';
   const wk=Number(d.week)||0, re=Number(d.regEnd)||14;
   if(wk<re-3||wk>re) return '';
@@ -13644,7 +13761,7 @@ function renderSchedule(){
       </div>
       <div class="sch-detail" data-season="${d.info.season}"></div>`).join('')}</div>
     ${schedProjHTML(owner,d)}
-    ${schedBracketsHTML()}
+    ${''/* from the first playoff week, Playoff Outcomes draws the brackets instead (user 12-15) */}${post?'':schedBracketsHTML()}
     ${playoffOutcomesHTML(owner)}
     ${playoffOutlookHTML()}
     ${pollSosHTML(owner)}
