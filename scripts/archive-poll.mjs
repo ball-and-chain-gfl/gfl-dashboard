@@ -21,6 +21,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.join(__dirname, '..', 'public', 'data');
@@ -33,7 +34,7 @@ const API = process.env.GFL_API_BASE || 'https://gfl-dashboard.vercel.app/api/es
 
 const args = process.argv.slice(2).filter(a => a !== '--force');
 const FORCE = process.argv.includes('--force');
-const SEASON = String(args[0] || new Date().getFullYear());
+const SEASON = String(args[0] || nflSeasonYear());
 const WEEK_ARG = args[1] ? Number(args[1]) : null;
 
 /* Firestore REST is typed values all the way down; these documents are strings. */

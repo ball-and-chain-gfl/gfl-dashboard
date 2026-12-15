@@ -31,6 +31,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.join(__dirname, '..', 'public', 'data');
@@ -40,7 +41,7 @@ const KEY = process.env.GFL_FB_KEY || 'AIzaSyCOfZYqsD3VZmym7AW0DDX_JQnBYCZhJDA';
 
 const args = process.argv.slice(2).filter(a => a !== '--force');
 const FORCE = process.argv.includes('--force');
-const SEASON = String(args[0] || new Date().getFullYear());
+const SEASON = String(args[0] || nflSeasonYear());
 const WEEK_ARG = args[1] ? Number(args[1]) : null;
 
 const SRC = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8')

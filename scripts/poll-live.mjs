@@ -33,6 +33,7 @@
 import fs from 'fs';
 import { lifter, assemble } from './lib/lift.mjs';
 import { closeLapsedInvites, weekBegunVia } from './lib/close-invites.mjs';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 
 const BASE = process.env.GFL_BASE || 'https://gfl-dashboard.vercel.app/api/espn';
 const LOOP = Number(process.env.LOOP || 0);          // seconds to keep going; 0 = once
@@ -284,7 +285,7 @@ async function once() {
   }
   if (!state.anyLive && FORCE) console.log(`${stamp}  FORCE: running with nothing live`);
 
-  const season = String(state.season || new Date().getFullYear());
+  const season = String(state.season || nflSeasonYear());
   const meta = await leagueMeta(season);
   if (!meta) { console.log(`${stamp}  league data unavailable — skipping`); return 'skip'; }
 

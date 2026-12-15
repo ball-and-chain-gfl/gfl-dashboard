@@ -6568,7 +6568,7 @@ function franchiseAllTimeRun(owner){
         (r.byes||[]).forEach(b=>{ if(Number(b)===myId) inBracket=true; });
       });
       if(inBracket) poApp++;
-    }
+    } else if(poField(s)?.has(myId)) poApp++;
     (meta.schedule||[]).forEach(m=>{
       if(!m.home||!m.away)return;const hp=m.home.totalPoints||0,ap=m.away.totalPoints||0;if(hp===0&&ap===0)return;
       if(!postGameCounts(s,m)) return;                     // dead consolation game
@@ -14034,6 +14034,13 @@ function profileOverviewHTML(owner,draftOnly){
     const ti=tid!=null?meta.teams[tid]:null;
     const rank=ti?ti.rank:null;
     const br=bracketOf(s); let po='Missed', poCol='var(--text3)';
+    /* the season being played has no bracket to trace yet: the field once the
+       regular season is over, and nothing to say before that */
+    if(!br&&s===String(ALL_SEASONS[ALL_SEASONS.length-1])){
+      const field=poField(s);
+      if(!field) po='—';
+      else if(tid!=null&&field.has(Number(tid))){ po='Playoffs'; poCol='var(--text2)'; }
+    }
     if(br&&tid!=null){
       const me=Number(tid); let inB=false, wins=0;
       (br.rounds||[]).forEach(r=>{ (r.games||[]).forEach(g=>[g.a,g.b].forEach(sd=>{ if(sd.tid===me){ inB=true; if(sd.win) wins++; } }));
@@ -20386,6 +20393,16 @@ function byeBenched(season,weekly){
       [pid,e&&e.started&&bye.has(Number(e.team))?{...e,started:false}:e]));
   });
   return weekly;
+}
+/* WHO MADE THE PLAYOFFS, WHILE THEY ARE STILL BEING PLAYED. bracketOf traces a
+   season's bracket back from the final standings, so it has nothing to say
+   until ESPN has posted those: until then the newest season's field is the top
+   seeds of its table. Null before the regular season is over. Ask bracketOf
+   first; where it answers, it is right. */
+function poField(season){
+  const meta=_seasonMeta[season];
+  if(!meta||String(season)!==String(ALL_SEASONS[ALL_SEASONS.length-1])||!poRegOver(season)) return null;
+  return new Set(pkSeeds(season).slice(0,Number(meta.playoffTeamCount)||6));
 }
 /* WHO IS STILL IN IT going into a playoff week, by seed: {champ, loser}.
    Championship bracket: the top seeds (playoffTeamCount) who have not lost a
@@ -29274,7 +29291,9 @@ function sbWeekHTML(){
       <div class="sb-rows"><div class="sb-rows-in">
         <div class="sb-msub-in">${d.live
           ? `Lines for the upcoming week — moneyline and spread, both sides of each.`
-          : `The ${d.season} season is complete, so week ${d.week}'s board is shown settled against what actually happened.`}</div>
+          : poSeasonDone(d.season)
+          ? `The ${d.season} season is complete, so week ${d.week}'s board is shown settled against what actually happened.`
+          : `Week ${d.week} is final. Week ${d.week+1} opens when ESPN posts the matchups.`}</div>
         <div class="wk-list">${games||'<div class="sb-msub" style="padding:12px 14px">No games found for this week.</div>'}</div>
       </div></div>
     </div>

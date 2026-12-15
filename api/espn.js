@@ -18,8 +18,17 @@ export default async function handler(req, res) {
   };
   const BASE = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl';
   const seasonNum   = parseInt(season, 10);
-  const currentYear = new Date().getFullYear();
-  const isHistory   = seasonNum < currentYear;
+  /* A SEASON IS HISTORY WHEN ESPN SAYS SO, NOT ON NEW YEAR'S DAY. The final is
+     played in January, and ESPN turns the year over on 25 March: until then
+     the leagueHistory address answers 404 for the season being played. This
+     asked for the calendar year, so at midnight UTC on 1 January -- six in the
+     evening Central, before week 17 -- standings, rosters and trades would all
+     have stopped loading, and half-played numbers been kept for a month. It
+     turns over on 1 April, late on purpose: the live address goes on serving a
+     finished season after ESPN has moved on. scripts/test-newyear.mjs. */
+  const now = new Date();
+  const newestSeason = now.getUTCMonth() >= 3 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  const isHistory    = seasonNum < newestSeason;
 
   // Build a league URL for a given list of views, choosing the history vs live
   // endpoint. `forceLive` lets us retry a completed-but-recent season on the

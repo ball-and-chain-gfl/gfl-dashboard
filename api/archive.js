@@ -10,7 +10,9 @@
 const REPO = 'ball-and-chain-gfl/gfl-dashboard';
 
 export default async function handler(req, res) {
-  const season = req.query.seasonId || String(new Date().getFullYear());
+  /* the NFL's year, which January and February still belong to */
+  const now = new Date();
+  const season = req.query.seasonId || String(now.getUTCMonth() >= 2 ? now.getUTCFullYear() : now.getUTCFullYear() - 1);
   const isCron = (req.headers['user-agent'] || '').includes('vercel-cron');
   const wantCommit = req.query.commit === '1' || isCron;
 

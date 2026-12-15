@@ -194,16 +194,21 @@ const wv = arch.waivers || [], tx = arch.transactions || [];
    player alone are not unique: BFT put in two $1 claims for the same player
    in week 4, one that failed on 30 September and one that went through on 3
    October, and the first match by those three was the failed one -- so a
-   correct archive read as a failure. The date is the claim's identity. */
+   correct archive read as a failure. The date is the claim's identity.
+   And the date alone is not either: ESPN runs a night's claims in one batch
+   and stamps them all the same, so two $25 claims by one team for the same
+   player, dropping different men, share every field here -- one failed, one
+   went through (9 December). Of the claims a pickup matches, the one that went
+   through is the one it came from; it is bad only when none of them did. */
 const dead = wv.filter(w => {
   const same = t => String(t.teamId) === String(w.teamId)
     && Math.max(Number(t.bidAmount) || 0, 0) === w.bid
     && (t.items || []).some(i => i.type === 'ADD' && String(i.playerId) === String(w.playerId));
-  const hit = (w.date && tx.find(t => same(t)
-      && Number(t.processDate || t.proposedDate) === Number(w.date)))
-    || tx.find(same);
-  return hit && /^(FAILED|CANCEL|PENDING|DECLIN|REVERS|VOID|INVALID)/
-    .test(String(hit.status || '').toUpperCase());
+  const all = tx.filter(same);
+  const dated = w.date ? all.filter(t => Number(t.processDate || t.proposedDate) === Number(w.date)) : [];
+  const hits = dated.length ? dated : all.slice(0, 1);
+  return hits.length > 0 && hits.every(t => /^(FAILED|CANCEL|PENDING|DECLIN|REVERS|VOID|INVALID)/
+    .test(String(t.status || '').toUpperCase()));
 });
 const nm = 'no archived pickup came from a claim that failed';
 if (dead.length) { fail++; console.log('  FAIL  ' + nm + '\n        ' + JSON.stringify(dead)); }

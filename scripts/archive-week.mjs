@@ -26,6 +26,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { lifter, assemble } from './lib/lift.mjs';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 
 /* What a sealed result looks like, and how one goes last, from app.js -- the
    recorders and this have to agree on it or the curve will not land. */
@@ -125,7 +126,7 @@ async function officialResults(season, week) {
    trips an assertion in libuv on Windows, and none of these paths is worth
    exiting hard for — every "nothing to do" here is a success. */
 async function main() {
-  const season = Number(process.argv[2]) || new Date().getFullYear();
+  const season = Number(process.argv[2]) || nflSeasonYear();
   let week = Number(process.argv[3]) || 0;
   if (!week) {
     week = await latestFinishedWeek(season);

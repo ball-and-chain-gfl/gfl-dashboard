@@ -53,6 +53,8 @@ jobs:
         run: node scripts/test-livekeep.mjs
       - name: the playoffs turn over by themselves
         run: node scripts/test-postseason.mjs
+      - name: New Year is not a new season
+        run: node scripts/test-newyear.mjs
       - name: the season bets become playoff bets
         run: node scripts/test-playoff-bets.mjs
       - name: a bye's score counts for nothing
