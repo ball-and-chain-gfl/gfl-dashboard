@@ -48,6 +48,19 @@ const IDLE_EVERY = Number(process.env.IDLE_EVERY || 300) * 1000;
 const NO_GAME_MS = Number(process.env.NO_GAME_MIN || 150) * 60000;
 const AFTER_GAME_MS = Number(process.env.AFTER_GAME_MIN || 45) * 60000;
 const DRY = !!process.env.DRY_RUN;
+/* ── ONE WATCH FOR THE WHOLE FOOTBALL WEEK ───────────────────────────────────
+   Set by the workflow on every scheduled run. A chained watch does not stand
+   down when the field goes quiet: it stays for its whole LOOP and then hands
+   the watch to a fresh run of itself (the workflow's last step), so from the
+   first cron that ever fires the recorder is awake until the regular season
+   ends. Week 14 is why: GitHub delivered the Thursday night and Sunday
+   afternoon crons hours after the games, nothing was recording but browsers,
+   and when one of those wrote over the record there was no second copy. The
+   crons still matter -- any one of them restarts a chain that has stopped. */
+const CHAIN = !!process.env.CHAIN;
+const CHAIN_FILE = process.env.CHAIN_FILE || '.chain-next';
+/* how often the backup copy beside the week's document is refreshed */
+const BACKUP_EVERY_MS = 30 * 60000;
 /* Only for checking the thing works before a real kickoff -- it skips the
    is-anything-live gate. Never set in the workflow. */
 const FORCE = !!process.env.FORCE;
@@ -103,7 +116,9 @@ const app = assemble(grab, [
   'function liveSeal(arr,row){',
   'const liveSlateOver=',
   'function liveNote(arr,t,a,b,p,la,lb,fa,fb){',
-], ['weekScored', 'weekOver', 'weeksOf', 'liveMKey',
+  /* and the repair: folding back what a wiped record lost */
+  'function liveMergeRows(dst,src){',
+], ['weekScored', 'weekOver', 'weeksOf', 'liveMKey', 'liveMergeRows',
     'liveFinalRow', 'liveRowFinal', 'liveSeal', 'liveSlateOver',
     'liveBucket', 'liveProTeams', 'liveMatchupOn', 'liveNote', 'liveWpOf',
     'liveSideScore', 'liveWithScores', 'liveProProgress', 'liveSideLeft', 'liveSideProj']);
@@ -173,6 +188,59 @@ async function saveSeries(key, series, final) {
   if (r.ok) return true;
   const c = await fetch(COLL(key), { method: 'POST', headers: hdr, body });
   return c.ok;
+}
+
+/* ── A SECOND COPY, AND A MEMORY ──────────────────────────────────────────────
+   Every writer replaces the whole series, so a writer holding less than the
+   document wipes the difference (see PUTTING BACK WHAT A RECORD HAS LOST in
+   app.js). Two things put it back:
+
+     _held     everything this run has read or written, folded into whatever
+               it reads before it writes -- a wipe is undone by the next save
+     -backup   the same, saved beside the document every half hour and read
+               once when a run starts, so the repair outlives the run
+
+   The backup sits in the live collection (the rules allow no other) under a
+   name no page asks for: only this script reads it. */
+const _held = {}, _backupAt = {}, _backupRead = {};
+const BACKUP = k => `${k}-backup`;
+async function loadBackup(key) {
+  try {
+    const r = await fetch(DOC(BACKUP(key)), { cache: 'no-store' });
+    if (r.status === 404) return {};
+    if (!r.ok) return null;
+    const f = (await r.json()).fields || {};
+    try { return JSON.parse((f.series || {}).stringValue || '{}') || {}; } catch { return {}; }
+  } catch { return null; }
+}
+async function saveBackup(key, series) {
+  const body = JSON.stringify({ fields: {
+    series: { stringValue: JSON.stringify(series) },
+    updated: { stringValue: String(Date.now()) },
+  } });
+  const hdr = { 'Content-Type': 'application/json' };
+  try {
+    const r = await fetch(DOC(BACKUP(key)) + '&updateMask.fieldPaths=series&updateMask.fieldPaths=updated',
+      { method: 'PATCH', headers: hdr, body });
+    if (r.ok) return true;
+    const c = await fetch(COLL(BACKUP(key)), { method: 'POST', headers: hdr, body });
+    return c.ok;
+  } catch { return false; }
+}
+/* fold the kept copy into the document just read; returns readings put back */
+async function restore(key, series) {
+  const held = _held[key] || (_held[key] = {});
+  if (!_backupRead[key]) {
+    const bak = await loadBackup(key);
+    if (bak != null) { app.liveMergeRows(held, bak); _backupRead[key] = true; }
+  }
+  return app.liveMergeRows(series, held);
+}
+/* after a write: remember all of it, and refresh the backup on its clock */
+async function keep(key, series) {
+  app.liveMergeRows(_held[key] || (_held[key] = {}), series);
+  if (DRY || Date.now() - (_backupAt[key] || 0) < BACKUP_EVERY_MS) return;
+  if (await saveBackup(key, series)) _backupAt[key] = Date.now();
 }
 
 /* the first week that is not finished, exactly as liveWeekInfo picks it */
@@ -265,6 +333,11 @@ async function once() {
   if (_final) {
     console.log(`${stamp}  ${key} is sealed — nothing to record`); return 'sealed';
   }
+  /* anything the document has lost since this run (or the backup) last saw it
+     goes back in before a single new reading is added */
+  const restored = await restore(key, series);
+  if (restored) console.log(`${stamp}  ${key}: ${restored} reading${restored === 1 ? '' : 's'}`
+    + ' missing from the document — put back');
   /* the week's football is over and the result has not been taken: take it.
      Only when the digest and the league agree on which week this is -- a
      scoreboard that has already rolled on is not a word on THIS week. */
@@ -287,6 +360,7 @@ async function once() {
     });
     if (DRY) { console.log(`${stamp}  ${key}: would seal ${n} results (DRY RUN)`); return 'dry'; }
     const ok = await saveSeries(key, series, t);
+    if (ok) { _backupAt[key] = 0; await keep(key, series); }   // the sealed week, backed up at once
     console.log(`${stamp}  ${key}: last game final — ${n} results sealed — ${ok ? 'written' : 'WRITE FAILED'}`);
     return ok ? 'sealed' : 'failed';
   }
@@ -331,7 +405,8 @@ async function once() {
       app.liveSideLeft(sA, proProg, null), app.liveSideLeft(sB, proProg, null))) changed++;
   });
 
-  if (!changed) {
+  if (!changed && !restored) {
+    app.liveMergeRows(_held[key] || (_held[key] = {}), series);   // remember others' minutes too
     console.log(`${stamp}  week ${week}: ${on} matchup${on === 1 ? '' : 's'} on the field`
       + `, nothing new to record`);
     return 'nochange';
@@ -341,6 +416,7 @@ async function once() {
   Object.keys(series).forEach(k => series[k].sort((x, y) => x[0] - y[0]));
   if (DRY) { console.log(`${stamp}  week ${week}: ${changed} moved (DRY RUN)`); return 'dry'; }
   const ok = await saveSeries(key, series);
+  if (ok) await keep(key, series);
   console.log(`${stamp}  week ${week}: ${on} on the field, ${changed} recorded`
     + `, ${Object.keys(series).length} tracked — ${ok ? 'written' : 'WRITE FAILED'}`);
   return ok ? 'wrote' : 'failed';
@@ -386,7 +462,9 @@ if (!LOOP) {
     if (r !== 'idle' && r !== 'skip' && r !== 'sealed') { sawLive = true; lastLive = Date.now(); }
     const quiet = Date.now() - (sawLive ? lastLive : started);
     const grace = sawLive ? AFTER_GAME_MS : NO_GAME_MS;
-    if (quiet >= grace) {
+    /* a chained watch keeps its post: the quiet between Thursday and Sunday is
+       exactly what the cron used to miss */
+    if (!CHAIN && quiet >= grace) {
       console.log(sawLive
         ? `no football for ${Math.round(quiet / 60000)} minutes — the night is over`
         : `nothing has kicked off in ${Math.round(quiet / 60000)} minutes — standing down`);
@@ -397,4 +475,16 @@ if (!LOOP) {
     await new Promise(res => setTimeout(res, Math.min(r === 'idle' || r === 'sealed' ? IDLE_EVERY : EVERY, left)));
   }
   console.log('watch closed');
+  if (CHAIN) {
+    /* Hand on while the regular season is being played. An unreadable
+       scoreboard is not the season ending, so it hands on too; preseason and
+       postseason do not (the league is done by then). The workflow's last step
+       reads this and starts the next run. */
+    const st = await get('type=nflstate');
+    const type = st && st.seasonType != null ? Number(st.seasonType) : null;
+    const go = type == null || type === 2;
+    fs.writeFileSync(CHAIN_FILE, go ? '1' : '0');
+    console.log(go ? 'handing the watch to the next run'
+      : `season type ${type} — not handing on; the crons restart it next season`);
+  }
 }

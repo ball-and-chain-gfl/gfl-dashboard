@@ -9169,6 +9169,36 @@ async function livePoll(){
 }
 /* Merge with whatever other watchers have written, then persist. One read and
    one write, and only on the throttle above. */
+/* ── PUTTING BACK WHAT A RECORD HAS LOST ─────────────────────────────────────
+   The week's readings are one document, and every writer replaces the whole
+   series field. So whatever a writer does not hold when it saves is gone, and
+   week 14 lost Thursday night and its whole Sunday afternoon that way. The
+   poller now keeps everything it has read or written in memory, and a backup
+   copy beside the document, and folds them back in before every write: a wiped
+   or shortened record is put right by the next save rather than staying lost.
+
+   `dst` is the document as just read and wins wherever it has a value. `src` --
+   the kept copy -- only adds the buckets dst is missing and fills fields dst
+   left empty. The one exception is the same rule every merge here uses: of two
+   readings in one bucket, the higher combined score is the later look. Returns
+   how many readings were put back. */
+function liveMergeRows(dst,src){
+  let added=0;
+  Object.entries(src||{}).forEach(([k,arr])=>{
+    if(!Array.isArray(arr)||!arr.length) return;
+    let mine=dst[k];
+    const at={}; (mine||[]).forEach(p=>{ at[p[0]]=p; });
+    arr.forEach(p=>{
+      if(!Array.isArray(p)||p.length<3) return;
+      const cur=at[p[0]];
+      if(!cur){ const c=p.slice(); at[p[0]]=c; (mine||(mine=dst[k]=[])).push(c); added++; return; }
+      if((p[1]+p[2])>(cur[1]+cur[2])){ cur[1]=p[1]; cur[2]=p[2]; }
+      for(let i=3;i<p.length;i++) if(cur[i]==null&&p[i]!=null) cur[i]=p[i];
+    });
+    if(mine) mine.sort((x,y)=>x[0]-y[0]);
+  });
+  return added;
+}
 async function liveFlush(key){
   if(_liveFlushing||!_liveDirty) return;
   _liveFlushing=true; _liveSaved=Date.now();

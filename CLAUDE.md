@@ -498,7 +498,7 @@ that keep everything since:
 | `rollover.yml` | Tue + Wed, every 20 min, 04:10–13:50 UTC | The week rollover, in order: the win-probability series out of Firestore `live` and into the repo, the Coaches' Poll, settling bets, freezing prices, trades, then wiping last week's Hot Takes. Each step is a no-op once its work is on file. |
 | `archive-transactions.yml` | Wed + Sun 14:30 UTC | `scripts/archive-transactions.mjs`, merged by transaction id |
 | `capture-trades.yml` | Hourly at :23 | Captures trades as they happen |
-| `poll-live.yml` | Every 5 min through game windows | Polls the live scoreboard into Firestore `live` |
+| `poll-live.yml` | Started by any game-window cron, then hands on to a fresh run of itself every 5 h until the regular season ends | Polls the live scoreboard into Firestore `live/{season}-w{week}`; puts back readings a wipe removed, from memory and `live/{key}-backup` |
 | `refresh-videos.yml` | Hourly at :17 | Refreshes `public/data/videos.json`, because YouTube answers Vercel's IPs with random 404s |
 
 `archive-week`, `archive-poll`, `settle-bets`, `archive-charts` and
