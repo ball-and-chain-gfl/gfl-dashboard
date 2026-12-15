@@ -9174,6 +9174,18 @@ async function liveFlush(key){
   _liveFlushing=true; _liveSaved=Date.now();
   try{
     const remote=await liveLoadSeries(key);      // merge, so parallel watchers do not clobber
+    /* ── A READ THAT FAILED IS NOT AN EMPTY DOCUMENT ───────────────────────
+       null is "could not read", not "nothing there" (a missing document comes
+       back {}). Writing then sends this tab's own minutes over everybody
+       else's, because there was nothing to merge them with. And reads can fail
+       while writes still go: this device's read ceiling (fsCeiling) and the
+       loop guard both refuse GETs and let the PATCH through. Week 14 lost its
+       Thursday night and its whole Sunday afternoon that way -- the document
+       came back from Sunday night holding nothing before 8:45 PM, and every
+       curve opened on a leap straight to 100% or 0%. The poller has always
+       skipped the write when its read fails; the page does the same now, and
+       keeps its readings dirty for the next flush that can read. */
+    if(remote==null){ _liveFlushing=false; return; }
     if(remote){
       Object.entries(remote).forEach(([k,arr])=>{
         const mine=_liveSeries[k]||[];

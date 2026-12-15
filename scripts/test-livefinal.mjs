@@ -150,6 +150,33 @@ head('a tab does not forget the seal it just took');
   ok('a seal already on the document wins', L2.finalOf(k), 29854290);
 }
 
+head('a tab that cannot read the document does not write over it');
+{
+  /* Week 14: everything before Sunday 8:45 PM went missing. A tab whose read
+     failed (its own read ceiling, the loop guard) still had its writes, merged
+     its minutes with nothing, and saved them over everybody else's. */
+  const mk = remoteAnswer => assemble(grab, ['async function liveFlush(key){'], ['liveFlush', 'saved', 'mine', 'dirty'], [
+    'let _liveFlushing=false, _liveDirty=true, _liveSaved=0, _liveFinalOf={}, _writes=[];',
+    'let _liveSeries={"a~b":[[30,10,12,0.4,5,5,5,5]]};',
+    'const liveLoadSeries=async()=>(' + JSON.stringify(remoteAnswer) + ');',
+    'const liveRowFinal=()=>false;',
+    'const liveSaveSeries=async(k,s)=>{ _writes.push(JSON.parse(JSON.stringify(s))); return true; };',
+    'const saved=()=>_writes; const mine=()=>_liveSeries; const dirty=()=>_liveDirty;',
+  ].join(NL));
+  const F = mk(null);
+  await F.liveFlush('2026-w14');
+  ok('a failed read writes nothing', F.saved().length, 0);
+  ok('and keeps its minutes for the next flush', F.dirty(), true);
+  const G = mk({ 'a~b': [[10, 2, 3, 0.5, 9, 9, 9, 9], [20, 6, 7, 0.5, 7, 7, 7, 7]] });
+  await G.liveFlush('2026-w14');
+  ok('a read that worked is merged before it is written',
+    G.saved().length && G.saved()[0]['a~b'].map(r => r[0]), [10, 20, 30]);
+  ok('and the minutes are clean after', G.dirty(), false);
+  const H = mk({});
+  await H.liveFlush('2026-w14');
+  ok('a missing document is still written to (it is {}, not null)', H.saved().length, 1);
+}
+
 head('the writers');
 {
   const APP = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
