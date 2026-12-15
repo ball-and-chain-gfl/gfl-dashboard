@@ -20495,7 +20495,7 @@ function lpDone(){
 function lpPick(kind,tid,el){
   if(el&&el.blur) el.blur();
   if(!_me){ openSignIn(); return; }
-  const on=lpOn(); if(!on||pkLocked()||!motwIsSet()||_lpBusy) return;
+  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
   if(lpSubmitted(on.season,on.wk)) return;
   const pool=kind==='w'?on.alive.champ:on.alive.loser;
   if(!pool.includes(Number(tid))) return;
@@ -20506,7 +20506,7 @@ function lpPick(kind,tid,el){
 }
 async function lpSubmit(){
   if(!_me){ openSignIn(); return; }
-  const on=lpOn(); if(!on||pkLocked()||!motwIsSet()||_lpBusy) return;
+  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
   const {season,wk,alive}=on;
   const w=lpMine('w',season,wk), l=lpMine('l',season,wk);
   if(!alive.champ.includes(Number(w))||!alive.loser.includes(Number(l))) return;
@@ -20575,8 +20575,10 @@ function renderLeaguePicks(){
   const on=lpOn();
   if(!on){ el.innerHTML=''; return; }
   const {season,wk,alive}=on, locked=pkLocked();
-  /* closed until BFT opens the week's picks, with the slate (see pkOpened) */
-  const waiting=!locked&&!motwIsSet();
+  /* OPEN FROM THE START OF THE WEEK (user 12-15: "the winner and loser picks
+     dont need to be blocked out, they can be open. just waiting on the matchup
+     picks"). Only the slate waits for BFT; these lock with the first game. */
+  const waiting=false;
   const sent=lpSubmitted(season,wk);
   const seeds=poSeedTable(season), seedOf={}; seeds.forEach(x=>{ seedOf[x.id]=x.seed; });
   const team=id=>(_teams||[]).find(t=>Number(t.id)===Number(id))||{id:Number(id),name:''};
