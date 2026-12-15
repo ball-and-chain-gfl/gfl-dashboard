@@ -13608,9 +13608,9 @@ function poProjBracket(season,kind){
   };
   const on=(g,x)=>({...x,sl:g.slot});              // x comes out of g, into its slot
   /* the bracket as drawn: every game to its favourite */
-  const rounds=[]; let who=field, byes=[];
+  const rounds=[]; let who=field;
   for(let r=1;r<=R;r++){
-    const d=draw(r,who); if(r===1) byes=d.byes;
+    const d=draw(r,who);
     rounds.push({week:re+r,games:d.games});
     who=d.games.map(g=>on(g,g.adv)).concat(d.byes);
   }
@@ -13627,27 +13627,26 @@ function poProjBracket(season,kind){
      more or fewer, and everyone's shrinks as results come in. Loser shares are
      the same with the chance to lose.
 
-     A game already played is its one matchup and counts 1 or 0. A round a team
-     can no longer reach counts as one 0, so a finished season reads as games
-     won (or lost) over R, or R-1 with a bye. */
+     ONLY WHAT IS LEFT ("the win shares should be recalculated every week based
+     on whats left, ignoring what has already happenend because it has no
+     bearing on the future"). A settled game decides who is still in and counts
+     for nothing itself, so a team with nothing left to play has no share and is
+     not listed, and a finished bracket has no shares at all. */
   const tot={}, met=new Set(), been=new Set();
-  field.forEach(x=>{ tot[x.id]={sum:0,n:0,in:new Set()}; });
+  field.forEach(x=>{ tot[x.id]={sum:0,n:0}; });
   (function walk(r,left){
     const at=`${r}:${left.map(x=>x.id).sort((x,y)=>x-y).join('-')}`;
     if(r>R||been.has(at)) return; been.add(at);
     const d=draw(r,left);
-    d.games.forEach(g=>{ const k=`${r}:${g.a.id}-${g.b.id}`; if(met.has(k)) return; met.add(k);
+    d.games.forEach(g=>{ const k=`${r}:${g.a.id}-${g.b.id}`; if(g.settled||met.has(k)) return; met.add(k);
       const pa=kind==='w'?g.p:1-g.p;
-      [[g.a,pa],[g.b,1-pa]].forEach(([x,v])=>{ const t=tot[x.id]; t.sum+=v; t.n++; t.in.add(r); }); });
+      [[g.a,pa],[g.b,1-pa]].forEach(([x,v])=>{ const t=tot[x.id]; t.sum+=v; t.n++; }); });
     d.games.reduce((ways,g)=>ways.flatMap(w=>(g.settled?[g.adv]:[g.a,g.b]).map(x=>[...w,on(g,x)])),[d.byes])
       .forEach(w=>walk(r+1,w));
   })(1,field);
-  const bye=new Set(byes.map(x=>x.id));
-  const shares=field.map(x=>{ const t=tot[x.id]; let n=t.n;
-    for(let r=bye.has(x.id)?2:1;r<=R;r++) if(!t.in.has(r)) n++;
-    return {id:x.id,owner:x.owner,seed:x.seed,bye:bye.has(x.id),n,v:n?t.sum/n:0}; })
+  const shares=field.filter(x=>tot[x.id].n).map(x=>({id:x.id,owner:x.owner,seed:x.seed,n:tot[x.id].n,v:tot[x.id].sum/tot[x.id].n}))
     .sort((x,y)=>y.v-x.v||x.seed-y.seed);
-  return {kind,rounds,shares,R,byes:bye.size,done:rounds.every(r=>r.games.every(g=>g.settled))};
+  return {kind,rounds,shares,done:rounds.every(r=>r.games.every(g=>g.settled))};
 }
 const poShareTxt=v=>(v>=1?v.toFixed(3):v.toFixed(3).replace(/^0/,''));
 function poProjBracketsHTML(season){
@@ -13662,11 +13661,9 @@ function poProjBracketsHTML(season){
       <div class="ppb-h"><i class="fa ${w?'fa-trophy':'fa-toilet-paper'}"></i>${w?'Winners Bracket':'Losers Bracket'}<span class="ppb-cap">${w?'winner moves on':'loser moves on'}</span></div>
       <div class="ppb-cols" style="--ppb-n:${B.rounds.length}">${B.rounds.map(r=>`<div class="ppb-col"><div class="ppb-wk">Week ${r.week}</div>
         <div class="ppb-gs">${r.games.map(g=>`<div class="ppb-g">${side(g,g.a,'a')}${side(g,g.b,'b')}</div>`).join('')}</div></div>`).join('')}</div>
-      <div class="ppb-sh">${w?'Win Shares':'Loser Shares'}</div>
+      ${B.shares.length?`<div class="ppb-sh">${w?'Win Shares':'Loser Shares'}</div>
       <div class="ppb-sl">${B.shares.map(s=>`<div class="ppb-sr" title="${takesEsc(nm(s.owner))}"><span class="ppb-s">${s.seed}</span>${sbAvatar(s.owner,18)}<span class="ppb-ab">${sbTeamAb(s.owner,nm(s.owner))}</span>
-        <span class="ppb-bar"><span style="width:${(Math.min(1,s.v)*100).toFixed(1)}%"></span></span><span class="ppb-v">${poShareTxt(s.v)}</span></div>`).join('')}</div>
-      <div class="ppb-note">${B.done?`${w?'Wins':'Losses'} over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}.`
-        :`Average ${w?'win':'loss'} chance across every matchup a team could still have. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.`}</div>
+        <span class="ppb-bar"><span style="width:${(Math.min(1,s.v)*100).toFixed(1)}%"></span></span><span class="ppb-v">${poShareTxt(s.v)}</span></div>`).join('')}</div>`:''}
     </div>`; };
   return `<div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">${[W,L].every(B=>!B||B.done)?`${season} · final`:"projected on the B&amp;C Sportsbook's odds"}</span></div>
     <div class="ppb-two">${W?bracket(W):''}${L?bracket(L):''}</div>`;

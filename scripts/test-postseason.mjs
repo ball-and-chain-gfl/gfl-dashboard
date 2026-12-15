@@ -189,13 +189,17 @@ M.set('meta', { 2026: meta([...reg]) });
 /* round one in, round two not drawn: what is still possible narrows */
 M.set('meta', { 2026: meta([...reg, ...r1(true)]) });
 PW = M.poProjBracket('2026', 'w');
-ok('3 has won: a 1, then 2, then 1 or 5, over four', [share(PW, 3), many(PW, 3)], [Number(((1 + 0.4 + 0.4 + 0.6) / 4).toFixed(4)), 4]);
+ok('3 has won, and the win counts for nothing: 2, then 1 or 5, over three', [share(PW, 3), many(PW, 3)], [Number(((0.4 + 0.4 + 0.6) / 3).toFixed(4)), 3]);
 ok('1 had the bye: 5, then 2 or 3, over three', [share(PW, 1), many(PW, 1)], [0.6, 3]);
-ok('6 is out: nothing over three', [share(PW, 6), many(PW, 6)], [0, 3]);
+ok('4 and 6 are out, so they have no share', PW.shares.map(x => x.seed).sort(), [1, 2, 3, 5]);
 M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]) });
 PW = M.poProjBracket('2026', 'w'); PL = M.poProjBracket('2026', 'l');
 ok('settled games are their results: 5 beat 4, 3 beat 2 in ESPN\'s draw', line(PW).slice(0, 2), ['4v5>5 3v6>3', '1v5>1 2v3>3']);
-ok('and a win played counts 1: 3 has two wins and a 40% final over three', share(PW, 3), Number(((1 + 1 + 0.4) / 3).toFixed(4)));
+ok('two rounds in, only the final is left: 1 at 60%, 3 at 40%', PW.shares.map(x => [x.seed, x.v, x.n]), [[1, 0.6, 1], [3, 0.4, 1]]);
+{ const fin = [...reg, ...r1(true), ...r2, g(17, 1, 3, 120, 100, 'HOME'), g(17, 8, 11, 120, 100, 'HOME')];
+  M.set('meta', { 2026: meta(fin) });
+  ok('the final played: nothing left, so no shares on either side', ['w', 'l'].map(k => [M.poProjBracket('2026', k).shares.length, M.poProjBracket('2026', k).done]), [[0, true], [0, true]]);
+  M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]) }); }
 ok('the losers\' side follows the played losers: 8 and 11', line(PL)[2], '11v8>11');
 M.set('meta', { 2026: meta([g(14, 1, 12, 0, 0), ...reg.slice(1)]) });
 ok('nothing before the regular season is over', M.poProjBracket('2026', 'w'), null);
