@@ -169,11 +169,29 @@ ok('title side: favourites through, 1 takes the 4/5 winner and 2 the 3/6', line(
 ok('losers\' side on ESPN\'s 7v8 and 9v10: the LOSER goes on, 12 meets the better seed', line(PL), ['8v7>8 10v9>10', '12v8>12 11v10>11', '12v11>12']);
 ok('weeks follow regEnd', PW.rounds.map(r => r.week), [15, 16, 17]);
 const share = (B, seed) => Number(B.shares.find(x => x.seed === seed).v.toFixed(4));
-ok('a bye team: two 60% games over two', share(PW, 1), 0.6);
-ok('no bye: 60% then 40% over three', share(PW, 4), Number(((0.6 + 0.4) / 3).toFixed(4)));
-ok('out in round one: one game\'s chance over three', share(PW, 6), Number((0.4 / 3).toFixed(4)));
-ok('loser shares: 12 has the bye and loses both', share(PL, 12), 0.6);
-ok('loser shares: 7 is favoured to win its way out', share(PL, 7), Number((0.4 / 3).toFixed(4)));
+/* every possible matchup: the 4 seed could meet 5, then 1, then any of 2, 3 and 6 */
+const many = (B, seed) => B.shares.find(x => x.seed === seed).n;
+ok('the 4 seed: 60% v 5 and 6, 40% v 1, 2 and 3, over five', [share(PW, 4), many(PW, 4)], [Number(((0.6 * 2 + 0.4 * 3) / 5).toFixed(4)), 5]);
+ok('a bye team: 60% v all five it could meet', [share(PW, 1), many(PW, 1)], [0.6, 5]);
+ok('the 6 seed counts its later rounds too, not just the one it is expected to lose', [share(PW, 6), many(PW, 6)], [0.4, 5]);
+ok('loser shares: 12 is 60% to lose to anyone', share(PL, 12), 0.6);
+ok('loser shares: 8 loses 60% to 7 and 40% to the other four', share(PL, 8), Number(((0.6 + 0.4 * 4) / 5).toFixed(4)));
+/* nothing drawn yet: 7 v 10 and 8 v 9, then 12 and 11 take whoever comes out by seed, so the byes have more */
+M.set('meta', { 2026: meta([...reg]) });
+{ const B = M.poProjBracket('2026', 'l');
+  ok('the re-paired losers\' side: 11 and 12 have seven possible matchups, 7 and 10 five', [12, 11, 7, 10, 8, 9].map(s => many(B, s)), [7, 7, 5, 5, 7, 7]); }
+/* a chance that depends on the week is asked for that week, and each pairing once */
+{ const asked = []; M.setBook((a, b, w) => { asked.push(w + ':' + [a, b].sort((x, y) => x - y).join('-')); return a < b ? 0.6 : 0.4; });
+  M.set('meta', { 2026: meta([...reg, ...r1(false)]) });
+  M.poProjBracket('2026', 'w');
+  ok('all fifteen pairings priced, none of them twice', [asked.length, new Set(asked).size], [15, 15]);
+  M.setBook(null); }
+/* round one in, round two not drawn: what is still possible narrows */
+M.set('meta', { 2026: meta([...reg, ...r1(true)]) });
+PW = M.poProjBracket('2026', 'w');
+ok('3 has won: a 1, then 2, then 1 or 5, over four', [share(PW, 3), many(PW, 3)], [Number(((1 + 0.4 + 0.4 + 0.6) / 4).toFixed(4)), 4]);
+ok('1 had the bye: 5, then 2 or 3, over three', [share(PW, 1), many(PW, 1)], [0.6, 3]);
+ok('6 is out: nothing over three', [share(PW, 6), many(PW, 6)], [0, 3]);
 M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]) });
 PW = M.poProjBracket('2026', 'w'); PL = M.poProjBracket('2026', 'l');
 ok('settled games are their results: 5 beat 4, 3 beat 2 in ESPN\'s draw', line(PW).slice(0, 2), ['4v5>5 3v6>3', '1v5>1 2v3>3']);

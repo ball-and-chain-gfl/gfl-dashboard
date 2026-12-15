@@ -13563,11 +13563,11 @@ function poProjBracket(season,kind){
   const field=(kind==='w'?seeds.slice(0,n):seeds.slice(n).reverse()).map((x,i)=>({...x,i}));
   if(!(R>0)||field.length>2**R||field.length<=2**(R-1)) return null;
   const book=sbBuild(), row=x=>book&&book.rows.find(r=>r.owner===x.owner);
-  const byId={}; field.forEach(x=>{ byId[x.id]=x; });
   const std=poStdOrder(2**R), slot=x=>std.indexOf(x.i+1);
   const byWeek=weeksOf(meta.schedule||[]);
   const drawnIn=(w,who)=>{ const fill=poFillerOf(season,w), ids=new Set(who.map(x=>x.id));
     return (byWeek[w]||[]).filter(m=>m.home&&m.away&&!fill(m)&&ids.has(Number(m.home.teamId))&&ids.has(Number(m.away.teamId))); };
+  const priced={};                                 // one price a pairing a week, however many ways lead to it
   const play=(a,b,w,m)=>{
     if(a.i>b.i) [a,b]=[b,a];                       // the bracket's better seed on top
     const win=String((m&&m.winner)||'').toUpperCase();
@@ -13577,15 +13577,16 @@ function poProjBracket(season,kind){
     if(m&&(win==='HOME'||win==='AWAY')) W=Number((win==='HOME'?m.home:m.away).teamId)===a.id?a:b;
     else if(m&&weekOver(byWeek,w)&&ptsA!==ptsB) W=ptsA>ptsB?a:b;
     const settled=!!W;
-    const p=settled?(W===a?1:0):poBookP(row(a),row(b),w,season,meta);
+    const k=`${w}:${a.id}-${b.id}`;
+    const p=settled?(W===a?1:0):(priced[k]??(priced[k]=poBookP(row(a),row(b),w,season,meta)));
     if(!W) W=schedCall(a.owner,b.owner,p).win?a:b;
     const L=W===a?b:a, adv=kind==='w'?W:L;
     return {a,b,p,settled,ptsA,ptsB,adv,slot:Math.min(a.sl??slot(a),b.sl??slot(b))};
   };
-  const rounds=[]; let who=field, byes=[];
-  for(let r=1;r<=R;r++){
-    const w=re+r;
-    let pairs=drawnIn(w,who).map(m=>[byId[m.home.teamId],byId[m.away.teamId],m]);
+  /* who meets whom in round r, from whoever is left in it */
+  const draw=(r,who)=>{
+    const w=re+r, byId={}; who.forEach(x=>{ byId[x.id]=x; });
+    let byes=[], pairs=drawnIn(w,who).map(m=>[byId[m.home.teamId],byId[m.away.teamId],m]);
     if(r===1&&pairs.length!==field.length-2**(R-1)) pairs=[];
     const used=new Set(pairs.flatMap(([a,b])=>[a.id,b.id]));
     const rest=who.filter(x=>!used.has(x.id));
@@ -13602,21 +13603,49 @@ function poProjBracket(season,kind){
       const s=rest.slice().sort((x,y)=>x.i-y.i);
       for(let i=0;i<s.length/2;i++) if(s[s.length-1-i]!==s[i]) pairs.push([s[i],s[s.length-1-i]]);
     }
-    const games=pairs.map(([a,b,m])=>play(a,b,w,m)).sort((x,y)=>Math.min(x.a.i,x.b.i)-Math.min(y.a.i,y.b.i));
-    rounds.push({week:w,games});
-    who=games.map(g=>({...g.adv,sl:g.slot})).concat(r===1?byes.map(x=>({...x,sl:slot(x)})):[]);
-    who.forEach(x=>{ byId[x.id]=x; });
+    return {byes:byes.map(x=>({...x,sl:slot(x)})),games:pairs.map(([a,b,m])=>play(a,b,w,m))
+      .sort((x,y)=>Math.min(x.a.i,x.b.i)-Math.min(y.a.i,y.b.i))};
+  };
+  const on=(g,x)=>({...x,sl:g.slot});              // x comes out of g, into its slot
+  /* the bracket as drawn: every game to its favourite */
+  const rounds=[]; let who=field, byes=[];
+  for(let r=1;r<=R;r++){
+    const d=draw(r,who); if(r===1) byes=d.byes;
+    rounds.push({week:re+r,games:d.games});
+    who=d.games.map(g=>on(g,g.adv)).concat(d.byes);
   }
   /* each round's games sit beside the next round's game they feed */
   for(let r=R-2;r>=0;r--){ const next=rounds[r+1].games, at=g=>next.findIndex(x=>x.a.id===g.adv.id||x.b.id===g.adv.id);
     rounds[r].games.sort((x,y)=>at(x)-at(y)); }
-  /* WIN SHARES: a team's win chance in every round it plays, added up, over the
-     games its bracket gives it -- R, or R-1 with a bye. Loser shares are the
-     same with the chance to lose. A game already played counts 1 or 0. */
-  const sum={}; field.forEach(x=>{ sum[x.id]=0; });
-  rounds.forEach(({games})=>games.forEach(g=>{ const pa=kind==='w'?g.p:1-g.p; sum[g.a.id]+=pa; sum[g.b.id]+=1-pa; }));
+  /* WIN SHARES, OVER EVERY POSSIBLE MATCHUP (user 12-15: "the win% and lose%
+     should be from every possible matchup actually. which would be a different
+     number for some of the bye teams but still the same principle"). A team's
+     win chance against everyone it could still meet, round by round, added up
+     and divided by how many matchups that is -- not only the opponents the
+     drawn bracket happens to send it. Both ways out of every game not yet
+     settled are followed, so the count is each team's own: the byes can have
+     more or fewer, and everyone's shrinks as results come in. Loser shares are
+     the same with the chance to lose.
+
+     A game already played is its one matchup and counts 1 or 0. A round a team
+     can no longer reach counts as one 0, so a finished season reads as games
+     won (or lost) over R, or R-1 with a bye. */
+  const tot={}, met=new Set(), been=new Set();
+  field.forEach(x=>{ tot[x.id]={sum:0,n:0,in:new Set()}; });
+  (function walk(r,left){
+    const at=`${r}:${left.map(x=>x.id).sort((x,y)=>x-y).join('-')}`;
+    if(r>R||been.has(at)) return; been.add(at);
+    const d=draw(r,left);
+    d.games.forEach(g=>{ const k=`${r}:${g.a.id}-${g.b.id}`; if(met.has(k)) return; met.add(k);
+      const pa=kind==='w'?g.p:1-g.p;
+      [[g.a,pa],[g.b,1-pa]].forEach(([x,v])=>{ const t=tot[x.id]; t.sum+=v; t.n++; t.in.add(r); }); });
+    d.games.reduce((ways,g)=>ways.flatMap(w=>(g.settled?[g.adv]:[g.a,g.b]).map(x=>[...w,on(g,x)])),[d.byes])
+      .forEach(w=>walk(r+1,w));
+  })(1,field);
   const bye=new Set(byes.map(x=>x.id));
-  const shares=field.map(x=>({id:x.id,owner:x.owner,seed:x.seed,bye:bye.has(x.id),v:sum[x.id]/(R-(bye.has(x.id)?1:0))}))
+  const shares=field.map(x=>{ const t=tot[x.id]; let n=t.n;
+    for(let r=bye.has(x.id)?2:1;r<=R;r++) if(!t.in.has(r)) n++;
+    return {id:x.id,owner:x.owner,seed:x.seed,bye:bye.has(x.id),n,v:n?t.sum/n:0}; })
     .sort((x,y)=>y.v-x.v||x.seed-y.seed);
   return {kind,rounds,shares,R,byes:bye.size,done:rounds.every(r=>r.games.every(g=>g.settled))};
 }
@@ -13637,7 +13666,7 @@ function poProjBracketsHTML(season){
       <div class="ppb-sl">${B.shares.map(s=>`<div class="ppb-sr" title="${takesEsc(nm(s.owner))}"><span class="ppb-s">${s.seed}</span>${sbAvatar(s.owner,18)}<span class="ppb-ab">${sbTeamAb(s.owner,nm(s.owner))}</span>
         <span class="ppb-bar"><span style="width:${(Math.min(1,s.v)*100).toFixed(1)}%"></span></span><span class="ppb-v">${poShareTxt(s.v)}</span></div>`).join('')}</div>
       <div class="ppb-note">${B.done?`${w?'Wins':'Losses'} over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}.`
-        :`${w?'Win':'Loss'} chance in each round, added up, over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.`}</div>
+        :`Average ${w?'win':'loss'} chance across every matchup a team could still have. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.`}</div>
     </div>`; };
   return `<div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">${[W,L].every(B=>!B||B.done)?`${season} · final`:"projected on the B&amp;C Sportsbook's odds"}</span></div>
     <div class="ppb-two">${W?bracket(W):''}${L?bracket(L):''}</div>`;
