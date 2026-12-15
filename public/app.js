@@ -20484,11 +20484,16 @@ function motwChosen(){
   return best?parse(r[best]):null;
 }
 const PK_ALL_DOUBLE_FROM=2026;
-function pkAllDouble(season,wk){ wk=Number(wk)||0; return Number(season)>=PK_ALL_DOUBLE_FROM&&wk>=12&&wk<=14; }
+/* No Matchup of the Week, every game double: weeks 12-14 (user 11-24) and the
+   playoffs after them (user 12-15: "there is no matchup of the week for the
+   playoffs its just double for each matchup, like the last few weeks"). Read
+   off the league's regEnd -- its last three regular-season weeks and every week
+   after -- so a season of a different length moves with it. */
+function pkAllDouble(season,wk){ wk=Number(wk)||0; return Number(season)>=PK_ALL_DOUBLE_FROM&&wk>=regEndOf(season)-2; }
 const pkAllDoubleNow=()=>pkAllDouble(motwInfo().season||bkLeagueSeason(),motwWeek());
 const motwIsSet=()=>pkAllDoubleNow()||!!motwChosen();
 function pkMotwIndex(games){
-  if(pkAllDoubleNow()) return -1;            // weeks 12-14: no featured game, they all count double
+  if(pkAllDoubleNow()) return -1;            // weeks 12 on, playoffs included: no featured game, they all count double
   const pair=motwChosen();
   if(!pair) return -1;
   const [a,b]=pair.map(String);
@@ -25280,7 +25285,7 @@ function bkPickScore(p){
       if(hp===0&&ap===0) return;                       // not played
       const winner=hp>ap?g.home.teamId:ap>hp?g.away.teamId:null;
       if(winner==null) return;                          // a tie pays neither way
-      const w=(gi===motw||pkAllDouble(getSeason(),wk))?2:1;   // the featured game counts double; in weeks 12-14 they all do
+      const w=(gi===motw||pkAllDouble(getSeason(),wk))?2:1;   // the featured game counts double; from week 12 on they all do
       s+=(String(winner)===String(teamId)?w:-w);
     });
   });
@@ -29424,7 +29429,7 @@ function jjjCardHTML(){
    moneyline on it -- or null while there is no Matchup, no submitted pick, or
    no fixture for it on the board. */
 function sbRideFor(owner){
-  if(pkAllDoubleNow()) return null;          // no Matchup of the Week in weeks 12-14
+  if(pkAllDoubleNow()) return null;          // no Matchup of the Week from week 12 on
   const pair=motwChosen(); if(!pair) return null;
   const row=(_cpRows||[]).find(p=>p&&p.id===owner); if(!row||!row[pkKey()]) return null;
   let slate=null; try{ slate=JSON.parse(row[pkKey()]); }catch(e){ return null; }

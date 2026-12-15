@@ -185,7 +185,7 @@ head('pkNormalise — a pick follows its team, not its position');
    nothing at all (Number('7-8') is NaN). Both now resolve the fixture from the
    picked team, which grades either shape and is right for both. */
 const GRADER_PRELUDE = [
-  'let _seasonMeta={}, _motw=-1, _season=2026;',
+  'let _seasonMeta={}, _motw=-1, _season=2026; const REGULAR_SEASON_END=14;',
   'const getSeason=()=>_season;',
   'const pkMotwIndex=()=>_motw; const pkMotwIndexFor=()=>_motw;',
   'const setMeta=v=>{_seasonMeta=v;};',
@@ -194,7 +194,7 @@ const GRADER_PRELUDE = [
   'const PK_ALL_DOUBLE_FROM=2026;',
 ].join(String.fromCharCode(10));
 const G2 = assemble(grab,
-  ['function ldPickRecord(prof){', 'function bkPickScore(p){', 'function pkAllDouble(season,wk){'],
+  ['function ldPickRecord(prof){', 'function bkPickScore(p){', 'function regEndOf(season){', 'function pkAllDouble(season,wk){'],
   ['ldPickRecord', 'bkPickScore', 'setMeta', 'setMotw', 'setSeason', 'pkAllDouble'], GRADER_PRELUDE);
 
 /* A finished week. Home wins three, away wins three. */
@@ -258,16 +258,20 @@ head('weeks 12 to 14: no Matchup of the Week, every game counts double (2026 on)
   [12, 13, 14].forEach(wk => { G2.setMeta(at(wk));
     ok(`week ${wk}: six right is twelve`, G2.bkPickScore(slate(wk)), 12);
     ok(`week ${wk}: six wrong is minus twelve`, G2.bkPickScore({ [`pk_2026_w${wk}`]: JSON.stringify(allWrong) }), -12); });
-  [11, 15].forEach(wk => { G2.setMeta(at(wk)); ok(`week ${wk} is ordinary: six right is six`, G2.bkPickScore(slate(wk)), 6); });
+  [15, 16, 17].forEach(wk => { G2.setMeta(at(wk));
+    ok(`playoff week ${wk} doubles too: six right is twelve`, G2.bkPickScore(slate(wk)), 12); });
+  [11].forEach(wk => { G2.setMeta(at(wk)); ok(`week ${wk} is ordinary: six right is six`, G2.bkPickScore(slate(wk)), 6); });
   G2.setMeta(at(12)); G2.setSeason(2025);
   ok('a past season keeps its old scoring: 2025 week 12, six right is six', G2.bkPickScore({ pk_2025_w12: JSON.stringify(byFixture) }), 6);
   G2.setSeason(2026);
-  ok('the rule itself', [G2.pkAllDouble(2026, 11), G2.pkAllDouble(2026, 12), G2.pkAllDouble(2026, 14), G2.pkAllDouble(2026, 15), G2.pkAllDouble(2025, 13)], [false, true, true, false, false]);
+  ok('the rule itself', [G2.pkAllDouble(2026, 11), G2.pkAllDouble(2026, 12), G2.pkAllDouble(2026, 14), G2.pkAllDouble(2026, 15), G2.pkAllDouble(2026, 17), G2.pkAllDouble(2025, 13)], [false, true, true, true, true, false]);
+  G2.setMeta({ 2026: { regEnd: 13, schedule: RESULT } });
+  ok('read off the league\'s regEnd: a 13-week season doubles from week 11', [G2.pkAllDouble(2026, 10), G2.pkAllDouble(2026, 11)], [false, true]);
   G2.setMeta({ 2026: { schedule: RESULT } }); }
 
 head('each week is graded against its own Matchup of the Week, not the one on the board now');
-{ const G3 = assemble(grab, ['function pkAllDouble(season,wk){', 'function pkMotwIndexFor(season,wk,games){'], ['pkMotwIndexFor', 'setRows', 'setWeek'], [
-    'let _cpRows=[], _wk=12, _live=[9,7]; const MOTW_PICKER="bft"; const PK_ALL_DOUBLE_FROM=2026;',
+{ const G3 = assemble(grab, ['function regEndOf(season){', 'function pkAllDouble(season,wk){', 'function pkMotwIndexFor(season,wk,games){'], ['pkMotwIndexFor', 'setRows', 'setWeek'], [
+    'let _cpRows=[], _wk=12, _live=[9,7]; const MOTW_PICKER="bft"; const PK_ALL_DOUBLE_FROM=2026; const _seasonMeta={}; const REGULAR_SEASON_END=14;',
     'const motwWeekKey=(season,wk)=>"motwwk_"+season+"_w"+wk; const motwWeek=()=>_wk; const motwInfo=()=>({season:"2026",week:_wk}); const bkLeagueSeason=()=>"2026";',
     'const motwChosen=()=>_live; const setRows=v=>{_cpRows=v;}; const setWeek=v=>{_wk=v;};',
   ].join(String.fromCharCode(10)));
