@@ -91,17 +91,6 @@ on:
         description: 'Poll even if no game is live (testing only)'
         required: false
         default: 'false'
-      chain:
-        description: 'Keep watching and hand on to the next run (what the schedule does)'
-        required: false
-        default: 'false'
-
-# actions: write lets the last step start the next run of this workflow. A run
-# started with the workflow's own token by workflow_dispatch is one of the two
-# events GitHub lets such a token trigger.
-permissions:
-  contents: read
-  actions: write
 
 # One poller at a time. Two runs reading the same document and writing it back
 # would each miss what the other had just added.
@@ -125,32 +114,4 @@ jobs:
           # rest. A manual run polls once unless it is given a length.
           LOOP: ${{ github.event.inputs.loop || '18000' }}
           FORCE: ${{ github.event.inputs.force == 'true' && '1' || '' }}
-          # every scheduled run is a link in the chain; so is a run the chain
-          # started. A hand-started run is not, unless it asks to be.
-          CHAIN: ${{ (github.event_name == 'schedule' || github.event.inputs.chain == 'true') && '1' || '' }}
         run: node scripts/poll-live.mjs
-
-      # ── HAND THE WATCH ON ────────────────────────────────────────────────────
-      # Week 14 (Dec 2026): the Thursday night and Sunday afternoon crons were
-      # delivered hours after the games, so nothing but browsers recorded them,
-      # and one browser's write wiped the lot. A cron cannot be relied on to
-      # start on time, but a run started by workflow_dispatch starts at once.
-      # So each run, as it finishes, starts the next: the recorder stays awake
-      # from the first cron that fires until the regular season ends, and the
-      # crons above only matter for restarting a chain that has stopped.
-      #
-      # Only on the script's say-so (.chain-next = 1). A run that crashed wrote
-      # nothing and does not hand on -- a crash that repeated in seconds would
-      # otherwise start runs as fast as GitHub would take them. The next cron
-      # picks the watch back up instead.
-      - name: Hand the watch on
-        if: ${{ always() && (github.event_name == 'schedule' || github.event.inputs.chain == 'true') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(cat .chain-next 2>/dev/null)" != "1" ]; then
-            echo "not handing on ($(cat .chain-next 2>/dev/null || echo 'no answer from the watch'))"
-            exit 0
-          fi
-          gh workflow run poll-live.yml --ref "${GITHUB_REF_NAME}" -f loop=18000 -f chain=true
-          echo "next run requested"

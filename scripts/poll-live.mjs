@@ -48,17 +48,6 @@ const IDLE_EVERY = Number(process.env.IDLE_EVERY || 300) * 1000;
 const NO_GAME_MS = Number(process.env.NO_GAME_MIN || 150) * 60000;
 const AFTER_GAME_MS = Number(process.env.AFTER_GAME_MIN || 45) * 60000;
 const DRY = !!process.env.DRY_RUN;
-/* ── ONE WATCH FOR THE WHOLE FOOTBALL WEEK ───────────────────────────────────
-   Set by the workflow on every scheduled run. A chained watch does not stand
-   down when the field goes quiet: it stays for its whole LOOP and then hands
-   the watch to a fresh run of itself (the workflow's last step), so from the
-   first cron that ever fires the recorder is awake until the regular season
-   ends. Week 14 is why: GitHub delivered the Thursday night and Sunday
-   afternoon crons hours after the games, nothing was recording but browsers,
-   and when one of those wrote over the record there was no second copy. The
-   crons still matter -- any one of them restarts a chain that has stopped. */
-const CHAIN = !!process.env.CHAIN;
-const CHAIN_FILE = process.env.CHAIN_FILE || '.chain-next';
 /* how often the backup copy beside the week's document is refreshed */
 const BACKUP_EVERY_MS = 30 * 60000;
 /* Only for checking the thing works before a real kickoff -- it skips the
@@ -462,9 +451,7 @@ if (!LOOP) {
     if (r !== 'idle' && r !== 'skip' && r !== 'sealed') { sawLive = true; lastLive = Date.now(); }
     const quiet = Date.now() - (sawLive ? lastLive : started);
     const grace = sawLive ? AFTER_GAME_MS : NO_GAME_MS;
-    /* a chained watch keeps its post: the quiet between Thursday and Sunday is
-       exactly what the cron used to miss */
-    if (!CHAIN && quiet >= grace) {
+    if (quiet >= grace) {
       console.log(sawLive
         ? `no football for ${Math.round(quiet / 60000)} minutes — the night is over`
         : `nothing has kicked off in ${Math.round(quiet / 60000)} minutes — standing down`);
@@ -475,16 +462,4 @@ if (!LOOP) {
     await new Promise(res => setTimeout(res, Math.min(r === 'idle' || r === 'sealed' ? IDLE_EVERY : EVERY, left)));
   }
   console.log('watch closed');
-  if (CHAIN) {
-    /* Hand on while the regular season is being played. An unreadable
-       scoreboard is not the season ending, so it hands on too; preseason and
-       postseason do not (the league is done by then). The workflow's last step
-       reads this and starts the next run. */
-    const st = await get('type=nflstate');
-    const type = st && st.seasonType != null ? Number(st.seasonType) : null;
-    const go = type == null || type === 2;
-    fs.writeFileSync(CHAIN_FILE, go ? '1' : '0');
-    console.log(go ? 'handing the watch to the next run'
-      : `season type ${type} — not handing on; the crons restart it next season`);
-  }
 }

@@ -49,7 +49,7 @@ jobs:
         run: node scripts/test-season-futures.mjs
       - name: the week ends on the result
         run: node scripts/test-livefinal.mjs
-      - name: a wiped week is put back, and the recorder stays awake
+      - name: a wiped week is put back
         run: node scripts/test-livekeep.mjs
       - name: the slate as the league has it
         run: node scripts/test-pickslate.mjs

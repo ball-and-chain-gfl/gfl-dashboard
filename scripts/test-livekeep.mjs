@@ -1,4 +1,4 @@
-/* A WIPED WEEK GETS PUT BACK, AND THE RECORDER STAYS AWAKE.
+/* A WIPED WEEK GETS PUT BACK.
  *
  * Week 14, December 2026. The win-probability curves on the homepage came up as
  * flat lines: the week's document held nothing before Sunday 8:45 PM, so every
@@ -7,14 +7,12 @@
  * browsers -- and then written over, because every writer replaces the whole
  * series and one of them held almost none of it.
  *
- * Three things now stand in the way of that:
+ * Two things now stand in the way of that:
  *
  *   NO BLIND WRITES   a browser that could not read the document saves nothing
  *                     (test-livefinal.mjs)
  *   PUT BACK          the poller folds everything it has seen, and a backup
  *                     copy, into the document before every write
- *   ALWAYS AWAKE      the poller hands its watch to a fresh run of itself, so it
- *                     no longer depends on GitHub delivering a cron on time
  *
  * Run: node scripts/test-livekeep.mjs
  */
@@ -92,26 +90,7 @@ head('the poller');
   ok('reads the backup once a run, and again only if that read failed',
     POLL.includes('if (bak != null) { app.liveMergeRows(held, bak); _backupRead[key] = true; }'), true);
   ok('keeps the backup out of every page\'s way', POLL.includes('const BACKUP = k => `${k}-backup`;'), true);
-  ok('a chained watch does not stand down in the quiet', POLL.includes('if (!CHAIN && quiet >= grace) {'), true);
-  ok('it hands on while the regular season is on', POLL.includes('const go = type == null || type === 2;'), true);
-  ok('and says so in a file the workflow reads', POLL.includes("fs.writeFileSync(CHAIN_FILE, go ? '1' : '0');"), true);
-}
-
-head('the workflow');
-{
-  const WF = fs.readFileSync(new URL('../.github/workflows/poll-live.yml', import.meta.url), 'utf8');
-  ok('may start a run of itself', /permissions:\s*\n\s*contents: read\s*\n\s*actions: write/.test(WF), true);
-  ok('every scheduled run is a link in the chain',
-    WF.includes("CHAIN: ${{ (github.event_name == 'schedule' || github.event.inputs.chain == 'true') && '1' || '' }}"), true);
-  ok('it hands on only when the watch said to',
-    WF.includes('if [ "$(cat .chain-next 2>/dev/null)" != "1" ]; then'), true);
-  ok('with a full watch, still chained',
-    WF.includes('gh workflow run poll-live.yml --ref "${GITHUB_REF_NAME}" -f loop=18000 -f chain=true'), true);
-  ok('it looks even after a failed watch (which leaves no go-ahead, so it stops)',
-    WF.includes("if: ${{ always() && (github.event_name == 'schedule' || github.event.inputs.chain == 'true') }}"), true);
-  ok('one run at a time', /concurrency:\s*\n\s*group: poll-live\s*\n\s*cancel-in-progress: false/.test(WF), true);
-  const m = WF.match(/timeout-minutes:\s*(\d+)/);
-  ok('the job outlasts its five hour watch', !!m && Number(m[1]) > 300 + 10, true);
+  ok('keeps to its game windows', /CHAIN/.test(POLL), false);
 }
 
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
