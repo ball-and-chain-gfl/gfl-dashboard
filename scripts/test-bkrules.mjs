@@ -45,7 +45,7 @@ const B = assemble(grab, [
   `const _seasonMeta={2026:{schedule:${JSON.stringify(sched)}}};`,
   "let _started=false; const weekHasStarted=()=>_started; const setStarted=v=>{_started=v;};",
   /* the graders are their own suites' business: here they are numbers in ones */
-  "let _picks=0; const bkPickScore=()=>_picks; const setPicks=v=>{_picks=v;};",
+  "let _picks=0; const bkPickScore=()=>_picks; const setPicks=v=>{_picks=v;}; const lpPickScore=()=>0;",
   "const bkLiveTrivia=()=>0;",
   "let _bkProfiles=[]; const setRows=r=>{_bkProfiles=r;};",
 ].join(NL));

@@ -38,11 +38,11 @@ const M = assemble(grab, [
   'function pkPlayoffFiller(season,wk){', 'function poRegOver(season){', 'function poFillerOf(season,week){',
   'function poSeasonDone(season){', 'function poFinalWeek(season){', 'function poAlive(season,week){',
   'function pkAllDouble(season,wk){', 'const PK_TITLE_FROM=', 'const pkTitleWeek=', 'function pkTitleIndex(season,wk,games){', 'function pkWeight(season,wk,big){',
-  'const LP_FROM=', 'function lpOn(){', 'function postGameCounts(season,mu){', 'function schedByes(owner,info){',
+  'const LP_FROM=', 'function lpOn(){', 'function lpGrade(season,wk,kind,tid){', 'function lpPickScore(p){', 'function postGameCounts(season,mu){', 'function schedByes(owner,info){',
   'function schedFinalSeeds(info){', 'function schedBracketsHTML(){',
   'function punishWeek(){', 'function punishOff(){',
 ], ['poSeedTable', 'pkPlayoffFiller', 'poRegOver', 'poSeasonDone', 'postGameCounts', 'schedByes',
-  'schedBracketsHTML', 'punishOff', 'poFinalWeek', 'poAlive', 'pkTitleIndex', 'pkWeight', 'lpOn', 'set'], `
+  'schedBracketsHTML', 'punishOff', 'poFinalWeek', 'poAlive', 'pkTitleIndex', 'pkWeight', 'lpOn', 'lpGrade', 'lpPickScore', 'set'], `
 const REGULAR_SEASON_END=14, ALL_SEASONS=['2025','2026'], PK_ALL_DOUBLE_FROM=2026;
 let _seasonMeta={}, _info=null, _CFG={}, _liveInfo=null;
 const set=(k,v)=>{ if(k==='meta') _seasonMeta=v; if(k==='info') _info=v; if(k==='cfg') _CFG=v; if(k==='live') _liveInfo=v; };
@@ -151,6 +151,24 @@ M.set('live', { season: '2026', week: 14 });
 ok('the regular season: off', M.lpOn(), null);
 M.set('live', { season: '2025', week: 15 });
 ok('a past season: off', M.lpOn(), null);
+
+head('winner and loser picks, scored by week');
+/* the final played: 1 beats 3 for the title, 11 loses to 8 at the bottom */
+const r3done = [g(17, 1, 3, 120, 100, 'HOME'), g(17, 2, 5, 100, 90, 'HOME'), g(17, 4, 6, 100, 90, 'HOME'), g(17, 7, 10, 100, 90, 'HOME'),
+  g(17, 8, 11, 120, 100, 'HOME'), g(17, 9, 12, 100, 90, 'HOME')];
+M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3]) });
+ok('a champion pick still alive is not scored yet', M.lpGrade('2026', 15, 'w', '1'), null);
+ok('one knocked out is wrong at once: -1', M.lpGrade('2026', 15, 'w', '4'), { right: false, calls: -1 });
+ok('a loser pick whose team WON its way out is wrong', M.lpGrade('2026', 15, 'l', '7'), { right: false, calls: -1 });
+M.set('meta', { 2026: meta([...reg, ...r1(true), ...r2, ...r3done]) });
+ok('the champion, picked from six in week 15: +5', M.lpGrade('2026', 15, 'w', '1'), { right: true, calls: 5 });
+ok('from four in week 16: +3', M.lpGrade('2026', 16, 'w', '1'), { right: true, calls: 3 });
+ok('from two in week 17: +1', M.lpGrade('2026', 17, 'w', '1'), { right: true, calls: 1 });
+ok('the league loser, from six: +5', M.lpGrade('2026', 15, 'l', '11'), { right: true, calls: 5 });
+ok('the beaten finalist: -1', M.lpGrade('2026', 17, 'w', '3'), { right: false, calls: -1 });
+ok('a team that was not in that bracket that week scores nothing', M.lpGrade('2026', 16, 'w', '4'), null);
+ok('a profile\'s weeks add up: +5 +3 -1 -1 +1', M.lpPickScore({ lw_2026_w15: '1', lw_2026_w16: '1', ll_2026_w15: '7', ll_2026_w16: '12', lw_2026_w17: '1', lps_2026_w15: '1', pk_2026_w15: '{}' }), 7);
+ok('forward-only: nothing for a past season', M.lpPickScore({ lw_2025_w15: '1' }), 0);
 
 head('with nothing to name, the picks wait for BFT to open them');
 const G = assemble(grab, ['const pkOpenKey=', 'function pkOpened(){', 'const motwIsSet=', 'function ntMotwPick(out){'],

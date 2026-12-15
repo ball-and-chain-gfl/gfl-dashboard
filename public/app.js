@@ -20435,18 +20435,25 @@ function renderWeekPicks(){
 
    Every playoff week each manager picks a champion from the teams still alive
    in the championship bracket and a loser from the teams still alive in the
-   losers' bracket (poAlive). One tap saves it to their own profile, lw_ and
-   ll_<season>_w<week> -- the rows the homepage already has, so no new reads --
-   and it can be changed until the week's games start (pkLocked, the same lock
-   as the slate). The weeks are the playoff rounds after regEnd, so next season
-   does the same with nobody touching it.
+   losers' bracket (poAlive). The weeks are the playoff rounds after regEnd, so
+   next season does the same with nobody touching it.
 
-   The table under the pickers is every manager's choices, a column a week.
-   This week's stay covered until you have made both of yours, or the week has
-   started -- the same reason the slate stays a form until it is in. */
+   SUBMITTED LIKE THE SLATE ("loser and winner picks should be submitted like
+   the matchups are"). Taps are a draft held on the device; Submit sends both
+   to the manager's own profile at once, lw_ and ll_<season>_w<week>, with
+   lps_<season>_w<week> to say they are in -- the rows the homepage already
+   has, so no new reads. Reopen clears that flag and lets them be changed until
+   the week's games start (pkLocked, the slate's lock); the last pair sent goes
+   on counting until another is, exactly as a reopened slate does.
+
+   The tables under the pickers are every manager's choices, a column a week.
+   This week's stay covered until yours are in, or the week has started -- the
+   same reason the slate stays a form until it is in. */
 const LP_FROM=2026;
-let _lpSent={},_lpBusy=null,_lpErr=null;
+let _lpBusy=false,_lpErr=null,_lpDraft={},_lpSub={},_lpSent={};
 const lpKey=(kind,season,wk)=>`${kind==='w'?'lw':'ll'}_${season}_w${wk}`;
+const lpSubKey=(season,wk)=>`lps_${season}_w${wk}`;
+const lpDraftKey=(season,wk)=>`lpd_${season}_w${wk}`;
 /* the playoff week the pickers are on, or null outside the playoffs */
 function lpOn(){
   const info=_liveInfo||liveWeekInfo(); if(!info) return null;
@@ -20456,38 +20463,112 @@ function lpOn(){
   const alive=poAlive(season,wk); if(!alive) return null;
   return {season,wk,alive};
 }
-function lpMine(kind,season,wk){
+const lpMyRow=()=>_me&&(_cpRows||[]).find(p=>p&&p.id===_me.k1);
+/* what this manager last SENT for the week */
+function lpSentPick(kind,season,wk){
   const k=lpKey(kind,season,wk);
   if(_lpSent[k]!=null) return String(_lpSent[k]);
-  const row=_me&&(_cpRows||[]).find(p=>p&&p.id===_me.k1);
+  const row=lpMyRow();
   return row&&row[k]?String(row[k]):'';
 }
-/* both of this week's picks are in, or there is nothing to pick */
+/* the draft on this device, over what was sent */
+function lpDraft(season,wk){
+  const k=lpDraftKey(season,wk);
+  if(!_lpDraft[k]){ let d={}; try{ d=JSON.parse(localStorage.getItem(lsKey(k))||'{}')||{}; }catch(e){ d={}; } _lpDraft[k]=d; }
+  return _lpDraft[k];
+}
+function lpMine(kind,season,wk){
+  const d=lpDraft(season,wk);
+  return d[kind]!=null?String(d[kind]):lpSentPick(kind,season,wk);
+}
+function lpSubmitted(season,wk){
+  const k=lpSubKey(season,wk);
+  if(_lpSub[k]!=null) return _lpSub[k];
+  const row=lpMyRow();
+  return !!(row&&String(row[k]||'')==='1');
+}
+/* both picks are in, or there is nothing to pick */
 function lpDone(){
   const on=lpOn(); if(!on||!_me) return true;
-  return !!lpMine('w',on.season,on.wk)&&!!lpMine('l',on.season,on.wk);
+  return lpSubmitted(on.season,on.wk);
 }
-async function lpPick(kind,tid,el){
+function lpPick(kind,tid,el){
   if(el&&el.blur) el.blur();
   if(!_me){ openSignIn(); return; }
   const on=lpOn(); if(!on||pkLocked()||!motwIsSet()||_lpBusy) return;
+  if(lpSubmitted(on.season,on.wk)) return;
   const pool=kind==='w'?on.alive.champ:on.alive.loser;
   if(!pool.includes(Number(tid))) return;
-  if(lpMine(kind,on.season,on.wk)===String(tid)) return;
-  const k=lpKey(kind,on.season,on.wk);
-  _lpBusy=k; _lpErr=null; renderLeaguePicks();
+  const d=lpDraft(on.season,on.wk);
+  d[kind]=String(tid);
+  localStorage.setItem(lsKey(lpDraftKey(on.season,on.wk)),JSON.stringify(d));
+  renderLeaguePicks();
+}
+async function lpSubmit(){
+  if(!_me){ openSignIn(); return; }
+  const on=lpOn(); if(!on||pkLocked()||!motwIsSet()||_lpBusy) return;
+  const {season,wk,alive}=on;
+  const w=lpMine('w',season,wk), l=lpMine('l',season,wk);
+  if(!alive.champ.includes(Number(w))||!alive.loser.includes(Number(l))) return;
+  const patch={[lpKey('w',season,wk)]:w,[lpKey('l',season,wk)]:l,[lpSubKey(season,wk)]:'1'};
+  _lpBusy=true; _lpErr=null; renderLeaguePicks();
   let res=null;
-  try{ res=await gflPatchProfile(_me.k1,{[k]:String(tid)}); }catch(e){ res={error:'offline'}; }
-  _lpBusy=null;
+  try{ res=await gflPatchProfile(_me.k1,patch); }catch(e){ res={error:'offline'}; }
+  _lpBusy=false;
   if(!res||res.error){
-    _lpErr=res&&res.error==='quota'?`${fsLimitText().head} — that pick did not save. Try again ${fsLimitText().when}.`
-      :'That pick did not save. Check your connection and try again.';
+    _lpErr=res&&res.error==='quota'?`${fsLimitText().head} — your picks did not save. Try again ${fsLimitText().when}.`
+      :'Your picks did not save. Check your connection and try again.';
   } else {
-    _lpSent[k]=String(tid);
-    const me=(_cpRows||[]).find(p=>p&&p.id===_me.k1); if(me) me[k]=String(tid);
+    _lpSent[lpKey('w',season,wk)]=w; _lpSent[lpKey('l',season,wk)]=l;
+    _lpSub[lpSubKey(season,wk)]=true;
+    const me=lpMyRow(); if(me) Object.assign(me,patch);
   }
   renderLeaguePicks();
   try{ orderHomeTodo(); }catch(e){}
+}
+/* reopening lets them be changed right up until the games start */
+function lpReopen(){
+  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
+  const k=lpSubKey(on.season,on.wk);
+  _lpSub[k]=false;
+  const me=lpMyRow(); if(me) me[k]='';
+  if(_me){ try{ gflPatchProfile(_me.k1,{[k]:''}); }catch(e){} }
+  renderLeaguePicks();
+  try{ orderHomeTodo(); }catch(e){}
+}
+/* ── SCORED BY WEEK (user 12-15: "yes we can score by week") ────────────────
+   Each week's winner pick and loser pick is a call of its own in Ball
+   Knowledge, beside the matchup picks. A pick is wrong the moment its team is
+   out of that bracket, and right once the bracket is down to that team.
+
+   WHAT IT IS WORTH comes from how many it was picked from, not a number made
+   up for it: right is one call for every other team still in that bracket the
+   week it was picked, wrong is minus one. A blind guess comes out even -- one
+   in six for +5 against five in six for -1 -- so the score is what somebody
+   knew, and calling the champion in week 15 is worth more than in week 17.
+   Week 15: +5 / -1. Week 16: +3 / -1. Week 17: +1 / -1. Only picks that were
+   sent count, and only from 2026 on. */
+function lpGrade(season,wk,kind,tid){
+  if(!tid) return null;
+  const meta=_seasonMeta[season]; if(!meta||Number(season)<LP_FROM) return null;
+  const then=poAlive(season,wk); if(!then) return null;
+  const field=kind==='w'?then.champ:then.loser;
+  if(!field.includes(Number(tid))) return null;
+  const now=poAlive(season,poFinalWeek(season)+1); if(!now) return null;
+  const left=kind==='w'?now.champ:now.loser;
+  if(!left.includes(Number(tid))) return {right:false,calls:-1};
+  if(left.length===1) return {right:true,calls:field.length-1};
+  return null;                                   // still in it
+}
+/* a profile's calls from every week's league picks it sent */
+function lpPickScore(p){
+  let s=0;
+  Object.keys(p||{}).forEach(k=>{
+    const m=/^l([wl])_(\d+)_w(\d+)$/.exec(k); if(!m) return;
+    const g=lpGrade(m[2],Number(m[3]),m[1],p[k]);
+    if(g) s+=g.calls;
+  });
+  return s;
 }
 function renderLeaguePicks(){
   const el=document.getElementById('lp-body'); if(!el) return;
@@ -20496,60 +20577,73 @@ function renderLeaguePicks(){
   const {season,wk,alive}=on, locked=pkLocked();
   /* closed until BFT opens the week's picks, with the slate (see pkOpened) */
   const waiting=!locked&&!motwIsSet();
+  const sent=lpSubmitted(season,wk);
   const seeds=poSeedTable(season), seedOf={}; seeds.forEach(x=>{ seedOf[x.id]=x.seed; });
   const team=id=>(_teams||[]).find(t=>Number(t.id)===Number(id))||{id:Number(id),name:''};
   const ab=id=>{ const t=team(id); return t.abbrev||teamInitials(t.name||''); };
   const nm=id=>takesEsc(team(id).name||'');
+  const off=locked||waiting||sent||_lpBusy;
   const picker=(kind,title,icon,pool)=>{
-    const mine=lpMine(kind,season,wk), busy=_lpBusy===lpKey(kind,season,wk);
+    const mine=lpMine(kind,season,wk);
     return `<div class="lp-blk lp-blk-${kind}">
-      <div class="lp-h"><i class="fa ${icon}"></i>${title}${busy?'<i class="fa fa-circle-notch fa-spin lp-spin"></i>':''}</div>
-      <div class="lp-teams lp-c${pool.length%3===0?3:2}${waiting?' lp-waiting':''}">${pool.map(id=>`<button type="button"
-        class="lp-t${mine===String(id)?' on':''}" ${locked||waiting||_lpBusy?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
+      <div class="lp-h"><i class="fa ${icon}"></i>${title}</div>
+      <div class="lp-teams lp-c${pool.length%3===0?3:2}${waiting?' lp-waiting':''}${sent||locked?' lp-sent':''}">${pool.map(id=>`<button type="button"
+        class="lp-t${mine===String(id)?' on':''}" ${off?'disabled':`onclick="lpPick('${kind}',${id},this)"`}
         title="${nm(id)}"><span class="lp-seed">${seedOf[id]||''}</span>${logoImg(id)}<span class="lp-ab">${ab(id)}</span></button>`).join('')}</div>
     </div>`;
   };
-  const both=!!lpMine('w',season,wk)&&!!lpMine('l',season,wk);
-  const weeks=[]; for(let w=regEndOf(season)+1;w<=poFinalWeek(season);w++) weeks.push(w);
+  const w=lpMine('w',season,wk), l=lpMine('l',season,wk), ready=!!w&&!!l;
+  /* the same three endings as the slate: a button, "in" with Reopen, locked */
+  const foot=_lpErr?`<div class="lp-note lp-err"><i class="fa fa-triangle-exclamation"></i>${takesEsc(_lpErr)}</div>`:'';
+  const action=locked?`<div class="bk-fin"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
+    :waiting?`<div class="lp-note"><i class="fa fa-hourglass-half lp-wait-i"></i>These open with this week's picks.</div>`
+    :!_me?`<div class="lp-note">Sign in to make your picks.</div>`
+    :sent?`<div class="pk-sent"><span><i class="fa fa-check"></i>Your picks are in</span>
+        <button class="pk-reopen" onclick="lpReopen()">Reopen</button></div>`
+    :`<button class="pk-go" ${ready&&!_lpBusy?'':'disabled'} onclick="lpSubmit()">
+        ${_lpBusy?'Saving…':ready?'Submit picks':w?'Pick a loser':l?'Pick a winner':'Pick a winner and a loser'}</button>
+      ${lpSentPick('w',season,wk)&&lpSentPick('l',season,wk)?`<div class="pk-standing">
+        <i class="fa fa-circle-check"></i>Your last submitted picks still count until you send these.</div>`:''}`;
+  const weeks=[]; for(let x=regEndOf(season)+1;x<=poFinalWeek(season);x++) weeks.push(x);
   const rows=(_cpRows||[]).filter(p=>p&&p.id!==TEST_PROFILE&&p.teamId);
   const myTeam=Number(_me&&_me.teamId)||0;
-  const pickOf=(tid,kind,w)=>{
-    if(tid===myTeam&&_me) return lpMine(kind,season,w);
+  /* what each manager SENT -- a draft on somebody's phone is nobody's business */
+  const pickOf=(tid,kind,x)=>{
+    if(tid===myTeam&&_me) return lpSentPick(kind,season,x);
     const r=rows.find(p=>Number(p.teamId)===tid);
-    return r&&r[lpKey(kind,season,w)]?String(r[lpKey(kind,season,w)]):'';
+    return r&&r[lpKey(kind,season,x)]?String(r[lpKey(kind,season,x)]):'';
   };
+  const seen=locked||(!!lpSentPick('w',season,wk)&&!!lpSentPick('l',season,wk));
   /* ONE PICK A CELL, ONE TABLE A QUESTION (user 12-15: "winner and loser should
-     be more clear and separated"). The first cut put both picks in one cell,
-     winner ringed, which read as two crests and left you to remember which was
-     which. Now the winners and the losers are two tables, each titled, each
-     cell one crest and its name. */
-  const cell=(tid,kind,w)=>{
-    if(w>wk) return '<span class="lp-cell"></span>';
-    const id=pickOf(tid,kind,w);
+     be more clear and separated"): two tables, each cell one crest and its
+     name, and once it is settled what the pick scored. */
+  const cell=(tid,kind,x)=>{
+    if(x>wk) return '<span class="lp-cell"></span>';
+    const id=pickOf(tid,kind,x);
     if(!id) return '<span class="lp-cell lp-none">–</span>';
     /* this week's, covered until yours are in or the games start */
-    if(w===wk&&!locked&&!both&&tid!==myTeam)
+    if(x===wk&&!seen&&tid!==myTeam)
       return '<span class="lp-cell lp-hid" title="Picked"><i class="fa fa-check"></i></span>';
-    return `<span class="lp-cell" title="${nm(id)}">${logoImg(Number(id),'team-logo-sm')}<span class="lp-cab">${ab(id)}</span></span>`;
+    const g=lpGrade(season,x,kind,id);
+    return `<span class="lp-cell${g?(g.right?' lp-right':' lp-wrong'):''}" title="${nm(id)}${g?` · ${g.calls>0?'+':'−'}${Math.abs(g.calls)}`:''}">${logoImg(Number(id),'team-logo-sm')}<span class="lp-cab">${ab(id)}</span>${g?`<span class="lp-pts">${g.calls>0?'+':'−'}${Math.abs(g.calls)}</span>`:''}</span>`;
   };
   const order=seeds.map(x=>x.id);
   const table=(kind,title,icon)=>`<div class="lp-blk lp-blk-${kind}">
     <div class="lp-h"><i class="fa ${icon}"></i>${title}</div>
     <div class="lp-tbl" style="--lp-n:${weeks.length}">
-      <div class="lp-tr lp-th"><span></span>${weeks.map(w=>`<span>Week ${w}</span>`).join('')}</div>
+      <div class="lp-tr lp-th"><span></span>${weeks.map(x=>`<span>Week ${x}</span>`).join('')}</div>
       ${order.map(tid=>`<div class="lp-tr${tid===myTeam?' lp-me':''}">
         <span class="lp-mgr" title="${nm(tid)}">${logoImg(tid,'team-logo-sm')}<span>${ab(tid)}</span></span>
-        ${weeks.map(w=>cell(tid,kind,w)).join('')}</div>`).join('')}
+        ${weeks.map(x=>cell(tid,kind,x)).join('')}</div>`).join('')}
     </div>
   </div>`;
   el.innerHTML=`<div class="lp">
     ${picker('w',"Who's Winning the League",'fa-trophy',alive.champ)}
     ${picker('l',"Who's Losing the League",'fa-arrow-trend-down',alive.loser)}
-    ${_lpErr?`<div class="lp-note lp-err"><i class="fa fa-triangle-exclamation"></i>${takesEsc(_lpErr)}</div>`
-      :locked?`<div class="lp-note"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
-      :waiting?`<div class="lp-note"><i class="fa fa-hourglass-half lp-wait-i"></i>These open with this week's picks.</div>`
-      :!_me?`<div class="lp-note">Sign in to make your picks.</div>`
-      :`<div class="lp-note">${both?'<i class="fa fa-check"></i>Saved. ':''}Change them any time before the week's first game.</div>`}
+    <div class="lp-act">${foot}${action}</div>
+    <div class="lp-note lp-score"><i class="fa fa-circle-info lp-wait-i"></i>Scored in Ball Knowledge: ${
+      alive.champ.length===alive.loser.length?`a right pick this week is +${alive.champ.length-1}, a wrong one −1.`
+      :`a right winner pick this week is +${alive.champ.length-1}, a right loser pick +${alive.loser.length-1}, a wrong one −1.`}</div>
     ${table('w',"Everyone's Winner Picks",'fa-trophy')}
     ${table('l',"Everyone's Loser Picks",'fa-arrow-trend-down')}
   </div>`;
@@ -25458,6 +25552,8 @@ function bkIQFor(teamId){
     if(p[bkScoreKey(bkWeek())]==null&&p[bkSubKey()]) calls+=bkLiveTrivia(p);
     // weekly picks, graded against results that exist
     calls+=bkPickScore(p);
+    // and the playoffs' winner and loser picks, each week its own call
+    calls+=lpPickScore(p);
     /* the daily drop: a question or a pick'em right or wrong is a call like any
        other; one left blank or locked unpicked is minus one, not doubled */
     const dq=bkDailyCalls(p), dp=pkeCalls(p);

@@ -818,8 +818,13 @@
     .lp-blk+.lp-blk,.lp-note+.lp-blk{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
     .lp-blk>.lp-h{margin-top:0;}
     .lp-teams.lp-waiting{opacity:.42;filter:saturate(.5);}
+    /* sent or locked: the pick stays lit, the rest step back */
+    .lp-teams.lp-sent .lp-t:not(.on){opacity:.5;}
+    .lp-act{margin-top:12px;}
+    .lp-act .pk-go,.lp-act .pk-sent{margin-top:0;}
+    .lp-act .lp-err{margin:0 0 8px;}
+    .lp-note.lp-score{margin-top:10px;}
     .lp-h i{color:var(--accent);}
-    .lp-h .lp-spin{margin-left:auto;color:var(--text3);}
     .lp-teams{display:grid;gap:6px;}
     .lp-c3{grid-template-columns:repeat(3,minmax(0,1fr));}
     .lp-c2{grid-template-columns:repeat(2,minmax(0,1fr));}
@@ -839,19 +844,25 @@
     .lp-note.lp-err,.lp-note.lp-err i{color:#e5736b;}
     /* everyone's choices: a row a manager, a column a playoff week */
     .lp-tbl{display:flex;flex-direction:column;gap:3px;}
-    .lp-tr{display:grid;grid-template-columns:74px repeat(var(--lp-n,3),minmax(0,1fr));align-items:center;
-      gap:4px;padding:4px 6px;border-radius:7px;background:rgba(0,0,0,0.22);}
+    .lp-tr{display:grid;grid-template-columns:62px repeat(var(--lp-n,3),minmax(0,1fr));align-items:center;
+      gap:3px;padding:4px 6px;border-radius:7px;background:rgba(0,0,0,0.22);}
     .lp-th{background:none;padding-bottom:2px;}
-    .lp-th span{text-align:left;padding-left:8px;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:800;
+    .lp-th span{text-align:left;padding-left:2px;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:800;
       letter-spacing:.5px;text-transform:uppercase;color:var(--text2);}
     .lp-me{box-shadow:0 0 0 1px rgba(var(--accent-rgb),0.45) inset;}
     .lp-mgr{display:flex;align-items:center;gap:6px;min-width:0;font-family:'Inter',sans-serif;
       font-size:10.5px;font-weight:800;color:var(--text2);}
     .lp-mgr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     /* left-aligned, so the crests line up down a column whatever the names' lengths */
-    .lp-cell{display:flex;align-items:center;justify-content:flex-start;padding-left:8px;gap:5px;min-width:0;min-height:22px;
+    .lp-cell{display:flex;align-items:center;justify-content:flex-start;padding-left:2px;gap:4px;min-width:0;min-height:22px;
       font-family:'Inter',sans-serif;font-size:11px;color:var(--text3);}
     .lp-cab{font-weight:800;font-size:10.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+    /* once a pick is settled: what it scored */
+    /* tight on purpose: a crest, four letters and "+5" share a third of a phone */
+    .lp-pts{font-size:9.5px;font-weight:800;flex:0 0 auto;}
+    .lp-right .lp-cab,.lp-right .lp-pts{color:#3fd07a;}
+    .lp-wrong .lp-cab,.lp-wrong .lp-pts{color:#e5736b;}
+    .lp-wrong .tm-avatar{opacity:.5;}
     .lp-hid i{color:#3fd07a;}
     /* ── The slate as the league has it ─────────────────────────────────────
        Once your picks are in: each matchup with the crests of who took each
