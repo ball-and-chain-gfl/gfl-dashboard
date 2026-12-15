@@ -268,6 +268,14 @@ ${grab('function regEndOf(season){')}
 ${grab('function buildBracket(season){')}
 ${grab('function poDeadGames(season){')}
 ${grab('const poDeadId=')}
+/* a playoff bye is out of the price while the playoffs are on, too */
+${grab('const pkPairKey=')}
+${grab('function poSeedTable(season){')}
+${grab('function pkSeeds(season){')}
+${grab('function pkPlayoffFiller(season,wk){')}
+${grab('function poFillerOf(season,week){')}
+${grab('const BYES_FROM=')}
+${grab('const byeGame=')}
 /* the reweighted blend: the curved slide, form's share of scoring, the
    win/scoring split and the shrink toward the league's own middle */
 ${grab('const INV_RAMP_POW=')}

@@ -64,6 +64,7 @@ let _seasonMeta={}, ALL_SEASONS=[], _finalsCache={};
    cases are about the weekly path, so it answers "loaded" or "not loaded". */
 const sbFinals=s=>(_seasonMeta[s]?{}:null);
 const regEndOf=()=>14;
+const byeGame=()=>false, byeTeams=()=>new Set();   /* playoff byes are test-byes.mjs's job */
 /* The top-scorer markets read the lineups feed — what each started player
    scored, per team per week. Handed in rather than fetched. */
 let _lineups=null;

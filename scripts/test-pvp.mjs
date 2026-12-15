@@ -115,6 +115,7 @@ const sbWeekData=()=>({games:_GAME?[_GAME]:[]});
 const loadLineups=()=>{};
 const sbFinals=()=>null;
 const regEndOf=()=>14;
+const byeGame=()=>false, byeTeams=()=>new Set();   /* playoff byes are test-byes.mjs's job */
 ${gradeParts.join(NL)}
 return { setGame(g){ _GAME=g; }, setMeta(m){ _seasonMeta=m; },
   sbPvpOpposite, betWeekResult };`;

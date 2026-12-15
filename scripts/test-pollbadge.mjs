@@ -65,6 +65,7 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)),
    'setTeams', 'setRows', 'setMe', 'setPolls', 'setFranchises', 'setWeek', 'setTest',
    'setSeason', 'setLocked'],
 `
+const byeGame=()=>false;                  /* playoff byes are test-byes.mjs's job */
 let _teams=[], _cpRows=[], _me=null, _polls=null, _franchises=[], _liveInfo=null, _test=false;
 const setTeams=v=>{_teams=v;};
 const setRows=v=>{_cpRows=v;};

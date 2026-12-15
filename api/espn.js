@@ -1047,12 +1047,14 @@ export default async function handler(req, res) {
       // poGP[teamId]       — bracket games the team played all postseason
       //                      (a first-round bye is not a game)
       const poWin = {}, poPlay = {}, poGP = {};
+      let byes = {};
       try {
         const sr = await fetch(leagueURL(['mMatchup', 'mTeam', 'mSettings']), { headers });
         if (sr.ok) {
           const sd = unwrap(await sr.json());
           const mpc = sd.settings?.scheduleSettings?.matchupPeriodCount;
           const REG_END = (mpc >= 8 && mpc <= 18) ? mpc : 14; // playoffs start after the regular season
+          if (Number(season) >= 2026) byes = playoffByes(sd.schedule, (sd.teams || []).map(t => t.id), REG_END);
           let champ = null, runnerUp = null;
           (sd.teams || []).forEach(t => {
             if (t.rankCalculatedFinal === 1) champ = t.id;
@@ -1098,6 +1100,7 @@ export default async function handler(req, res) {
         if (!wr || wr.week > finalWeek) return;
         (wr.data.teams || []).forEach(team => {
           const bucket = teams[team.id] || (teams[team.id] = {});
+          if (byes[wr.week] && byes[wr.week].has(team.id)) return;   // a playoff bye: no game, so no starts and no points
           (team.roster?.entries || []).forEach(e => {
             const pid = e.playerId;
             if (pid == null) return;
@@ -2443,6 +2446,58 @@ function slimRosterWeek(data, w) {
     if (Array.isArray(p.stats)) p.stats = p.stats.filter(x => x && Number(x.scoringPeriodId) === Number(w));
   }));
   return data;
+}
+/* ── THE TEAMS ON A BYE, EACH PLAYOFF WEEK ──────────────────────────────────
+   { week: Set(team ids) }. The same answer as byeTeams in public/app.js, worked
+   out the same way: seeds off the regular season (win percentage, then points
+   for); in round one the bottom two's game decides nothing; in round two the
+   pair of top-six teams that both lost and the pair of others that both won
+   decide nothing. Anyone without a game that counts is on a bye. If the shape
+   is not recognised nothing is dropped. scripts/test-byes.mjs holds the two
+   together. */
+function playoffByes(schedule, teamIds, regEnd) {
+  const out = {}, rec = {};
+  const games = (schedule || []).filter(m => m.home && m.away);
+  const pts = s => s.totalPoints || 0;
+  const played = m => pts(m.home) > 0 || pts(m.away) > 0;
+  games.forEach(m => {
+    if (m.matchupPeriodId > regEnd || !played(m)) return;
+    [[m.home, m.away], [m.away, m.home]].forEach(([a, b]) => {
+      const r = rec[a.teamId] || (rec[a.teamId] = { w: 0, g: 0, pf: 0 });
+      r.g++; r.pf += pts(a); r.w += pts(a) > pts(b) ? 1 : pts(a) === pts(b) ? 0.5 : 0;
+    });
+  });
+  const seeds = Object.keys(rec).map(Number)
+    .sort((a, b) => rec[b].w / rec[b].g - rec[a].w / rec[a].g || rec[b].pf - rec[a].pf);
+  const at = w => games.filter(m => m.matchupPeriodId === w);
+  const top2 = new Set(seeds.slice(0, 2)), bot2 = new Set(seeds.slice(10)), top6 = new Set(seeds.slice(0, 6));
+  const both = (m, s) => s.has(m.home.teamId) && s.has(m.away.teamId);
+  const filler = w => {
+    if (seeds.length !== 12) return [];
+    if (w === regEnd + 1) {
+      const lo = at(w).filter(m => both(m, bot2)), hi = at(w).filter(m => both(m, top2));
+      return lo.length === 1 && hi.length <= 1 ? [...lo, ...hi] : [];
+    }
+    if (w !== regEnd + 2) return [];
+    const won = {};
+    at(regEnd + 1).forEach(m => {
+      if (both(m, top2) || both(m, bot2) || !played(m)) return;
+      const h = pts(m.home) > pts(m.away);
+      won[m.home.teamId] = h; won[m.away.teamId] = !h;
+    });
+    const dead = at(w).filter(m => {
+      const a = m.home.teamId, b = m.away.teamId;
+      return (both(m, top6) && won[a] === false && won[b] === false)
+        || (!top6.has(a) && !top6.has(b) && won[a] === true && won[b] === true);
+    });
+    return dead.length === 2 ? dead : [];
+  };
+  [...new Set(games.map(m => m.matchupPeriodId))].filter(w => w > regEnd).forEach(w => {
+    const dead = new Set(filler(w)), plays = new Set();
+    at(w).forEach(m => { if (!dead.has(m)) { plays.add(m.home.teamId); plays.add(m.away.teamId); } });
+    out[w] = new Set((teamIds || []).filter(id => !plays.has(id)));
+  });
+  return out;
 }
 /* Does a roster week count toward tenure (roster weeks, starts)?
    Never before the player's game has kicked off (no stat line yet -- and a bye

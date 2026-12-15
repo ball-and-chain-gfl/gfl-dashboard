@@ -95,6 +95,8 @@ const NEEDED = ['const LINEUP_SHAPE_FALLBACK=', 'function sbSlotShape(', 'functi
   'function weekOver(byWeek,w){', 'function weeksOverCount(schedule){',
   'const REGULAR_SEASON_END=', 'function regEndOf(season){', 'function buildBracket(season){',
   'function poDeadGames(season){', 'const poDeadId=',
+  'const pkPairKey=', 'function poSeedTable(season){', 'function pkSeeds(season){', 'function pkPlayoffFiller(season,wk){',
+  'function poFillerOf(season,week){', 'const BYES_FROM=', 'const byeGame=',
   'const INV_RAMP_POW=', 'const INV_FORM_PRICE=', 'const INV_FORM_FROM=', 'const INV_FORM_FULL=',
   'const INV_WIN_W=', 'const INV_SHRINK=',
   'const SB_REPL_N=', 'let _sbRepl=', 'function sbPlayerProj(week){',

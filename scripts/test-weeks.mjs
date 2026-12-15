@@ -135,6 +135,7 @@ const parts = [
 const api = new Function(`
 let _seasonMeta={}, ALL_SEASONS=[], _liveInfo=null, _cpRows=[];
 const REGULAR_SEASON_END=14;
+const byeGame=()=>false;                  /* playoff byes are test-byes.mjs's job */
 let _CFG={ ballKnowledge:{} };
 /* THE CLOCK, MOVEABLE. The vote rule asks what day it is, so the suite has to
    be able to say. A stand-in for Date that behaves the same in every way the

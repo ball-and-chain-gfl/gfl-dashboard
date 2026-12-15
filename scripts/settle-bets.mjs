@@ -73,6 +73,10 @@ const parts = [
   grab('function pkPlayoffFiller(season,wk){'),
   grab('function poRegOver(season){'),
   grab('function poFillerOf(season,week){'),
+  /* a bye's score settles nothing (betWeekResult) */
+  grab('const BYES_FROM='),
+  grab('const byeGame='),
+  grab('function byeTeams(season,week){'),
   grab('function poAlive(season,week){'),
   grab('function poFinalWeek(season){'),
   grab('function poHighBest(season){'),

@@ -2885,6 +2885,7 @@ function h2hGames(ownerA,ownerB){
       if(!mu.home||!mu.away) return;
       const ho=owners[mu.home.teamId], ao=owners[mu.away.teamId];
       const hp=mu.home.totalPoints||0, ap=mu.away.totalPoints||0; if(hp===0&&ap===0) return;
+      if(byeGame(s,mu)) return;
       let mine,opp;
       if(ho===ownerA&&ao===ownerB){mine=mu.home;opp=mu.away;}
       else if(ho===ownerB&&ao===ownerA){mine=mu.away;opp=mu.home;}
@@ -5489,7 +5490,7 @@ function lastMeeting(ownerA,ownerB){
       const ho=owners[m.home.teamId], ao=owners[m.away.teamId];
       const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;
       if(hp===0&&ap===0) return;
-      if((ho===ownerA&&ao===ownerB)||(ho===ownerB&&ao===ownerA)){
+      if(((ho===ownerA&&ao===ownerB)||(ho===ownerB&&ao===ownerA))&&!byeGame(s,m)){
         const rank=Number(s)*100+(m.matchupPeriodId||0);
         if(!best||rank>best.rank){
           const aPts=ho===ownerA?hp:ap, bPts=ho===ownerA?ap:hp;
@@ -6776,6 +6777,7 @@ function enemiesFor(owner){
     (meta.schedule||[]).forEach(m=>{
       if(!m.home||!m.away) return;
       const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0; if(hp===0&&ap===0) return;
+      if(byeGame(s,m)) return;
       let oppTid=null, oppWon=false;
       if(String(m.home.teamId)===myTid){ oppTid=m.away.teamId; oppWon=ap>hp; }
       else if(String(m.away.teamId)===myTid){ oppTid=m.home.teamId; oppWon=hp>ap; }
@@ -13215,7 +13217,7 @@ function weekScoreRanks(week){
   if(_wkScRank[wk]) return _wkScRank[wk];
   const owners=meta.owners, list=[];
   (info.played||[]).forEach(m=>{
-    if((Number(m.matchupPeriodId)||0)!==wk) return;
+    if((Number(m.matchupPeriodId)||0)!==wk||byeGame(info.season,m)) return;
     [m.home,m.away].forEach(side=>{
       const o=side&&owners[side.teamId];
       if(o) list.push({o,pts:Number(side.totalPoints)||0});
@@ -15232,7 +15234,7 @@ function sbLiveSignals(rows,season){
   const R=o=>rec[o]||(rec[o]={w:0,g:0,pf:0,weeks:[]});
   (meta.schedule||[]).forEach(m=>{
     const wk=Number(m.matchupPeriodId)||0;
-    if(!wk||!m.home||!m.away) return;
+    if(!wk||!m.home||!m.away||byeGame(season,m)) return;
     const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;
     if(hp===0&&ap===0) return;
     const ho=owners[m.home.teamId], ao=owners[m.away.teamId];
@@ -16071,6 +16073,7 @@ function invStats(season,throughWeek){
     const wk=Number(m.matchupPeriodId)||0;
     if(!wk||(throughWeek!=null&&wk>throughWeek)||!m.home||!m.away) return;
     if(dead.size&&dead.has(poDeadId(m))) return;   // a game that settled nothing
+    if(byeGame(season,m)) return;                  // and the same while the playoffs are on
     const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;
     if(hp===0&&ap===0) return;
     const ho=owners[m.home.teamId], ao=owners[m.away.teamId];
@@ -20353,6 +20356,37 @@ function poFillerOf(season,week){
   const F=pkPlayoffFiller(String(season),Number(week)||0);
   return m=>!!(F.size&&m&&m.home&&m.away&&F.has(pkPairKey(m)));
 }
+/* ── A BYE'S SCORE COUNTS FOR NOTHING, ANYWHERE (user 12-15) ─────────────────
+   A bye team still sets a lineup, and ESPN still scores the bottom two's game.
+   Anything that adds up weekly scores asks one of these two first:
+
+     byeGame    is this scheduled game one that decides nothing
+     byeTeams   the team ids with no game that counts that week -- nobody in the
+                regular season, or in a week ESPN has not drawn yet
+
+   From 2026. Seasons before it keep the numbers they have. */
+const BYES_FROM=2026;
+const byeGame=(season,m)=>Number(season)>=BYES_FROM&&!!m&&poFillerOf(season,m.matchupPeriodId)(m);
+function byeTeams(season,week){
+  const out=new Set(), meta=_seasonMeta[String(season)], wk=Number(week)||0;
+  if(!meta||!(Number(season)>=BYES_FROM)||!(wk>regEndOf(season))) return out;
+  const games=(meta.schedule||[]).filter(m=>m.home&&m.away&&Number(m.matchupPeriodId)===wk);
+  if(!games.length) return out;
+  const filler=poFillerOf(season,wk), plays=new Set();
+  games.forEach(m=>{ if(!filler(m)){ plays.add(Number(m.home.teamId)); plays.add(Number(m.away.teamId)); } });
+  Object.keys(meta.owners||{}).map(Number).forEach(id=>{ if(!plays.has(id)) out.add(id); });
+  return out;
+}
+/* The weekly rosters with a bye team's lineup taken as benched: its players are
+   still on the roster, and what they scored is nobody's lineup points. */
+function byeBenched(season,weekly){
+  Object.keys(weekly||{}).forEach(w=>{
+    const bye=byeTeams(season,w); if(!bye.size||!weekly[w]) return;
+    weekly[w]=Object.fromEntries(Object.entries(weekly[w]).map(([pid,e])=>
+      [pid,e&&e.started&&bye.has(Number(e.team))?{...e,started:false}:e]));
+  });
+  return weekly;
+}
 /* WHO IS STILL IN IT going into a playoff week, by seed: {champ, loser}.
    Championship bracket: the top seeds (playoffTeamCount) who have not lost a
    playoff game that counts. Losers' bracket: everyone else who has not WON
@@ -21461,7 +21495,7 @@ function ntLastWeek(season){
   Object.keys(byWeek).map(Number).sort((a,b)=>a-b).forEach(w=>{
     if(weekOver(byWeek,w)) last=w;
   });
-  return last==null?null:{week:last,games:byWeek[last],meta};
+  return last==null?null:{week:last,games:byWeek[last].filter(m=>!byeGame(season,m)),meta};
 }
 const ntName=(season,owner)=>mgSeasonName(season,owner);
 
@@ -24260,7 +24294,7 @@ function ntTable(season,throughWeek){
   const rec={};
   (meta.schedule||[]).forEach(m=>{
     const w=Number(m.matchupPeriodId)||0;
-    if(!w||w>throughWeek||!m.home||!m.away) return;
+    if(!w||w>throughWeek||!m.home||!m.away||byeGame(season,m)) return;
     const hp=m.home.totalPoints||0, ap=m.away.totalPoints||0;
     if(hp===0&&ap===0) return;
     const ho=owners[m.home.teamId], ao=owners[m.away.teamId];
@@ -26617,8 +26651,12 @@ function betWeekResult(leg,season,wk){
   const meta=_seasonMeta[String(season)]; if(!meta) return null;
   const owners=meta.owners||{};
   const byWeek=weeksOf(meta.schedule);
-  const games=byWeek[Number(wk)]||[];
-  if(!games.length) return null;
+  const all=byWeek[Number(wk)]||[];
+  if(!all.length) return null;
+  /* A BYE'S SCORE DECIDES NOTHING. Its game and its lineup are out of every
+     market on the week, and a ticket already on one gets its stake back. */
+  const games=all.filter(m=>!byeGame(season,m)), bye=byeTeams(season,wk);
+  const sits=o=>[...bye].some(id=>owners[id]===o);
   /* weekOver, not "every fixture holds a point" — which was true from about ten
      past one on the Sunday and settled tickets off a third of a week. */
   if(!weekOver(byWeek,Number(wk))) return null;
@@ -26671,6 +26709,7 @@ function betWeekResult(leg,season,wk){
   const ends=/^wk\d+-(high|low)$/.exec(mk);
   if(ends){
     const vals=Object.values(pts);
+    if(sits(ent)) return 'push';
     if(pts[ent]==null) return null;
     const target=ends[1]==='high'?Math.max.apply(null,vals):Math.min.apply(null,vals);
     /* a tie at the top pushes rather than paying both */
@@ -26712,8 +26751,9 @@ function betWeekResult(leg,season,wk){
     const L=_lineups&&_lineups[String(season)];
     const rowsW=L&&L.weeks&&(L.weeks[String(wk)]||L.weeks[Number(wk)]);
     if(!rowsW) return null;                       // feed not in yet
-    const got={};
-    Object.keys(rowsW).forEach(tid=>(rowsW[tid]||[]).forEach(row=>{
+    const got={}, picked=Number(String(ent).replace(/^p/,''));
+    if([...bye].some(id=>(rowsW[id]||[]).some(row=>Number(row&&row[0])===picked))) return 'push';
+    Object.keys(rowsW).forEach(tid=>!bye.has(Number(tid))&&(rowsW[tid]||[]).forEach(row=>{
       const pid=Number(row&&row[0]), p=Number(row&&row[1]);
       if(pids.includes(pid)&&isFinite(p)) got[pid]=p;
     }));
@@ -26738,6 +26778,7 @@ function betWeekResult(leg,season,wk){
      D/ST carries a negative player id in that feed, which is how it is dropped:
      the question is about a person having a bad Sunday. */
   if(/^wk\d+-donut$/.test(mk)){
+    if(sits(ent)) return 'push';
     if(pts[ent]==null) return null;
     try{ loadLineups(); }catch(e){}
     const L=_lineups&&_lineups[String(season)];
@@ -26766,8 +26807,11 @@ function betWeekResult(leg,season,wk){
     const L=_lineups&&_lineups[String(season)];
     const rows=L&&L.weeks&&L.weeks[wk];
     if(!rows) return null;                       // feed not in yet — ask again later
+    if(teamTop&&sits(teamTop)) return 'push';
+    if([...bye].some(id=>(rows[id]||[]).some(row=>'p'+(row&&row[0])===ent))) return 'push';
     let best=-Infinity, who=[];
     Object.keys(rows).forEach(tid=>{
+      if(bye.has(Number(tid))) return;
       if(teamTop&&owners[tid]!==teamTop) return; // one roster for the By Team market
       (rows[tid]||[]).forEach(row=>{
         const pid=String(row&&row[0]), p=Number(row&&row[1]);
@@ -28879,8 +28923,10 @@ function sbWeekData(){
    and the low one. That is not a contradiction. A boom-or-bust roster is
    exactly the roster that turns up at both ends of the table. */
 function sbWeekMarkets(book,games,week){
-  const rows=book.rows;
-  if(!rows||rows.length<2) return [];
+  /* only the teams with a game: a bye cannot top the week, or lose it */
+  const bye=byeTeams(sbBoardSeason(),week);
+  const rows=(book.rows||[]).filter(r=>!bye.has(Number(r.tid)));
+  if(rows.length<2) return [];
   const z=r=>({ppg:r.z.ppg||0,form:r.z.form||0,rost:r.z.roster||0,vol:r.z.vol||0});
   const out=[];
 
@@ -28915,11 +28961,11 @@ function sbWeekMarkets(book,games,week){
       ab:''}));
     const vol=games.map(g=>((g.a.z.vol||0)+(g.b.z.vol||0))/2);
     out.push(sbOutrightAny('wk'+week+'-close',`Week ${week} Closest Game`,
-      'Smallest final margin of the six',ge,
+      'Smallest final margin of the week',ge,
       sbProbs(games.map((g,i)=>-1.0*g.spread-0.55*vol[i]),0.80,0.30),
       'fa-compress',1,'Matchup'));
     out.push(sbOutrightAny('wk'+week+'-blow',`Week ${week} Biggest Blowout`,
-      'Largest final margin of the six',ge,
+      'Largest final margin of the week',ge,
       sbProbs(games.map((g,i)=>1.0*g.spread+0.55*vol[i]),0.80,0.30),
       'fa-explosion',1,'Matchup'));
   }
@@ -28933,6 +28979,7 @@ function sbWeekMarkets(book,games,week){
   if(proj&&rost){
     const own={};
     Object.keys(rost).forEach(tid=>{
+      if(bye.has(Number(tid))) return;
       const o=(book.rows.find(r=>r.tid===Number(tid))||{}).name||'';
       rost[tid].forEach(e=>{ own[String(e.pid)]=o; });
     });
@@ -29091,8 +29138,9 @@ function sbPickEmMarkets(book,week){
   const proj=sbPlayerProj(week);
   const rost=sbRosters(sbBoardSeason(),week);
   if(!proj||!rost) return [];
-  const pool=[];
+  const pool=[], bye=byeTeams(sbBoardSeason(),week);
   Object.keys(rost).forEach(tid=>{
+    if(bye.has(Number(tid))) return;
     const team=(book.rows.find(r=>r.tid===Number(tid))||{});
     (rost[tid]||[]).forEach(e=>{
       if(BENCH_SLOTS.includes(e.slot)) return;
@@ -30547,6 +30595,7 @@ async function loadDashboard(){
     }
     const h2hFetch=buildAllTimeH2H().catch(()=>{});
     await Promise.all([...weekFetches, h2hFetch]);
+    byeBenched(season,weeklyData);
     _weeklyData=weeklyData;
     Object.values(weeklyData).forEach(wk=>{for(const pid in wk){if(wk[pid].n)_playerNames[pid]=wk[pid].n;}});
     /* No played weeks means no names from them, and the Waiver ROI table for a
