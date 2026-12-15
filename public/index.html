@@ -815,7 +815,7 @@
     .lp-h{display:flex;align-items:center;gap:7px;margin:14px 0 8px;font-family:'Inter',sans-serif;
       font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text2);}
     /* each question in its own block, ruled off from the next */
-    .lp-blk+.lp-blk,.lp-note+.lp-blk{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+    .lp-blk+.lp-blk,.lp-act+.lp-blk{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
     .lp-blk>.lp-h{margin-top:0;}
     /* sent or locked: one line each -- the question, the pick, a check */
     .lp-done{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 12px;border-radius:8px;
@@ -830,7 +830,6 @@
     .lp-act{margin-top:12px;}
     .lp-act .pk-go,.lp-act .pk-sent{margin-top:0;}
     .lp-act .lp-err{margin:0 0 8px;}
-    .lp-note.lp-score{margin-top:10px;}
     .lp-h i{color:var(--accent);}
     .lp-teams{display:grid;gap:6px;}
     .lp-c3{grid-template-columns:repeat(3,minmax(0,1fr));}
@@ -847,7 +846,6 @@
     .lp-ab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     .lp-note{margin-top:9px;font-family:'Inter',sans-serif;font-size:11px;color:var(--text3);}
     .lp-note i{margin-right:6px;color:#3fd07a;}
-    .lp-note i.lp-wait-i{color:var(--text3);}
     .lp-note.lp-err,.lp-note.lp-err i{color:#e5736b;}
     /* everyone's choices: a row a manager, a column a playoff week */
     .lp-tbl{display:flex;flex-direction:column;gap:3px;}

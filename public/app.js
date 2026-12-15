@@ -20787,9 +20787,6 @@ function renderLeaguePicks(){
     ${picker('w',"Who's Winning the League",'fa-trophy',alive.champ)}
     ${picker('l',"Who's Losing the League",'fa-arrow-trend-down',alive.loser)}
     <div class="lp-act">${foot}${action}</div>
-    <div class="lp-note lp-score"><i class="fa fa-circle-info lp-wait-i"></i>Scored in Ball Knowledge: ${
-      alive.champ.length===alive.loser.length?`a right pick this week is +${alive.champ.length-1}, a wrong one −1.`
-      :`a right winner pick this week is +${alive.champ.length-1}, a right loser pick +${alive.loser.length-1}, a wrong one −1.`}</div>
     ${table('w',"Everyone's Winner Picks",'fa-trophy')}
     ${table('l',"Everyone's Loser Picks",'fa-arrow-trend-down')}
   </div>`;
