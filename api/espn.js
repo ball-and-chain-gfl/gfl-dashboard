@@ -581,10 +581,30 @@ export default async function handler(req, res) {
       } catch (e) { rec.error = String(e).slice(0, 160); }
       out.sources.push(rec);
     };
-    await grab('live_mTx2_all', `${liveBase}?view=mTransactions2`, allTx);
+    /* ── ESPN SERVES THIS LOG ONE SCORING PERIOD AT A TIME ───────────────────
+       Asked without a period it answers for the current one alone, however high
+       the limit. So a claim that ran between the last save of a week and the
+       week turning over was never asked for again: fourteen pickups and the
+       bids under them were missing from 2026 when this was found in December.
+       Every period is asked for by name now, on every save, which is also what
+       lets a late run make good an early one that never fired. Periods past
+       the current one answer with the same handful of rows, and those merge
+       away on their ids. */
+    const periods = Array.from({ length: 19 }, (_, i) => i);
+    for (let i = 0; i < periods.length; i += 5) {
+      await Promise.all(periods.slice(i, i + 5).map(p =>
+        grab(`live_mTx2_w${p}`, `${liveBase}?view=mTransactions2&scoringPeriodId=${p}`, allTx)));
+    }
     await grab('hist_mTx2_all', `${histBase}&view=mTransactions2`, allTx);
     await grab('live_comm', `${liveBase}/communication/?view=kona_league_communication`, topicsFilter);
-    out.transactions = out.transactions || [];
+    /* one row per id, and no sealed bids: this route is as public as the rest
+       (see nativeParse in `transactions`) */
+    const byId = new Map();
+    (out.transactions || []).forEach((t, i) => {
+      if (String(t.type || '').toUpperCase() === 'WAIVER' && /^PENDING/.test(String(t.status || '').toUpperCase())) return;
+      byId.set(t.id != null ? String(t.id) : `row${i}`, t);
+    });
+    out.transactions = [...byId.values()];
     out.topics = out.topics || [];
     return res.status(200).json(out);
   }
@@ -727,6 +747,30 @@ export default async function handler(req, res) {
       return out;
     }
     const commParse   = d => normFromComm(d.topics);
+    /* ── LAST WEEK'S LOG AS WELL AS THIS WEEK'S ──────────────────────────────
+       The log comes one scoring period at a time (see txdump), and for the
+       first days of a new one it holds no claim at all. That empty answer used
+       to send this to the activity feed, whose rows carry no id, no bid and no
+       week, and every pickup of the season came back a second time beside the
+       archived one. Last week's period is asked for too, so there is always a
+       real log to answer with, and the archive never falls more than a week
+       behind it. */
+    async function nativeRecent(name, url){
+      try{
+        const ask = async u => { const r = await fetch(u, { headers:{ ...headers, 'x-fantasy-filter': JSON.stringify(txFilter) } });
+          return { status:r.status, data:r.ok ? unwrap(await r.json()) : null }; };
+        const now = await ask(url);
+        if(!now.data){ diag.push({ name, status:now.status }); return []; }
+        const sp = Number(now.data.scoringPeriodId) || 0;
+        const prev = sp>1 ? (await ask(`${url}&scoringPeriodId=${sp-1}`).catch(()=>({}))).data : null;
+        const rows = new Map();
+        [prev, now.data].forEach(d=>((d&&d.transactions)||[]).forEach((t,i)=>rows.set(t.id!=null?String(t.id):`${t.type}${i}`,t)));
+        const txns = nativeParse({ transactions:[...rows.values()] });
+        diag.push({ name, status:200, count:txns.length, period:sp,
+          tradeMoves:txns.reduce((n,t)=>n+(String(t.type||'').toUpperCase()==='TRADE_ACCEPT'?(t.items||[]).filter(i=>i.playerId!=null).length:0),0) });
+        return txns;
+      }catch(e){ diag.push({ name, error:String(e).slice(0,80) }); return []; }
+    }
     // The communication feed is worth trying even for completed seasons — ESPN's
     // retention there varies, and when it works it's the only per-player record.
     const sources = isHistory
@@ -739,7 +783,7 @@ export default async function handler(req, res) {
     try{
       let txns=[], source='none';
       for(const [name,url,f,p] of sources){
-        txns = await attempt(name, url, f, p);
+        txns = !isHistory && name==='live_mTx2' ? await nativeRecent(name, url) : await attempt(name, url, f, p);
         if(txns.length){ source=name; break; }
       }
       /* ── EACH SOURCE FOR WHAT IT ACTUALLY CARRIES ──────────────────────────

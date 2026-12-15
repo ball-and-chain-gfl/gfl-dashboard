@@ -310,6 +310,11 @@ jobs:
       # code app.js writes, draws a real 1200x630 PNG, and serves the tags.
       - name: the build a manager link preview
         run: node scripts/test-bam-card.mjs
+      # ESPN hands its transaction log out one week at a time. Every week is asked
+      # for on every save, so a late claim and the bids it beat are never missed,
+      # and no pickup is counted twice when the log is empty early in a week.
+      - name: the saved log and the live one merge once
+        run: node scripts/test-txmerge.mjs
       - name: the split migration parses
         run: node --check scripts/split-shares.mjs
       - name: the archivers parse

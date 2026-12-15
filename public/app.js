@@ -266,7 +266,15 @@ async function txFetch(){
   if(!archived.length&&!live.length) return {transactions:[],_source:'error',_diag:diag};
   /* live first so an archived row of the same id overwrites it */
   const byKey=new Map();
-  live.forEach(t=>byKey.set(txKeyOf(t),t));
+  /* ── THE ACTIVITY FEED'S PICKUPS ARE THE ARCHIVE'S, TOLD AGAIN ──────────────
+     When ESPN's real log has nothing to say the proxy answers from the activity
+     feed, and those rows have no id, no bid and no week. Nothing can match them
+     to the archived claim they describe, so each one landed beside it and every
+     pickup counted twice. The archive already has them, with the price. Trades
+     stay: the feed is where a trade's players come from. */
+  const isPickup=t=>/^(WAIVER|FREEAGENT)$/.test(String(t.type||'').toUpperCase());
+  const hasPickups=archived.some(isPickup);
+  live.filter(t=>t.id!=null||!hasPickups||!isPickup(t)).forEach(t=>byKey.set(txKeyOf(t),t));
   /* An archived TRADE_ACCEPT with no items is not movement, it is the shell
      ESPN files while the players hang off a proposal record it will not return.
      Keeping it would be harmless today — the composite key differs from the

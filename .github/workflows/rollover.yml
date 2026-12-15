@@ -76,6 +76,13 @@ jobs:
         continue-on-error: true
         run: node scripts/archive-poll.mjs ${{ github.event.inputs.season }}
 
+      # The week's last claims and the bids they beat. ESPN deletes this log when
+      # the season ends and nothing else has the losing bids.
+      - name: Archive the week's waivers
+        id: tx
+        continue-on-error: true
+        run: node scripts/archive-transactions.mjs ${{ github.event.inputs.season }}
+
       # THIS ORDER IS LOAD-BEARING. The week's frozen book counts only bets that
       # are no longer open, so the settler has to have run first or the week
       # freezes carrying no betting results at all.
@@ -116,8 +123,9 @@ jobs:
           exit 1
 
       - name: Report a step that failed
-        if: steps.week.outcome == 'failure' || steps.poll.outcome == 'failure'
+        if: steps.week.outcome == 'failure' || steps.poll.outcome == 'failure' || steps.tx.outcome == 'failure'
         run: |
           echo "archive-week: ${{ steps.week.outcome }}"
           echo "archive-poll: ${{ steps.poll.outcome }}"
+          echo "archive-transactions: ${{ steps.tx.outcome }}"
           exit 1

@@ -177,6 +177,11 @@ waivers.sort((a, b) => a.week - b.week || b.bid - a.bid);
 const withBids = all.filter(t => t.bidAmount != null).length;
 const contested = waivers.filter(w => w.contested > 0).length;
 
+/* the rollover asks every twenty minutes; a file that says nothing new is left
+   alone rather than committed again for its timestamp */
+const same = JSON.stringify([prior.waivers, prior.transactions]) === JSON.stringify([waivers, all]);
+if (same) { console.log(`${season} – nothing new in the log (${all.length} rows, ${waivers.length} pickups)`); process.exit(0); }
+
 fs.writeFileSync(file, JSON.stringify({
   season,
   savedAt: new Date().toISOString(),
