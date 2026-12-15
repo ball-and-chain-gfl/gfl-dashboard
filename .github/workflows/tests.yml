@@ -59,6 +59,8 @@ jobs:
         run: node scripts/test-playoff-bets.mjs
       - name: a bye's score counts for nothing
         run: node scripts/test-byes.mjs
+      - name: the league's games, before and after ESPN is corrected
+        run: node scripts/test-leaguegames.mjs
       - name: the slate as the league has it
         run: node scripts/test-pickslate.mjs
       - name: the social feed

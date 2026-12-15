@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     }
     return `${BASE}/seasons/${season}/segments/0/leagues/${leagueId}${vq ? '?' + vq : ''}`;
   }
-  const unwrap = d => (Array.isArray(d) ? (d[0] || {}) : d);
+  const unwrap = d => leagueGames(Array.isArray(d) ? (d[0] || {}) : d);
 
   // ── ONE WEEK'S ROSTERS, SHARED ───────────────────────────────────────────
   // Seven views (tenure, trades, roster projections, top scorers, lineups,
@@ -2570,6 +2570,44 @@ function tenureAvailable(e, week, rules26) {
   }
   const st = String(e.injuryStatus || e.playerPoolEntry?.player?.injuryStatus || '').toUpperCase();
   return !TENURE_OUT_STATUSES.includes(st);
+}
+/* ── GAMES THE COMMISSIONER HAS STILL TO FIX IN ESPN (user 12-15) ───────────
+   Week 15 of 2026: the league plays Silly Willys v Mulligans and Miners v
+   Lebron's 3rd Leg. ESPN drew Silly Willys v Lebron's and Miners v Mulligans,
+   and keeps them until the commissioner edits it. Every reply passes through
+   here (unwrap), so the page, the live poller, the bet settler and the archives
+   all see the league's games.
+
+   Whole sides move, rosters and points with them. It acts only while ESPN shows
+   the pairing listed as `espn`. Once ESPN has the league's games this only keeps
+   them the same way round, so a bet keeps its name (wk15-9-7-ml). If ESPN shows
+   anything else, the commissioner has decided otherwise and ESPN stands. */
+const LEAGUE_GAMES = { 2026: { 15: { league: [[6, 2], [9, 7]], espn: [[6, 7], [9, 2]] } } };
+function leagueGames(data) {
+  const fixes = data && Array.isArray(data.schedule) && LEAGUE_GAMES[data.seasonId];
+  if (!fixes) return data;
+  const name = pairs => pairs.map(p => [...p].sort((a, b) => a - b).join('-')).sort().join(' ');
+  Object.keys(fixes).forEach(wk => {
+    const { league, espn } = fixes[wk], ids = new Set(league.flat());
+    const games = data.schedule.filter(m => m && m.home && m.away && m.matchupPeriodId === Number(wk)
+      && (ids.has(m.home.teamId) || ids.has(m.away.teamId)));
+    const now = name(games.map(m => [m.home.teamId, m.away.teamId]));
+    if (now !== name(espn) && now !== name(league)) return;
+    const side = {};
+    games.forEach(m => { side[m.home.teamId] = m.home; side[m.away.teamId] = m.away; });
+    const redrawn = now !== name(league);
+    league.map(([h, a]) => [games.find(m => m.home.teamId === h || m.away.teamId === h), h, a]).forEach(([m, h, a]) => {
+      if (!redrawn && m.home.teamId === h) return;
+      m.home = side[h]; m.away = side[a];
+      const decided = /^(HOME|AWAY|TIE)$/.test(m.winner || '');
+      if (!redrawn) { if (decided && m.winner !== 'TIE') m.winner = m.winner === 'HOME' ? 'AWAY' : 'HOME'; return; }
+      /* ESPN's chance to win was against somebody else */
+      delete m.home.winProbability; delete m.away.winProbability;
+      const d = (m.home.totalPoints || 0) - (m.away.totalPoints || 0);
+      if (decided) m.winner = d > 0 ? 'HOME' : d < 0 ? 'AWAY' : 'TIE';
+    });
+  });
+  return data;
 }
 function passthroughCache(live, scoringPeriodId, data) {
   const asked = parseInt(scoringPeriodId, 10) || 0;
