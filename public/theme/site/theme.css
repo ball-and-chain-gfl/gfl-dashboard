@@ -461,7 +461,7 @@ html[data-look=galaxy]{--red:#D9325E;}
 
 /* ── NO DOUBLE HEADINGS. Where a section's heading says what the title above it just said, the heading goes and the
    title stands for both. (Schedule, Standings, Coaching Metric, Draft Report.) ── */
-html[data-look=galaxy]:not([data-tabaccent=home]) #app #page-week>.sec:first-of-type>.sec-head:first-child,
+html[data-look=galaxy]:not([data-tabaccent=home]) #app #page-week>.sec:first-of-type:not(#sched-top)>.sec-head:first-child,
 html[data-look=galaxy]:not([data-tabaccent=home]) #app #page-standings>.sec.wm .sec-head,
 html[data-look=galaxy]:not([data-tabaccent=home]) #app #page-cm .sec:first-of-type>.sec-head:first-child,
 html[data-look=galaxy]:not([data-tabaccent=home]) #app #page-draft>.sec:first-of-type>.sec-head:first-child{display:none!important;}

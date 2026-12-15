@@ -239,5 +239,25 @@ ok('week 15: none', M.punishOff(), true);
 M.set('cfg', { punishment: { week: 15, schedule: {} } });
 ok('unless one is pinned by hand', M.punishOff(), false);
 
+/* ── the schedule page turns over by itself, every year ──────────────────────
+   Brackets above the schedule and no Playoff Field, from the week after the
+   league's own last regular-season week -- never a week number. */
+head('the schedule page in the playoffs');
+{
+  const wk = (w, done) => ({ ...g(w, 1, 2, done ? 100 : 0, done ? 90 : 0, done ? 'HOME' : 'UNDECIDED') });
+  const year = (regEnd, over) => ({ owners, regEnd, playoffTeamCount: 6, schedule: Array.from({ length: regEnd + 1 }, (_, i) => wk(i + 1, i + 1 <= over)) });
+  M.set('meta', { 2025: past, 2026: year(14, 13) });
+  ok('week 14 still being played: not yet', M.poRegOver('2026'), false);
+  M.set('meta', { 2025: past, 2026: year(14, 14) });
+  ok('week 14 final: on', M.poRegOver('2026'), true);
+  M.set('meta', { 2025: past, 2026: year(13, 13) });
+  ok('a 13-week season: on a week earlier', M.poRegOver('2026'), true);
+  const r = grab('function renderSchedule(){'), res = grab('function schedResultsHTML(owner){');
+  ok('the brackets go above the schedule only then', /schedTop\(done\.post\?poProjBracketsHTML\(String\(done\.season\)\):''\)/.test(r), true);
+  ok('Playoff Field is drawn only before then', /post\?''\s*:schedBracketsHTML\(\)\+playoffOutcomesHTML\(owner\)\+playoffOutlookHTML\(\)/.test(r) && r.split('playoffOutlookHTML(').length === 2, true);
+  ok('and not on the live season once its final is in', /ALL_SEASONS\[ALL_SEASONS\.length-1\]\)\?'':playoffOutlookHTML\(\)/.test(res), true);
+  ok('no week number is written into either', /\b1[4-7]\b/.test(r.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\d+px/g, '')), false);
+}
+
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

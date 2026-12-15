@@ -13638,14 +13638,26 @@ function poProjBracketsHTML(season){
         <span class="ppb-bar"><span style="width:${(Math.min(1,s.v)*100).toFixed(1)}%"></span></span><span class="ppb-v">${poShareTxt(s.v)}</span></div>`).join('')}</div>
       <div class="ppb-note">${w?'Win':'Loss'} chance in each round, added up, over ${B.R} games${B.byes?` (${B.R-1} with a bye)`:''}. A game already played counts 1 for a ${w?'win':'loss'} and 0 for a ${w?'loss':'win'}.</div>
     </div>`; };
-  return `<div class="sec ppb-sec">
-    <div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">projected on the B&amp;C Sportsbook's odds</span></div>
-    <div class="ppb-two">${W?bracket(W):''}${L?bracket(L):''}</div>
-  </div>`;
+  return `<div class="sec-head"><i class="fa fa-route"></i>Playoff Outcomes<span class="badge-info">projected on the B&amp;C Sportsbook's odds</span></div>
+    <div class="ppb-two">${W?bracket(W):''}${L?bracket(L):''}</div>`;
+}
+/* ── THE PLAYOFFS PUT THE BRACKETS FIRST (user 12-15) ────────────────────────
+   "playoff outcomes and the first schedule section that shows the whole
+   schedule can be swapped". From the first playoff week the projected brackets
+   are a section of their own above the schedule, outside #sched-body because
+   the team picker belongs to the schedule and stays with it. Nothing to show
+   takes the section away, so the rest of the year the schedule is first. */
+function schedTop(html){
+  const page=document.getElementById('page-week'); if(!page) return;
+  let top=document.getElementById('sched-top');
+  if(!html){ if(top) top.remove(); return; }
+  if(!top){
+    top=document.createElement('div'); top.id='sched-top'; top.className='sec ppb-sec';
+    page.insertBefore(top,page.firstChild);
+  }
+  swapHTML(top,html);
 }
 function playoffOutcomesHTML(owner){
-  /* the playoffs on: the brackets, projected (poProjBracketsHTML) */
-  const si=schedSeason(); if(si&&si.post) return poProjBracketsHTML(String(si.season));
   const d=playoffOutlook();
   if(!owner||!d||d.final||!d.hasOdds) return '';
   const wk=Number(d.week)||0, re=Number(d.regEnd)||14;
@@ -13698,6 +13710,7 @@ function renderSchedule(){
   const owner=_ownerMap[Number(_schedTeam)];
   /* a finished season shows what actually happened rather than a projection */
   const done=schedSeason();
+  schedTop(done.post?poProjBracketsHTML(String(done.season)):'');
   if(done.complete){ el.innerHTML=schedResultsHTML(owner); return; }
   /* ── THE PLAYOFFS ARE STILL THE SCHEDULE (user 12-15) ──────────────────────
      Once the regular season is over a team can have nothing left to price --
@@ -13705,8 +13718,10 @@ function renderSchedule(){
      at "no unplayed games", taking every section under the table with it. From
      the first playoff week the page keeps the whole season instead: every game
      played, the playoff games still to come, a Bye for a week with no game that
-     counts, and every section below in its finished form. All of it keys off
-     the league's regEnd (schedSeason's post), so next season does it by itself. */
+     counts, and strength of schedule in its finished form. Playoff Outcomes is
+     the brackets, above the schedule (schedTop), and Playoff Field is gone: the
+     field is set. All of it keys off the league's regEnd (schedSeason's post),
+     so next season does it by itself. */
   const post=!!done.post;
   let d=owner?schedRows(owner):null;
   if(!post&&(!d||!d.rows.length)){
@@ -13761,9 +13776,8 @@ function renderSchedule(){
       </div>
       <div class="sch-detail" data-season="${d.info.season}"></div>`).join('')}</div>
     ${schedProjHTML(owner,d)}
-    ${''/* from the first playoff week, Playoff Outcomes draws the brackets instead (user 12-15) */}${post?'':schedBracketsHTML()}
-    ${playoffOutcomesHTML(owner)}
-    ${playoffOutlookHTML()}
+    ${''/* from the first playoff week the projected brackets stand above this section (schedTop) instead (user 12-15) */}${post?''
+      :schedBracketsHTML()+playoffOutcomesHTML(owner)+playoffOutlookHTML()}
     ${pollSosHTML(owner)}
     <div class="sch-note">Win probability comes from the same power ratings the B&C Sportsbook prices with.</div>`;
   imgsBack(el,_crests);
@@ -13801,7 +13815,8 @@ function schedResultsHTML(owner){
       <span class="r">Score</span><span class="r">Margin</span>
     </div>
     <div class="sch-list">${rows}</div>
-    ${playoffOutlookHTML()}
+    ${''/* hidden from the first playoff week (user 12-15), so it does not come back when that season's final is in */}${
+      String(info.season)===String(ALL_SEASONS[ALL_SEASONS.length-1])?'':playoffOutlookHTML()}
     <div class="sch-note">Final results for ${info.season}, taken from the league's own scoreboard.${
       d.dead?` ${d.dead} postseason game${d.dead===1?'':'s'} had nothing riding on ${d.dead===1?'it':'them'} — shown, but left out of the record and the points.`:''}</div>`;
 }
