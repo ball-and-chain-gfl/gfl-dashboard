@@ -53,6 +53,8 @@ jobs:
         run: node scripts/test-livekeep.mjs
       - name: the playoffs turn over by themselves
         run: node scripts/test-postseason.mjs
+      - name: the season bets become playoff bets
+        run: node scripts/test-playoff-bets.mjs
       - name: the slate as the league has it
         run: node scripts/test-pickslate.mjs
       - name: the social feed

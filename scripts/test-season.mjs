@@ -39,6 +39,9 @@ function grab(startsWith) {
 const parts = [
   grab('function nflSeasonYear(){'),
   grab('function sbSeason(){'),
+  grab('function poSeasonDone(season){'),
+  grab('function poFinalWeek(season){'),
+  grab('const sbPoMk='),
   grab('const weekDecided='),
   grab('const weekScored='),
   grab('function weeksOf(schedule){'),
@@ -123,6 +126,13 @@ console.log('\n1. the book prices the season being played');
   eq('week 14 done, no bracket yet — still 2026', at({ 2026: season(14, false) }), '2026');
   eq('bracket published, unplayed — still 2026',  at({ 2026: season(14, true) }), '2026');
   eq('one playoff round in — still 2026',         at({ 2026: season(15, true) }), '2026');
+  /* ESPN draws the rounds one at a time, so on the Sunday of week 15 every
+     fixture that exists has points on it, and the answer used to be 2027 until
+     week 16 was drawn. The same on the Sunday of the final. */
+  const upTo = (n, s) => ({ ...s, schedule: s.schedule.filter(m => m.matchupPeriodId <= n) });
+  eq('week 15 all scored, week 16 not drawn — still 2026', at({ 2026: upTo(15, season(14, true, 15)) }), '2026');
+  eq('week 15 closed, week 16 not drawn — still 2026',     at({ 2026: upTo(15, season(15, true)) }), '2026');
+  eq('the final being played — still 2026',                at({ 2026: season(16, true, 17) }), '2026');
 }
 
 console.log('\n2. and moves on only once the season is actually over');

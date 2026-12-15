@@ -26,6 +26,7 @@ const parts=[
   grab('const CASHOUT_HOLD='),
   grab('const CASHOUT_MIN='),
   grab('const betWeekInPlay='),
+  grab('const sbPoMk='),
   grab('function betInPlay(b){'),
   grab('function betSeasonInPlay(season){'),
   grab('function betCashOut(b){'),
@@ -79,6 +80,7 @@ const nflWeekBegun=()=>_KICKED;
 const liveWeekInfo=()=>({week:2});
 let _liveInfo=null;
 const betLegProb=()=>0.5;
+const invLocked=()=>_KICKED;      /* the season board's own shut window */
 ${parts.join('\n')}
 return {
   set(b,me,wk,started,kicked){ _bets=b; _me=me; _WEEK=wk; _STARTED=started;
@@ -242,11 +244,21 @@ console.log('\n4b. and nobody new can be asked in either');
      testing the season here would kill futures invitations from the first
      kickoff of September through to February. betLegWeek is stubbed to 2 for
      every leg above; null is what a season market answers. */
-  const futures=B({id:'fut',owner:'bfl',wk:'W2',stake:200,legs:[{mk:'champ'}]});
+  const futures=B({id:'fut',owner:'bfl',wk:'W2',stake:200,legs:[{mk:'playoffs'}]});
   api.setLegWeek(null);
   api.set([futures],ME,'W2',true,true);
   eq('a season future is not in play just because a week is', api.betInPlay(futures), false);
   eq('so it can still be opened up',                          api.canInviteOn(futures), true);
+  /* The league's winner and loser are the exception (user 12-15): a playoff
+     week puts teams out, so from its kickoff until it is over the ticket can be
+     neither joined nor sold back at the price from before it. */
+  ['champ','last'].forEach(mk=>{
+    const t=B({id:'po',owner:'bfl',wk:'W2',stake:200,payout:800,legs:[{mk}]});
+    api.set([t],ME,'W2',true,true);
+    eq(mk+': in play while the week is',        [api.betInPlay(t),api.canInviteOn(t),api.betCashOut(t).ok], [true,false,false]);
+    api.set([t],ME,'W2',true,false);
+    eq(mk+': between weeks it can be sold back', [api.betInPlay(t),api.betCashOut(t).ok,api.betCashOut(t).full], [false,true,false]);
+  });
   api.setLegWeek(2);
 }
 

@@ -65,6 +65,18 @@ const parts = [
   grab('function weekOver(byWeek,w){'),
   grab('function betLegWeek('),
   grab('function betWeekResult(leg,season,wk){'),
+  /* the league's winner and loser, graded off the brackets (poAlive), and the
+     end of the regular season, which is what every other season bet waits for */
+  grab('const pkPairKey='),
+  grab('function poSeedTable(season){'),
+  grab('function pkSeeds(season){'),
+  grab('function pkPlayoffFiller(season,wk){'),
+  grab('function poRegOver(season){'),
+  grab('function poFillerOf(season,week){'),
+  grab('function poAlive(season,week){'),
+  grab('function poFinalWeek(season){'),
+  grab('const sbPoMk='),
+  grab('function poBetResult(mk,owner,season){'),
   grab('function betLegResult(leg,season){'),
   /* And sbFinalsStamp, which sbFinals calls on its first line. Left out, every
      season future threw "sbFinalsStamp is not defined" and the run exited 1

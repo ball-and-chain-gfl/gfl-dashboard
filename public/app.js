@@ -13648,6 +13648,23 @@ function poProjBracket(season,kind){
     .sort((x,y)=>y.v-x.v||x.seed-y.seed);
   return {kind,rounds,shares,done:rounds.every(r=>r.games.every(g=>g.settled))};
 }
+/* ── WHO WINS THE LEAGUE AND WHO LOSES IT, OFF THE SHARES (user 12-15) ───────
+   "the season bets in the sports book need to be converted to playoff style
+   bets. (winner and loser odds should be calculated based off these win
+   shares)". A share is a team's chance in one game, against everyone it could
+   still meet. Taking the bracket means doing it in every round it has left, so
+   that is the share once per round: three from the first round, two for a team
+   with the bye, one in the final. The field is then brought to one between
+   them, since somebody has to win it. The losers' bracket is the same with the
+   chance to lose. Only teams still in it have a share, so a team that goes out
+   comes off the board by itself. */
+function poTitleOdds(B){
+  if(!B||!B.shares.length) return [];
+  const R=B.rounds.length;
+  const left=id=>R-B.rounds.findIndex(r=>r.games.some(g=>!g.settled&&(g.a.id===id||g.b.id===id)));
+  const raw=B.shares.map(x=>Math.pow(x.v,left(x.id))), tot=raw.reduce((a,b)=>a+b,0)||1;
+  return B.shares.map((x,i)=>({id:x.id,owner:x.owner,p:raw[i]/tot}));
+}
 const poShareTxt=v=>(v>=1?v.toFixed(3):v.toFixed(3).replace(/^0/,''));
 function poProjBracketsHTML(season){
   const W=poProjBracket(season,'w'), L=poProjBracket(season,'l');
@@ -14295,10 +14312,11 @@ function sbSeason(){
        season — 2026 currently carries weeks 1-14 and nothing else — so
        "everything scored" on its own is true the moment week 14 finishes, with
        three weeks still to come. */
-    const regEnd=Number(meta.regEnd)||14;
-    const post=games.filter(m=>(Number(m.matchupPeriodId)||0)>regEnd);
-    const over=games.every(scored)&&post.length>0;
-    return over?Number(y)+1:Number(y);
+    /* And the rounds arrive one at a time. With only week 15 drawn, every
+       fixture that exists is scored by that Sunday night, and this answered
+       2027 until ESPN drew week 16 -- so the question is the one the rest of
+       the site asks: is the last round over (poSeasonDone). */
+    return poSeasonDone(y)?Number(y)+1:Number(y);
   }
   return Number(ALL_SEASONS[ALL_SEASONS.length-1])+1;
 }
@@ -15482,8 +15500,14 @@ function sbBuild(){
      ratings (schedPower). So the ratings are handed out from _sbBuilding while
      that runs, rather than a second build starting inside this one. */
   _sbBuilding={rows,groups:{season:[]},season:sbSeason(),games:GAMES,spots,stamp};
-  let fut=null;
-  try{ fut=sbFuturesSim(rows,spots); }catch(e){ fut=null; }
+  let fut=null, post=null;
+  try{
+    /* the regular season over, there is nothing left of it to bet: the league's
+       winner and loser take the board until the title game is */
+    const y=String(sbSeason());
+    if(poRegOver(y)) post=['w','l'].map(k=>poTitleOdds(poProjBracket(y,k)));
+    else fut=sbFuturesSim(rows,spots);
+  }catch(e){ fut=null; post=post||(poRegOver(String(sbSeason()))?[[],[]]:null); }
   finally{ _sbBuilding=null; }
   /* how much of each season price the standings get: none until a week is
      over, all of it once the board has its full evidence (four weeks) */
@@ -15524,6 +15548,15 @@ function sbBuild(){
     }).sort((a,b)=>b.fair-a.fair);
     return {key,title,sub,type:'outright',icon:icon||'fa-trophy',picks};
   };
+  if(post){
+    const title=(key,name,icon,field)=>{
+      const on=field.map(x=>({r:rows.find(r=>r.owner===x.owner),p:x.p})).filter(x=>x.r);
+      return on.length>1?outright(key,`${sbSeason()} ${name}`,'',on.map(x=>x.p),null,icon,on.map(x=>x.r)):null;
+    };
+    const season=[title('champ','League Winner','fa-trophy',post[0]),
+      title('last','League Loser','fa-toilet-paper',post[1])].filter(Boolean);
+    return (_sbCache={rows,groups:{season},season:sbSeason(),games:GAMES,spots,stamp,futures:null});
+  }
   const yesno=(key,title,sub,probs,badge,icon,sim)=>({key,title,sub,type:'yesno',
     icon:icon||'fa-check-double',
     picks:rows.map((r,i)=>{
@@ -15569,11 +15602,11 @@ function sbBuild(){
     }).sort((a,b)=>b.fair-a.fair)});
 
   /* ── FUTURES ──
-     Nothing here is written past the end of the regular season. The
-     championship and First-Time Champion needed a bracket to settle, and the
-     four award markets were decided by a league vote rather than by the data —
-     which meant they could never be graded automatically and sat open forever.
-     They are off the board. */
+     Nothing here is written past the end of the regular season; from then on
+     the league's winner and loser are the board (above). First-Time Champion
+     and the four award markets are gone: the awards were decided by a league
+     vote rather than by the data, which meant they could never be graded
+     automatically and sat open forever. */
   const confs={};
   rows.forEach(r=>{ (confs[r.conf||'League']||(confs[r.conf||'League']=[])).push(r); });
   const confMarkets=Object.entries(confs).filter(([,arr])=>arr.length>1).map(([cname,arr])=>
@@ -26730,7 +26763,10 @@ function betInPlay(b){
   const season=(b&&b.season)||getSeason();
   return ((b&&b.legs)||[]).some(l=>{
     const wk=betLegWeek(l&&l.mk);
-    return wk!=null&&betWeekInPlay(season,wk);
+    /* the league's winner and loser are the other way round: every playoff week
+       puts teams out, so they are in play whenever the board is shut */
+    if(wk==null) return !!l&&sbPoMk(l.mk)&&invLocked();
+    return betWeekInPlay(season,wk);
   });
 }
 /* The only week of a season that can be live is the one on the clock, so a
@@ -26798,6 +26834,7 @@ function betCashOut(b){
     const res=betLegResult(l,season);
     if(res===false) return {ok:false,why:'A leg has already gone down.'};
     const wk=betLegWeek(l.mk);
+    if(wk==null&&sbPoMk(l.mk)&&invLocked()) return {ok:false,why:'The week is under way — ride it out.'};
     /* IN PLAY, not merely scored — see betWeekInPlay. This asked
        betWeekStarted, so a ticket stayed fully withdrawable from the opening
        whistle until the first fantasy point of the week landed. */
@@ -26869,25 +26906,36 @@ async function sbClearSettled(){
 }
 
 /* ── Settling ───────────────────────────────────────────────────────────────
-   A leg is graded only when its market has an answer, and every market on the
-   board is now written against the regular season — so the whole book settles
-   the moment the regular season is final, rather than waiting on a bracket.
+   A leg is graded only when its market has an answer. Everything written
+   against the regular season settles the moment the regular season is final,
+   rather than waiting on a bracket; the league's winner and loser settle off
+   the brackets, a team at a time as each one goes out.
    The retired markets keep their cases below: they can no longer be bet, but a
    slip written before they came off must still be able to settle.
    Returns null for "cannot grade yet", true/false once it can. */
+const sbPoMk=mk=>mk==='champ'||mk==='last';
+/* A bet on the league's winner or loser: false once the team is out of that
+   bracket, true once it is the only one left in it. The same field the winner
+   and loser picks are graded on (poAlive), and the league's own losers'
+   bracket rather than ESPN's final ranks. */
+function poBetResult(mk,owner,season){
+  const left=poAlive(season,poFinalWeek(season)+1); if(!left) return null;
+  const owners=_seasonMeta[season].owners||{}, ids=mk==='champ'?left.champ:left.loser;
+  if(!ids.some(id=>owners[id]===owner)) return false;
+  return ids.length===1?true:null;
+}
 function betLegResult(leg,season){
   /* weekly markets settle off their own scoreboard, not off the season finals */
   const wk=betLegWeek(leg.mk);
   if(wk!=null) return betWeekResult(leg,season,wk);
   const [ownerRaw,side]=String(leg.pick).split(':');
   const owner=ownerRaw;
+  if(sbPoMk(leg.mk)) return poBetResult(leg.mk,owner,season);
   const fin=sbFinals(season); if(!fin) return null;
   const num=v=>typeof v==='number'&&isFinite(v)?v:null;
   const line=(()=>{const m=/(?:Over|Under)\s+([\d.]+)/.exec(leg.pickLabel||'');return m?Number(m[1]):null;})();
   const ou=(val,over)=>{const v=num(val);if(v==null||line==null)return null;if(v===line)return 'push';return over?v>line:v<line;};
   switch(leg.mk){
-    case 'champ':     return fin.champ==null?null:fin.champ===owner;
-    case 'last':      return fin.last==null?null:fin.last===owner;
     case 'firstring': return fin.champ==null?null:fin.champ===owner;
     case 'playoffs':  return fin.playoff==null?null:(fin.playoff.includes(owner)===(side==='yes'));
     case 'mostpf':    return fin.mostPf==null?null:fin.mostPf===owner;
@@ -26908,10 +26956,12 @@ function betLegResult(leg,season){
   }
 }
 /* Everything a season's markets can be graded against, or null while the
-   season is still running. Built from the schedule rather than from standings
-   fields, and capped at regEnd, because every line in this book is written
-   against the regular season. A season counts as decided once a team carries
-   rankCalculatedFinal 1. */
+   regular season is still running. Built from the schedule rather than from
+   standings fields, and capped at regEnd, because every line it grades is
+   written against the regular season -- so it is ready when that is over
+   (poRegOver). It used to wait for a team to carry rankCalculatedFinal 1, which
+   is the end of the playoffs, and held nine finished tickets open for three
+   weeks in 2026. The champion is the one field that still waits for that. */
 const _finalsCache={};
 /* How far along a season is, in one string. The cache is stamped with it so
    that "this season is not decided yet" is remembered only for as long as it
@@ -26923,7 +26973,10 @@ function sbFinalsStamp(meta){
   const scored=(meta.schedule||[]).filter(m=>m.home&&m.away
     &&((m.home.totalPoints||0)>0||(m.away.totalPoints||0)>0)).length;
   const ranked=Object.keys(T).filter(id=>(T[id].rank||0)>0).length;
-  return scored+'|'+ranked+'|'+Object.keys(T).length;
+  /* and how many ESPN has closed: the last week of the regular season has every
+     point on it before it is over */
+  const closed=(meta.schedule||[]).filter(m=>m.home&&m.away&&weekDecided(m)).length;
+  return scored+'|'+closed+'|'+ranked+'|'+Object.keys(T).length;
 }
 function sbFinals(season){
   const meta=_seasonMeta[season];
@@ -26935,8 +26988,7 @@ function sbFinals(season){
   const owners=meta.owners||{}, T=meta.teams||{}, regEnd=regEndOf(season);
   const ids=Object.keys(T);
   const champId=ids.find(id=>T[id].rank===1);
-  if(!ids.length||champId==null) return keep(null);
-  const lastId=ids.reduce((a,b)=>(T[b].rank||0)>(T[a].rank||0)?b:a,ids[0]);
+  if(!ids.length||(champId==null&&!poRegOver(season))) return keep(null);
 
   const rec={}; ids.forEach(id=>rec[id]={w:0,g:0,pf:0,pa:0,hi:0,o150:0,u80:0});
   (meta.schedule||[]).forEach(m=>{
@@ -26970,7 +27022,7 @@ function sbFinals(season){
   Object.keys(conf).forEach(c=>{conf[c]=own(conf[c]);});
 
   return keep({
-    champ:own(champId), last:own(lastId), playoff, confWinners:conf,
+    champ:champId==null?null:own(champId), playoff, confWinners:conf,
     wins:map(r=>r.w), pf:map(r=>r.pf), pa:map(r=>r.pa),
     mostPf:best(r=>r.pf,(a,b)=>a>b), fewPf:best(r=>r.pf,(a,b)=>a<b),
     mostPa:best(r=>r.pa,(a,b)=>a>b), highWeek:best(r=>r.hi,(a,b)=>a>b),
@@ -27003,6 +27055,13 @@ const SB_GROUPS=[
   {k:'invest',label:'Investments',icon:'fa-chart-line'},
   {k:'social',label:'Social',icon:'fa-users'},
 ];
+/* What the tabs say today. Season is Playoffs once the regular season is over,
+   and Coins is off the row for as long as the coin market is suspended (user
+   12-15: "we can also hide the coins for now"); INV_COINS_SUSPENDED brings
+   both the trading and the tab back. */
+const sbGroups=()=>{ const po=poRegOver(String(sbSeason()));
+  return SB_GROUPS.filter(g=>g.k!=='coins'||!INV_COINS_SUSPENDED)
+    .map(g=>g.k==='season'&&po?{...g,label:'Playoffs'}:g); };
 function sbAvatar(owner,size){
   const fr=_franchises.find(f=>f.owner===owner);
   return fr?avatarCore(fr.name,fr.teamId||0,proxyLogo(fr.logo),size||24,7):'';
@@ -27230,7 +27289,7 @@ function sbMarketHTML(m){
    view the sportsbook now lands on, and a closed bar as the answer to "what is
    on this week" is a tap in front of the only thing anybody came for. Every
    other market still starts shut. */
-let _sbOpenMk={'wk-board':true};
+let _sbOpenMk={'wk-board':true,champ:true,last:true};
 /* Toggles the class in place rather than repainting the board. Re-rendering
    destroyed the panel and built a new one, so there was nothing left to
    transition — the fold snapped open however it was styled. */
@@ -28374,6 +28433,14 @@ function sbConflict(mk,pick){
     const same=_slip.find(x=>x.mk===other&&x.pick.split(':')[0]===team);
     if(same) return {leg:same,why:'One team\'s moneyline and spread cannot share a ticket — pick one.'};
   }
+  /* A team cannot win the league without winning its game, or lose it without
+     losing it. So a title and that same team's moneyline or spread are one
+     outcome told twice, or two that cannot both happen, and neither is a
+     parlay -- the same ruling as a moneyline with its own spread (mlspClash). */
+  if(sbPoMk(mk)||/-(ml|sp)$/.test(mk)){
+    const clash=_slip.find(x=>sbPoMk(mk)?/-(ml|sp)$/.test(x.mk)&&sbSameGame(x.mk,team):sbPoMk(x.mk)&&sbSameGame(mk,x.pick));
+    if(clash) return {leg:clash,why:'A team\'s playoff bet and its own game cannot share a ticket — pick one.'};
+  }
   // an outright can only be won by one entrant — season or week
   const m=sbAllMarkets().find(x=>x.key===mk);
   if(m&&m.type==='outright'){
@@ -28445,7 +28512,7 @@ function sbPick(mk,mkLabel,pick,pickLabel,odds){
   if(shut){
     _sbNote=shut==='short'?'That one is off the board — too one-sided to bet.'
       :mkWeek!=null?'Week '+mkWeek+' is under way — those markets are closed. The week ahead is open.'
-      :'The week is under way — season bets are closed until it is over.';
+      :'The week is under way — these bets are closed until it is over.';
     sbSyncButtons(); sbRenderSlip(); return;
   }
   const c=sbConflict(mk,pick);
@@ -30136,7 +30203,7 @@ function renderBookInner(){
   /* A row of words with the live one underlined, the way a sportsbook app
      does it -- rather than four filled pills in a two-by-two block, which
      read as four more buttons on a page already made of buttons. */
-  const tabs=SB_GROUPS.map(g=>`<button class="sb-utab${_sbView===g.k?' on':''}" data-view="${g.k}"
+  const tabs=sbGroups().map(g=>`<button class="sb-utab${_sbView===g.k?' on':''}" data-view="${g.k}"
     role="tab" aria-selected="${_sbView===g.k}" onclick="sbSetView('${g.k}')">${g.label}</button>`).join('');
   const board=_sbView==='coins'?invCoinsHTML()
     :_sbView==='week'?sbWeekHTML()
