@@ -161,8 +161,10 @@ http.createServer(async (req, res) => {
   let p = decodeURIComponent(u.pathname);
   if (p === '/') p = '/index.html';
   if (p === '/sw.js') return send(res, 404, 'no service worker in the preview');
-  const file = path.normalize(path.join(ROOT, p));
-  if (!file.startsWith(path.normalize(ROOT))) return send(res, 403, 'outside public/');
+  /* GFL_DATA: a rehearsal's season files stand in for the repo's (archive-season.mjs) */
+  const other = process.env.GFL_DATA && p.startsWith('/data/') && path.join(process.env.GFL_DATA, path.normalize(p.slice(5)));
+  const file = other && fs.existsSync(other) ? other : path.normalize(path.join(ROOT, p));
+  if (file !== other && !file.startsWith(path.normalize(ROOT))) return send(res, 403, 'outside public/');
   fs.readFile(file, (err, data) => {
     if (err) return send(res, 404, 'not found');
     const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';

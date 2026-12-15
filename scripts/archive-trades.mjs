@@ -42,7 +42,9 @@
  * write is refused. Nothing here is worth losing a league vote over.
  */
 import fs from 'fs';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 import path from 'path';
+import { isLocked } from './lib/locked.mjs';
 import { lifter, assemble } from './lib/lift.mjs';
 
 const BASE = 'https://gfl-dashboard.vercel.app/api/espn';
@@ -190,14 +192,6 @@ async function seasonFinished(season) {
     : { done: true, played };
 }
 
-/* The NFL season a date belongs to — a year runs March to March, so January
-   still belongs to the season that started the previous autumn. Matches
-   nflSeasonYear() in app.js; a January run must look at last year, which is
-   precisely the run that catches a season the moment it ends. */
-function nflSeasonYear(d = new Date()) {
-  return d.getMonth() >= 2 ? d.getFullYear() : d.getFullYear() - 1;
-}
-
 const seasons = only ? [only] : (() => {
   const out = new Set();
   for (const f of fs.readdirSync(OUT)) {
@@ -207,7 +201,8 @@ const seasons = only ? [only] : (() => {
   /* the season being played has no season file and would otherwise never be
      looked at — which is the whole point of running this */
   out.add(String(nflSeasonYear()));
-  return [...out].sort();
+  /* a locked season's record stands */
+  return [...out].filter(y => force || !isLocked(y)).sort();
 })();
 
 let wrote = 0;

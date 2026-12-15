@@ -60,7 +60,7 @@ console.log('1. THE RUNAWAY THAT STARTED THIS: proxyLogo OUT OF THE REAL app.js'
      src.indexOf('.test(url)') > 0);
 
   /* length alone would pass on half a function, so build it and run it */
-  const fn = new Function('const BASE="/api/espn";' + nl + src + nl + 'return proxyLogo;')();
+  const fn = new Function('const BASE="/api/espn"; let _logoFile={};' + nl + src + nl + 'return proxyLogo;')();
   ok('the lifted function builds and is callable', typeof fn === 'function');
   ok('it still rejects something that is not a url', fn('nonsense') === null);
   ok('it still routes an https url through the proxy',

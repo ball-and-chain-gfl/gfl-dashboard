@@ -51,7 +51,9 @@ export default async function handler(req, res) {
     if (cur?.content) {
       try {
         const existing = JSON.parse(Buffer.from(cur.content, 'base64').toString('utf-8'));
-        if (existing.count === payload.count) return res.status(200).json({ committed: false, reason: 'unchanged', count: payload.count });
+        /* the live feed holds two weeks and the saved log the whole season, so a
+           shorter answer never replaces a longer one */
+        if (existing.count >= payload.count) return res.status(200).json({ committed: false, reason: 'unchanged', count: payload.count });
       } catch {}
     }
     const body = {

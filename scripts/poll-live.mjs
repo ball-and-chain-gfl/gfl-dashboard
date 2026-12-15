@@ -267,6 +267,24 @@ async function leagueMeta(season) {
   return _metaSeason === season ? _meta : null;
 }
 
+/* ── THE LAST WHISTLE OF THE SEASON ─────────────────────────────────────────
+   When the league's final week is sealed the season is over, and the record of
+   it starts here rather than whenever a schedule next happens to fire. Once a
+   run; the save itself decides what is ready and is safe to start twice. */
+let _seasonTold = false;
+async function seasonOver(meta, week) {
+  const last = Math.max(0, ...(meta.schedule || []).filter(m => m.home && m.away).map(m => m.matchupPeriodId || 0));
+  const fin = Number(meta.status?.finalScoringPeriod) || last;
+  if (_seasonTold || DRY || !last || week < Math.max(last, fin)) return;
+  const { GITHUB_TOKEN, GITHUB_REPOSITORY } = process.env;
+  if (!GITHUB_TOKEN || !GITHUB_REPOSITORY) return;
+  const r = await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/archive-season.yml/dispatches`, {
+    method: 'POST', headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' },
+    body: JSON.stringify({ ref: 'main' }) }).catch(() => null);
+  _seasonTold = !!(r && r.ok);
+  console.log(`the season is over — ${_seasonTold ? 'saving it now' : 'could not start the save (' + (r ? r.status : 'no answer') + '), the rollover will'}`);
+}
+
 async function once() {
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
@@ -285,7 +303,11 @@ async function once() {
   }
   if (!state.anyLive && FORCE) console.log(`${stamp}  FORCE: running with nothing live`);
 
-  const season = String(state.season || nflSeasonYear());
+  const season = String(nflSeasonYear());
+  /* the NFL is on to its next year and the site is not, until somebody turns it */
+  if (state.season && String(state.season) !== season) {
+    console.log(`${stamp}  the NFL is on ${state.season}, the site on ${season} — nothing to poll`); return 'idle';
+  }
   const meta = await leagueMeta(season);
   if (!meta) { console.log(`${stamp}  league data unavailable — skipping`); return 'skip'; }
 
@@ -321,6 +343,7 @@ async function once() {
 
   /* a sealed week is finished: nothing more is written to it */
   if (_final) {
+    if (!state.anyLive && slateOver && Number(state.week) === Number(week)) await seasonOver(meta, week);
     console.log(`${stamp}  ${key} is sealed — nothing to record`); return 'sealed';
   }
   /* anything the document has lost since this run (or the backup) last saw it
@@ -352,6 +375,7 @@ async function once() {
     const ok = await saveSeries(key, series, t);
     if (ok) { _backupAt[key] = 0; await keep(key, series); }   // the sealed week, backed up at once
     console.log(`${stamp}  ${key}: last game final — ${n} results sealed — ${ok ? 'written' : 'WRITE FAILED'}`);
+    if (ok) await seasonOver(meta, week);
     return ok ? 'sealed' : 'failed';
   }
 

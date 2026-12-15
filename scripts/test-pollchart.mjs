@@ -34,7 +34,7 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)), [
   'function pollChartHTML(){',
 ], ['pollChartHTML', 'pollRampColor', 'pollSeasonWeeks', 'pollColor', 'pollRankNow',
     'POLL_RAMP', 'POLL_WEEKS_MAX', 'setUp', 'setLogo', 'pollLogoOf'], `
-let _polls={weeks:{}}, _teams=[], _franchises=[], _ownerMap={};
+let _logoFile={}; let _polls={weeks:{}}, _teams=[], _franchises=[], _ownerMap={};
 let _cpRows=null;                 /* no ballots here: archive-only behaviour */
 let _seasonMeta={}; const ALL_SEASONS=['2026'];
 /* orders: {week: [teamId,...] best first}. regEnd is the regular season

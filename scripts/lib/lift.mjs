@@ -204,3 +204,12 @@ export function assemble(grab, names, exports, prelude = '') {
   const body = names.map(n => grab(n)).join(NL);
   return new Function(prelude + NL + body + NL + 'return { ' + exports.join(', ') + ' };')();
 }
+
+/* THE LEAGUE'S CLOCK, RUNNING. The page stops its clock when a season ends
+   (leagueNow, newsNow, seasonShut in app.js). Code cut out of it without those
+   three gets a season in progress: the time is the time, and nothing is shut.
+   A script that has to know better cuts the real ones out too, and its own copy
+   is the one its code then sees. */
+globalThis.leagueNow ??= (t = Date.now()) => t;
+globalThis.newsNow ??= () => Date.now();
+globalThis.seasonShut ??= () => false;

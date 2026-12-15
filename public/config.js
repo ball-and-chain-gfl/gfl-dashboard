@@ -7,6 +7,7 @@
    WHAT IS IN HERE, AND HOW OFTEN IT WANTS TOUCHING:
 
      punishment    weekly — which punishment is on, and the season schedule
+     season        once a year, in August — the season the site is on
      excludeTeams  rarely — franchises to leave out of all-time tables
      notifications never — a testing switch
      bucksStart    once a season — the league's pay day
@@ -33,6 +34,21 @@
    instructions would have edited, redeployed and seen nothing change.
 ============================================================================ */
 window.GFL_CONFIG = {
+  /* ── THE SEASON THE SITE IS ON ─────────────────────────────────────────────
+     Nothing turns this but a person. When the last game is over the site stops
+     where it is, with the whole season still there to read, and the weekly jobs
+     stand down once the season's record is locked (public/data/record-<year>).
+
+     TO START THE NEXT ONE, in August, once ESPN has its schedule:
+       1. season, below
+       2. bucksStart, eggStart and tradeDeadlineWeek in this file, and the
+          punishment schedule
+       3. BK_DAILY in app.js, the first daily week and its Tuesday
+       4. on GitHub, Actions: turn any workflow back on that GitHub has paused
+          for lack of activity
+       5. bump CACHE in sw.js and push */
+  season: 2026,
+
   excludeTeams: ["who gibbs", "wafflestomp", "bozeman", "simptown"],
 
 

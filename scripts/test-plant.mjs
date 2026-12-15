@@ -121,6 +121,7 @@ const DAY = 24 * 3600 * 1000;
    subtraction up. */
 const harness = `
 const TEST_PROFILE='test';
+const leagueNow=(t=Date.now())=>t, newsNow=()=>Date.now(), seasonShut=()=>false;
 let _CFG={plantTestMinutes:0, plantRevivalFee:20};
 let _me={k1:'me'};
 let _bkScope=null;

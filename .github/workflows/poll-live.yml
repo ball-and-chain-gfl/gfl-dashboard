@@ -92,6 +92,12 @@ on:
         required: false
         default: 'false'
 
+# It reads the repo, and may start one other workflow: the season record, at the
+# last whistle of the season.
+permissions:
+  contents: read
+  actions: write
+
 # One poller at a time. Two runs reading the same document and writing it back
 # would each miss what the other had just added.
 concurrency:
@@ -114,4 +120,5 @@ jobs:
           # rest. A manual run polls once unless it is given a length.
           LOOP: ${{ github.event.inputs.loop || '18000' }}
           FORCE: ${{ github.event.inputs.force == 'true' && '1' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/poll-live.mjs

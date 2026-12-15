@@ -37,6 +37,7 @@ function grab(startsWith) {
 }
 
 const parts = [
+  'const _CFG={};',                       /* nothing set: the calendar answers */
   grab('function nflSeasonYear(){'),
   grab('function sbSeason(){'),
   grab('function poSeasonDone(season){'),

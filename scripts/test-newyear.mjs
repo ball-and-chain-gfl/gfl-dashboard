@@ -18,7 +18,7 @@
  */
 import fs from 'fs';
 import { lifter, assemble } from './lib/lift.mjs';
-import { nflSeasonYear } from './lib/nfl-season.mjs';
+import { calendarSeason } from './lib/nfl-season.mjs';
 
 const NL = String.fromCharCode(10);
 let pass = 0, fail = 0;
@@ -59,7 +59,7 @@ ok('and in January', await asks('2027-01-02T18:00:00Z', '2025'), 'history');
 ok('next season in the autumn is live', await asks('2027-09-10T15:00:00Z', '2027'), 'live');
 
 head('the jobs');
-const y = s => nflSeasonYear(new Date(s));
+const y = s => calendarSeason(new Date(s));
 ok('December, January, February are one season', [y('2026-12-29T10:00:00Z'), y('2027-01-05T10:00:00Z'), y('2027-02-20T10:00:00Z')], [2026, 2026, 2026]);
 ok('September is the new one', y('2027-09-14T10:00:00Z'), 2027);
 for (const f of ['scripts/archive-week.mjs', 'scripts/archive-poll.mjs', 'scripts/archive-charts.mjs', 'scripts/poll-live.mjs'])

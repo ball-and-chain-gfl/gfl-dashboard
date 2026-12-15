@@ -18,15 +18,14 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { isLocked } from './lib/locked.mjs';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 
 const BASE = process.env.GFL_BASE || 'https://gfl-dashboard.vercel.app/api/espn';
 const OUT  = path.resolve('public/data');
 
-const nflSeasonYear = () => {
-  const d = new Date();
-  return d.getUTCMonth() >= 2 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
-};
 const season = String(process.argv[2] || nflSeasonYear());
+if (isLocked(season)) { console.log(`${season} – locked, the record stands`); process.exit(0); }
 
 /* ESPN'S STATUS IS A COMPOUND STRING, AND AN EXACT MATCH MISSES MOST OF THEM.
    This was a Set and `FAILED.has(status)`, which catches "FAILED" and lets

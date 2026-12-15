@@ -48,7 +48,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # a season already locked needs none of this, until the next one is opened
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      open: ${{ steps.season.outputs.open }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: season
+        run: node scripts/season-open.mjs | tee -a "$GITHUB_OUTPUT"
+
   rollover:
+    needs: gate
+    if: needs.gate.outputs.open == 'yes' || github.event.inputs.season
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +107,14 @@ jobs:
       - name: Archive trades
         run: node scripts/archive-trades.mjs ${{ github.event.inputs.season }}
 
+      # On the Tuesday after the title game, everything above has just run and
+      # ESPN has just closed the last week: the season goes on file here. Every
+      # other week it says the season is not over, and does nothing.
+      - name: Save the season, if it is over
+        id: season
+        continue-on-error: true
+        run: node scripts/archive-season.mjs ${{ github.event.inputs.season }}
+
       # Hot Takes last one week. The page already shows only this week's; this
       # clears last week's out of Firestore. Nothing downstream depends on it.
       - name: Wipe last week's Hot Takes
@@ -123,9 +143,10 @@ jobs:
           exit 1
 
       - name: Report a step that failed
-        if: steps.week.outcome == 'failure' || steps.poll.outcome == 'failure' || steps.tx.outcome == 'failure'
+        if: steps.week.outcome == 'failure' || steps.poll.outcome == 'failure' || steps.tx.outcome == 'failure' || steps.season.outcome == 'failure'
         run: |
           echo "archive-week: ${{ steps.week.outcome }}"
           echo "archive-poll: ${{ steps.poll.outcome }}"
           echo "archive-transactions: ${{ steps.tx.outcome }}"
+          echo "archive-season: ${{ steps.season.outcome }}"
           exit 1

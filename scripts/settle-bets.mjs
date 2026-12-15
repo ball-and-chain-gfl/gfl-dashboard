@@ -26,6 +26,7 @@
  *   DRY_RUN=1 node scripts/settle-bets.mjs  # grade and report, write nothing
  */
 import fs from 'fs';
+import { nflSeasonYear } from './lib/nfl-season.mjs';
 import { closeLapsedInvites, weekBegunVia } from './lib/close-invites.mjs';
 
 const BASE = process.env.GFL_BASE || 'https://gfl-dashboard.vercel.app/api/espn';
@@ -101,6 +102,7 @@ const parts = [
 ];
 
 const api = new Function(`
+const _CFG={};
 let _seasonMeta={}, _lineups={}, _finalsCache={};
 const loadLineups=()=>{};                 /* already in hand; nothing to fetch */
 ${parts.join('\n')}
@@ -118,10 +120,6 @@ const cfgNum = k => {
 };
 const RESET_BEFORE = cfgNum('betsResetBefore');
 
-const nflSeasonYear = () => {
-  const d = new Date();
-  return d.getUTCMonth() >= 2 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
-};
 const season = String(process.argv[2] || nflSeasonYear());
 
 const get = async (q) => {

@@ -15,16 +15,29 @@ data in git before it disappears.
 
 ## How snapshots happen
 
-**Automatic:** a Vercel cron job hits `/api/archive` every Tuesday. If a
-`GITHUB_TOKEN` env var (repo Contents read/write) is configured in Vercel, it
-commits `transactions-<year>.json` to this folder whenever the transaction
-count changes. Set it up once and every season is preserved by week 17
-without touching anything.
+The "Archive transactions" workflow on GitHub runs twice a week and again in the
+Tuesday rollover (scripts/archive-transactions.mjs). It asks ESPN for every week
+of the season, one at a time, which is how ESPN serves the log.
 
-**Manual fallback:** open
-`https://gfl-dashboard.vercel.app/api/archive?seasonId=<year>` in a browser,
-save the JSON as `public/data/transactions-<year>.json`, commit, and push.
-Do this before the season ends (by week 17) if the cron/token isn't set up.
+## record-<season>.json — the season, locked
+
+From 2026 a season writes itself down when it ends. Nobody has to run anything.
+
+1. **The last whistle.** `poll-live` starts the "Season record" workflow
+   (archive-season.yml): the waiver log with every losing bid, trades and votes,
+   everyone's picks and bets, team logos.
+2. **ESPN closes the week**, hours later. The Tuesday rollover adds the rest:
+   schedule, scores, standings, draft, lineups, player scores, and the Coaching
+   Metric (`cm-`) and leaderboards (`final-`) exactly as the site shows them.
+3. **A week after the whistle**, stat corrections in, it locks. `record-<season>.json`
+   holds a fingerprint of every file, `scripts/test-record.mjs` checks them on
+   every push, and no job writes to that season again.
+
+Sign-in details are never copied here. Awards are still added to `awards.json`
+by hand once the league has voted.
+
+The site then stays on that season, wiping nothing, until `season` in
+public/config.js is turned by hand. The steps are written beside it.
 
 ## weekly-<season>.json — archived by scripts/archive-season.mjs
 

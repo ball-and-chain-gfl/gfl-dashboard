@@ -189,7 +189,7 @@ const src = fs.readFileSync(appUrl, 'utf8');
 ok('weeks before the daily drop still owe their weekly five',
   src.includes('if(String(bkLeagueSeason())===BK_DAILY.season&&w>=BK_DAILY.week) continue;   // daily: bkDailyCalls'), true);
 ok('the weekly set is not built, and no key written for it, in a daily week',
-  src.includes('function bkQuestions(){\n  if(bkDailyAt()) return [];') || src.includes('function bkQuestions(){\r\n  if(bkDailyAt()) return [];'), true);
+  src.includes('function bkQuestions(){\n  if(bkDailyAt()||seasonShut()) return [];') || src.includes('function bkQuestions(){\r\n  if(bkDailyAt()||seasonShut()) return [];'), true);
 ok('the daily drop counts toward Ball Knowledge, blanks undoubled',
   /calls\+=dq\.calls\+dp\.calls;\s*score\+=dq\.missed\+dp\.missed;\s*score\+=calls\*BK_PT\+bkPicksMissed\(p\);/.test(src), true);
 ok('the eight kinds: the six there were, then boom and boof',

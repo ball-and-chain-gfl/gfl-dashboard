@@ -15,10 +15,15 @@
  *   node scripts/wipe-takes.mjs --dry    list what would go, delete nothing
  */
 import { lifter, assemble } from './lib/lift.mjs';
+import { configSeason } from './lib/nfl-season.mjs';
 
 const DRY = process.argv.includes('--dry');
 const grab = lifter(new URL('../public/app.js', import.meta.url));
-const app = assemble(grab, ['const GFL_DB=', 'const TAKES_TZ=', 'function takesWeekKey('], ['GFL_DB', 'takesWeekKey']);
+/* with the league's own clock, so the last week of a season is still this week
+   all winter and its takes stay where they are */
+const app = assemble(grab, ['const GFL_DB=', 'const TAKES_TZ=', 'const BK_TZ=', 'function bkChiParts(', 'function bkChiMs(', 'function nflSeasonYear(){',
+  'let _seasonEnd=', 'function seasonEndAt(', 'const leagueNow=', 'function takesWeekKey('], ['GFL_DB', 'takesWeekKey'],
+  `const _CFG={season:${configSeason()}}, poFinalWeek=()=>17;`);
 const DOCS = `https://firestore.googleapis.com/v1/projects/${app.GFL_DB.project}/databases/(default)/documents/messages`;
 const KEY = `key=${app.GFL_DB.key}`;
 

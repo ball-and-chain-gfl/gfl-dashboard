@@ -64,7 +64,11 @@ let _activeTab='home';
 // NFL season year, so a brand-new season appears on its own (the API simply
 // returns nothing for a year that hasn't started, and it drops out below).
 const SEASON_START=2022;
+/* Turned by hand, in config.season: the site stays on a finished season all
+   winter and spring, and moves on when somebody moves it. The calendar rule
+   under it only answers when nothing is set. */
 function nflSeasonYear(){
+  const set=Number(_CFG.season)||0; if(set) return set;
   const d=new Date();
   // the NFL year rolls over in March; before that we're still in last year's season
   return d.getUTCMonth()>=2 ? d.getUTCFullYear() : d.getUTCFullYear()-1;
@@ -73,6 +77,24 @@ const ALL_SEASONS=(()=>{
   const out=[]; for(let y=SEASON_START;y<=nflSeasonYear();y++) out.push(String(y));
   return out;
 })();
+/* ── AFTER THE LAST GAME, THE LEAGUE'S CLOCK STOPS (user 12-15) ──────────────
+   Nothing is wiped and nothing moves on: no new week, no new board, no plant
+   dying over the winter. The season ends at 6am Central on the Tuesday after
+   its last week, week 1 being the week that starts the day after Labor Day.
+   From then leagueNow() stands at the Monday before, which is the last week's
+   own Monday in every time zone in the country. newsNow() stands a day and a
+   half later, so the last week's results are still on the stack. Both run
+   again the day config.season is turned. */
+let _seasonEnd={};
+function seasonEndAt(y){
+  let last=17; try{ last=poFinalWeek(String(y))||17; }catch(e){}
+  const k=y+':'+last; if(_seasonEnd[k]) return _seasonEnd[k];
+  const labor=1+((8-new Date(Date.UTC(y,8,1)).getUTCDay())%7);
+  return _seasonEnd[k]=bkChiMs(y,9,labor+1+7*last,6);
+}
+const seasonShut=()=>Date.now()>=seasonEndAt(nflSeasonYear());
+const leagueNow=(t=Date.now())=>{ const end=seasonEndAt(nflSeasonYear()); return t>=end?end-12*3600e3:t; };
+const newsNow=()=>Math.min(Date.now(),seasonEndAt(nflSeasonYear())+36*3600e3);
 function refreshSeasonOptions(){
   const sel=document.getElementById('season-select'); if(!sel) return;
   const have=new Set([...sel.options].map(o=>o.value));
@@ -316,6 +338,30 @@ async function fetchPlayerWeekScores(week){
   }catch{return{};}
 }
 
+/* ── A FINISHED SEASON'S COACHING METRIC IS WRITTEN DOWN ──────────────────────
+   From 2026 the final scores and every line under them are saved when the season
+   ends (scripts/archive-season.mjs) and read from the file after that, so a
+   formula changed next year cannot move this one. Only asked for once every game
+   is decided. window.__cmFresh is the save itself, which needs the live sum. */
+const CM_LOCK_FROM=2026, _cmLock={};
+async function cmLocked(season,games){
+  if(Number(season)<CM_LOCK_FROM||(typeof window!=='undefined'&&window.__cmFresh)) return null;
+  if(_cmLock[season]) return _cmLock[season];
+  const g=(games||[]).filter(m=>m&&m.home&&m.away);
+  if(!g.length||!g.every(m=>/^(HOME|AWAY|TIE)$/.test(m.winner||''))) return null;
+  try{
+    const r=await fetch(`/data/cm-${season}.json`); if(!r.ok) return null;
+    const d=await r.json(); if(!d||!d.scores||!d.breakdown) return null;
+    Object.values(d.breakdown).forEach(b=>{ if(b&&b.detail&&Array.isArray(b.detail.txTypes)) b.detail.txTypes=new Set(b.detail.txTypes); });
+    return _cmLock[season]=d;
+  }catch(e){ return null; }
+}
+/* A past season's teams and games come off its own file; ESPN is the fallback. */
+async function seasonFile(season){
+  if(Number(season)>=nflSeasonYear()&&!seasonShut()) return null;
+  try{ const r=await fetch(`/data/season-${season}.json`); const d=r.ok?await r.json():null;
+    return d&&(d.teams||[]).length&&(d.schedule||[]).length?d:null; }catch(e){ return null; }
+}
 // ── OFFICIAL COACHING METRIC RECORDS (archived in /data/cm-official.json) ────
 let _cmOfficialData;
 async function loadCMOfficial(){
@@ -404,9 +450,15 @@ function officialFor(team,entry){
 // All logo URLs are routed through our own /api/espn?type=logo proxy so that
 // hosts which block hotlinking (mystique-api uploads, twimg, etc.) still work.
 // Layered over a colored initials badge as the fallback.
+/* Crests already saved as pictures (scripts/lib/logos.mjs): ESPN drops an upload
+   when its team changes logo, so a past season's address stops answering. */
+let _logoFile={}, _logosReq=null;
+function logosLoad(){ return _logosReq||(_logosReq=fetch('/data/logos.json').then(r=>r.ok?r.json():null).then(d=>{ if(d) _logoFile=d; }).catch(()=>{ _logosReq=null; })); }
 function proxyLogo(url){
   if(!url || !/^https?:\/\//i.test(url)) return null;
-  return `${BASE}?type=logo&url=${encodeURIComponent(url.replace(/^http:\/\//i,'https://'))}`;
+  const u=url.replace(/^http:\/\//i,'https://');
+  if(_logoFile[u]) return `/data/logos/${_logoFile[u]}`;
+  return `${BASE}?type=logo&url=${encodeURIComponent(u)}`;
 }
 function teamInitials(name){
   if(!name) return '?';
@@ -1425,7 +1477,7 @@ async function c2TradesNow(season){
    anything different, and the Coaching Metric repaints if it is the page
    being looked at. */
 async function cmTradesLanded(season){
-  if(season==null||Number(season)<C2_TRADES_FROM) return;
+  if(season==null||Number(season)<C2_TRADES_FROM||_cmLock[season]) return;
   let c=null; try{ c=await fetchSeasonTrades(season); }catch(e){ return; }
   if(String(season)!==String(getSeason())) return;
   const trades=c&&c.trades; if(!trades||!trades.length) return;
@@ -9728,6 +9780,7 @@ const NFL_LIVE_MS=30000;    // something is being played: watch closely
 const NFL_QUIET_MS=120000;  // nothing kicked off: just keep an eye out
 let _nflSig=null,_nflLive=false,_nflSeen=0,_nflGames=null;
 async function nflState(){
+  if(seasonShut()) return null;            // the scoreboard has moved on to another year
   try{
     const r=await fetch(`${BASE}?type=nflstate`,{cache:'no-store'});
     if(!r.ok) return null;
@@ -9756,6 +9809,7 @@ function liveInterval(){
 }
 function liveSchedule(override){
   if(_liveTimer) clearTimeout(_liveTimer);
+  if(seasonShut()) return;                 // nothing left to watch
   const ms=override||liveInterval();
   _liveNext=Date.now()+ms;
   _liveTimer=setTimeout(async()=>{
@@ -11314,7 +11368,7 @@ function plantStageOf(raw,ownerId){
   raw=Number(raw||0);
   if(!raw) return {stage:0,label:PLANT_STAGES[0],fresh:true,revivals:0};
   const step=plantMsFor(ownerId), cycle=PLANT_CYCLE_STEPS*step;
-  const gone=Math.max(0,Date.now()-raw);
+  const gone=Math.max(0,leagueNow()-raw);
   const revivals=Math.floor(gone/cycle);
   const stage=Math.min(PLANT_DRY_STEPS,Math.floor((gone-revivals*cycle)/step));
   return {stage,label:PLANT_STAGES[stage],fresh:false,revivals};
@@ -11327,7 +11381,7 @@ function plantStage(){ return plantStageOf(localStorage.getItem(plantKey()),_me&
    nonsense timestamp cannot spin here either. */
 function plantDeathsIn(t,id,now){
   t=Number(t||0); if(!t) return [];
-  now=now||Date.now();
+  now=now||leagueNow();
   const step=plantMsFor(id), cycle=PLANT_CYCLE_STEPS*step, dry=PLANT_DRY_STEPS*step;
   const out=[];
   for(let i=0;i<PLANT_REPLAY_MAX;i++){
@@ -11355,6 +11409,7 @@ function plantDeathsOf(p){
   return [...new Set(out)].sort((a,b)=>a-b);
 }
 async function waterPlant(){
+  if(seasonShut()) return;
   const now=String(Date.now());
   /* Read the run being ended BEFORE the timestamp moves, or the deaths it
      implies go with it. */
@@ -14368,6 +14423,7 @@ let _sbSlipOpen=false;
 // schedule but nothing played yet, that's it — otherwise it's the year after the
 // last completed season.
 function sbSeason(){
+  if(Number(_CFG.season)) return nflSeasonYear();     // the next one opens by hand
   for(let i=ALL_SEASONS.length-1;i>=0;i--){
     const y=ALL_SEASONS[i], meta=_seasonMeta[y];
     if(!meta||!(meta.schedule||[]).length) continue;
@@ -15072,7 +15128,7 @@ function nflWeekGames(week,season){
   const wk=Number(week)||0, yr=String(season||sbBoardSeason()||'');
   if(!wk||!yr) return null;
   const k=yr+':'+wk;
-  if(_nflWk[k]&&Date.now()-(_nflWkAt[k]||0)<NFL_WK_TTL) return _nflWk[k];
+  if(_nflWk[k]&&(seasonShut()||Date.now()-(_nflWkAt[k]||0)<NFL_WK_TTL)) return _nflWk[k];
   if(!_nflWkBusy[k]){
     _nflWkBusy[k]=true;
     fetch(`${BASE}?type=nflstate&week=${wk}&year=${yr}`,{cache:'no-store'})
@@ -15124,7 +15180,7 @@ const nflWeekLive=(week,season)=>{
    which is the thing that knows. */
 const nflWeekBegun=(week,season)=>{
   const d=nflWeekGames(week,season);
-  if(!d||!Array.isArray(d.games)||!d.games.length) return null;
+  if(!d||!Array.isArray(d.games)||!d.games.length) return seasonShut()?true:null;
   return d.games.some(g=>g&&(g.s==='in'||g.s==='post'));
 };
 /* The other end of the same question: is there any football left in this week.
@@ -15132,7 +15188,7 @@ const nflWeekBegun=(week,season)=>{
    not a no, and the callers treat it as unknown. */
 const nflWeekDone=(week,season)=>{
   const d=nflWeekGames(week,season);
-  if(!d||!Array.isArray(d.games)||!d.games.length) return null;
+  if(!d||!Array.isArray(d.games)||!d.games.length) return seasonShut()?true:null;
   return d.games.every(g=>g&&g.s==='post');
 };
 /* And the one in the middle: football still to come this week with none of it
@@ -17156,7 +17212,7 @@ const eggWindow=(t=Date.now())=>Math.floor((t-eggEpoch())/EGG_MS);
 /* the moment a given window opens, which is what the timer sleeps until */
 const eggWindowAt=w=>eggEpoch()+w*EGG_MS;
 /* is there an egg out there at all? before the hunt opens, no */
-const eggLive=(t=Date.now())=>t>=eggEpoch();
+const eggLive=(t=Date.now())=>t>=eggEpoch()&&!seasonShut();
 /* how long until the next one is hidden — the wait to the epoch before the hunt
    opens, and the wait to the next window once it has */
 const eggNextAt=(t=Date.now())=>eggLive(t)?eggWindowAt(eggWindow(t)+1):eggEpoch();
@@ -17172,6 +17228,7 @@ function eggInText(t=Date.now()){
    hunt opens there is no egg to have missed, so it counts down to the first one
    rather than claiming there is one out there. */
 function eggChip(){
+  if(seasonShut()) return {cls:'got', text:'The hunt is over for the season'};
   if(!eggLive()) return {cls:'soon', text:`First egg in ${eggInText()}`};
   if(eggClaimedNow()) return {cls:'got', text:`You got this one · next in ${eggInText()}`};
   return {cls:'live', text:'One out there'};
@@ -17482,7 +17539,7 @@ function realWeekKey(ts){
 function tueWeekStart(now=new Date()){
   const t=bucksTestMs();
   if(t) return Math.floor(now.getTime()/t)*t;        // fixed-length buckets while testing
-  return realWeekStart(now);
+  return realWeekStart(new Date(leagueNow(+now)));
 }
 function bucksWeekKey(now=new Date()){
   const d=new Date(tueWeekStart(now));
@@ -18507,7 +18564,7 @@ if(typeof document!=='undefined') document.addEventListener('visibilitychange',(
 
 async function sbPlaceBet(){
   if(!_me){ openSignIn(); return; }
-  if(!_slip.length||_betBusy) return;
+  if(!_slip.length||_betBusy||seasonShut()) return;
   /* ── A STAKE IS MONEY, AND MONEY HERE HAS CENTS ───────────────────────────
      This was Math.round, which rounds a stake to a whole dollar AND ROUNDS UP.
      Two ways that went wrong, and the second is the one people saw:
@@ -19348,7 +19405,7 @@ async function bkBack(){
 function bkWeek(){ return Number((_liveInfo||liveWeekInfo()||{}).week)||1; }
 let _bkQCache={key:'',qs:[]};
 function bkQuestions(){
-  if(bkDailyAt()) return [];               // a daily week has its own questions
+  if(bkDailyAt()||seasonShut()) return [];   // a daily week has its own questions; a finished season has none
   const season=bkLeagueSeason(), week=bkWeek();
   /* previewAll is in the key, not only in the build. It answers to who is
      signed in now, so signing into the testing profile — or out of it — has to
@@ -20548,7 +20605,7 @@ async function pkPick(gi,teamId,el){
   renderWeekPicks();
 }
 async function pkSubmit(){
-  if(_pkBusy||pkLocked()) return;
+  if(_pkBusy||pkLocked()||seasonShut()) return;
   const games=pkGames();
   const p=pkSlate(games);
   if(Object.keys(p).length!==games.length) return;
@@ -21922,7 +21979,7 @@ function ntPerfectPicks(out){
     const nm=(_teams.find(x=>x.id===Number(p.teamId||0))||{}).name||p.id;
     /* the stat block says who and how many, which is the whole card — the
        sentence under it was the same two facts in prose */
-    out.push({kind:'perfect', day:ntResultsDay(Date.now()), id:`pp:${season}:${lw.week}:${p.id}`,
+    out.push({kind:'perfect', day:ntResultsDay(newsNow()), id:`pp:${season}:${lw.week}:${p.id}`,
       title:'A perfect slate',
       art:ntStat(_ownerMap[Number(p.teamId||0)],nm,`${nGames} / ${nGames}`,'every game called',lw.week)});
   });
@@ -22238,7 +22295,7 @@ const ntBigHitUntil=st=>realWeekStart(new Date(Number(st)+86400000))+7*86400000;
 function ntBigHits(out){
   if(!_me) return;
   betsNearWant();
-  const season=String(sbSeason()), now=Date.now();
+  const season=String(sbSeason()), now=newsNow();
   const bets=(betsNear()||[]).filter(b=>b&&String(b.season||'')===season
     &&b.owner!==TEST_PROFILE&&betsAfterReset(b));
   const byId={}; bets.forEach(b=>{ byId[b.id]=b; });
@@ -22465,7 +22522,7 @@ const TT_SENT_MS=3000;
 let _ttSentAt=0;
 async function ttSend(oppK1){
   const box=document.getElementById('tt-text');
-  if(!box||!_me||_ttOutBusy) return;
+  if(!box||!_me||_ttOutBusy||seasonShut()) return;
   const text=String(box.value||'').trim().slice(0,240);
   if(!text){ _ttErr='Write something first.'; fcRepaint(); return; }
   _ttOutBusy=true; _ttErr=''; fcRepaint();
@@ -22536,7 +22593,7 @@ const TAKES_MEMO_MS=60*1000;
 function takesWeekKey(now=new Date()){
   const p={};
   new Intl.DateTimeFormat('en-US',{timeZone:TAKES_TZ,year:'numeric',month:'2-digit',day:'2-digit',
-    hour:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(now).forEach(x=>{ p[x.type]=x.value; });
+    hour:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(new Date(leagueNow(+now))).forEach(x=>{ p[x.type]=x.value; });
   const dow={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[p.weekday];
   let back=(dow-2+7)%7;                              // days since Tuesday, in Chicago
   if(dow===2&&Number(p.hour)<6) back=7;              // pre-dawn Tuesday is still last week
@@ -22622,7 +22679,7 @@ function takesAsHTML(){
   return `${logoImg(t.id,'team-logo-sm')}<span>Posting as <b>${takesEsc(t.name)}</b></span>`;
 }
 async function takesPost(){
-  if(!_me||_takesPosting) return;
+  if(!_me||_takesPosting||seasonShut()) return;
   const text=String(_takesDraft||'').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,TAKES_MAX);
   if(!text){ _takesErr='Write a take first.'; renderTakes(); return; }
   const ts=Date.now();
@@ -22695,7 +22752,7 @@ function renderTakes(){
         ? `<div class="ht-feed">${list.map(card).join('')}</div>`
         : `<div class="ht-empty"><i class="fa fa-fire"></i>No takes yet this week. Be the first.</div>`)
     : (_takesErr?head:`<div class="ht-empty"><i class="fa fa-circle-notch fa-spin"></i>Loading this week's takes…</div>`);
-  el.innerHTML=compose+err+feed;
+  el.innerHTML=(seasonShut()?'':compose)+err+feed;
 }
 /* One take: the words, who said it and when, a face to react with (signed in),
    the admin's delete, and the league's reactions underneath. It carries its own
@@ -22712,7 +22769,7 @@ function takesCardHTML(t){
         aria-label="${armed?'Confirm delete':'Delete this take'}">${armed?'Delete':'<i class="fa fa-trash-can"></i>'}</button>`
     : '';
   const open=_takesRxOpen===t.id;
-  const add=_me
+  const add=_me&&!seasonShut()
     ? `<button class="ht-rx-add${open?' on':''}" onclick="takesRxToggle('${id}')" aria-label="React" aria-expanded="${open}">
         <i class="fa-regular fa-face-smile"></i><i class="fa fa-plus"></i></button>`
     : '';
@@ -22756,7 +22813,7 @@ function takesRxHTML(t){
     const n=by[k].length, on=mine===k, names=by[k].map(takesRxName).join(', ');
     const inner=`<span class="ht-rx-e" aria-hidden="true">${e}</span><span class="ht-rx-n">${n}</span>`;
     const tip=`title="${esc(names)}" aria-label="${esc(`${label} ${n}: ${names}`)}"`;
-    return _me
+    return _me&&!seasonShut()
       ? `<button class="ht-rx-chip${on?' on':''}" onclick="takesReact('${id}','${k}')" aria-pressed="${on}" ${tip}>${inner}</button>`
       : `<span class="ht-rx-chip" ${tip}>${inner}</span>`;
   }).join('');
@@ -22778,7 +22835,7 @@ function takesRxToggle(id){
 }
 /* a face from the picker or a chip: yours if it was not, gone if it was */
 function takesReact(id,key){
-  if(!_me||!TAKES_RX_KEYS.has(key)) return;
+  if(!_me||seasonShut()||!TAKES_RX_KEYS.has(key)) return;
   const t=(_takes||[]).find(x=>x.id===id); if(!t) return;
   _takesRxPending.set(id,(takesRxOf(t)[_me.k1]||'')===key?'':key);
   if(_takesRxOpen===id) _takesRxOpen=null;
@@ -24426,7 +24483,7 @@ function ntUpsetBy(ranks,win,lose){
 }
 const NT_RESULTS_MAX=21*24*3600*1000;
 const ntResultsFresh=(season,week)=>
-  Date.now()-ntWeekResultsDay(season,week)<NT_RESULTS_MAX;
+  newsNow()-ntWeekResultsDay(season,week)<NT_RESULTS_MAX;
 
 function ntStandings(out){
   const season=ntSeason(); if(!season) return;
@@ -25431,7 +25488,7 @@ async function cpRefresh(){
 const cpRefreshBtn=()=>`<button class="cp-refresh" onclick="cpRefresh()" ${_cpRefreshing?'disabled':''}
   title="Check for new ballots"><i class="fa fa-rotate${_cpRefreshing?' fa-spin':''}"></i></button>`;
 async function cpSubmit(){
-  if(!_me||_cpBusy) return;
+  if(!_me||_cpBusy||seasonShut()) return;
   if(cpLocked()){ renderCoachesPoll(); return; }      // Sunday has kicked off
   const b=cpMyBallot();
   if(b.length!==_teams.length) return;
@@ -25961,7 +26018,7 @@ function bkPicksMissed(p){
 function bkPickScore(p){
   let s=0;
   Object.keys(p).forEach(k=>{
-    if(!/^pk_/.test(k)) return;
+    if(!k.startsWith(`pk_${getSeason()}_`)) return;
     const wk=Number((k.match(/_w(\d+)/)||[])[1]||0); if(!wk) return;
     let picks={}; try{ picks=JSON.parse(p[k]||'{}'); }catch{ return; }
     const meta=_seasonMeta[getSeason()]; if(!meta) return;
@@ -27367,6 +27424,7 @@ const SB_SHORT_MAX=-1000;
 const sbTooShort=prices=>(prices||[]).some(o=>o!=null&&Number(o)<=SB_SHORT_MAX);
 const _sbShortOff=new Set();   /* mk|pick of every selection last drawn locked for its price */
 function sbMkShut(mk,pick){
+  if(seasonShut()) return 'week';
   const wk=betLegWeek(mk);
   if(wk!=null){ if(sbWeekLocked(wk,mk)) return 'week'; }
   else if(invLocked()) return 'week';
@@ -27821,7 +27879,7 @@ const PVP_ERRS={
    the other end of it is money held against a bet that cannot happen. */
 async function sbPvpSend(){
   if(!_me){ openSignIn(); return; }
-  if(_betBusy) return;
+  if(_betBusy||seasonShut()) return;
   const leg=sbPvpLeg(); const opp=leg?sbPvpOpposite(leg):null;
   if(!leg||!opp){ _pvpErr='gone'; sbRenderSlip(); return; }
   const to=_pvpTo;
@@ -30429,7 +30487,7 @@ function renderBookInner(){
   /* "Lines set" rides beside the page title; My Bets takes the strip the
      futures bar used to hold, so the ledger is one tap from anywhere. */
   const aside=document.getElementById('page-h1-aside');
-  if(aside) aside.innerHTML=`<span class="sb-live"><i class="fa fa-circle"></i>Lines set</span>`;
+  if(aside) aside.innerHTML=`<span class="sb-live"><i class="fa fa-circle"></i>${seasonShut()?'Season over':'Lines set'}</span>`;
   /* My Bets is not on the page any more — it rides the nav, in #bets-bar */
   /* In My Bets the view tabs are gone — they switch the board, and the board is
      not what you are looking at. A way back takes their place, the same width
@@ -30553,11 +30611,13 @@ async function loadDashboard(){
   try{
     const season=getSeason();
 
+    const onFile=seasonFile(season);
     const [teamData,transData,schedData,ytData]=await Promise.all([
-      espnFetch('mTeam'),
+      onFile.then(d=>d||espnFetch('mTeam')),
       txFetch(),
-      espnFetch('mMatchup'),
-      ytFetch()
+      onFile.then(d=>d||espnFetch('mMatchup')),
+      ytFetch(),
+      logosLoad()
     ]);
 
     _logoMap={}; _ownerMap={};
@@ -30660,6 +30720,7 @@ async function loadDashboard(){
     const officialAll=await loadCMOfficial();
     await loadAwards();
     const officialSeason=officialAll?.[season]||null;
+    const locked=await cmLocked(season,_allMatchups);
     if(Array.isArray(officialAll?.none)&&officialAll.none.includes(season)){
       _cmMode='none';_scores={};_breakdown={};
     }else if(officialSeason){
@@ -30668,6 +30729,8 @@ async function loadDashboard(){
         const o=officialFor(t,officialSeason);
         if(o){_scores[t.id]=o.final;_breakdown[t.id]={c1:o.c1??null,c2:o.c2??null,c3:o.c3??null,raw:o.final,final:o.final,official:true,legacy:!!officialSeason.legacy,source:officialSeason.source||''};}
       });
+    }else if(locked){
+      _cmMode=locked.mode||'transactions';_scores=locked.scores;_breakdown=locked.breakdown;
     }else{
       _cmMode=txReconstructed?'inferred':'transactions';
       const{scores,breakdown}=await computeCoaching(_teams,c2Fill(transactions),weeklyData,season);
@@ -30677,7 +30740,7 @@ async function loadDashboard(){
 
     // Always compute the full C2/C3 breakdown (with per-player detail) for the
     // Trade ROI / Waiver ROI tables — even when the headline CM score is official.
-    try{ _cmBreakdown=(await computeCoaching(_teams,c2Fill(transactions),weeklyData,season)).breakdown; }catch{ _cmBreakdown={}; }
+    try{ _cmBreakdown=locked?locked.breakdown:(await computeCoaching(_teams,c2Fill(transactions),weeklyData,season)).breakdown; }catch{ _cmBreakdown={}; }
     /* Which season those pickups belong to. The sportsbook's week board is on
        the season being played next, which is not always the season showing
        here, and a week-1 FAAB bid from a different year is not a week-1 FAAB

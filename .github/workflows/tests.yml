@@ -315,6 +315,15 @@ jobs:
       # and no pickup is counted twice when the log is empty early in a week.
       - name: the saved log and the live one merge once
         run: node scripts/test-txmerge.mjs
+      # The season goes on file when the last whistle blows, locks a week later,
+      # and never moves again: every locked season is checked against the
+      # fingerprints taken the day it locked. No sign-in details come along.
+      - name: the season record
+        run: node scripts/test-record.mjs
+      # After the last game the site stops where it is: nothing wiped, no new
+      # week, and every way in shut until config.season is turned by hand.
+      - name: the off-season freeze
+        run: node scripts/test-freeze.mjs
       - name: the split migration parses
         run: node --check scripts/split-shares.mjs
       - name: the archivers parse

@@ -72,6 +72,7 @@ const parts=[
 ];
 const harness=`
 let _bets=[], _me={k1:'bfl'}, _EGGS=0;
+const leagueNow=(t=Date.now())=>t, newsNow=()=>Date.now(), seasonShut=()=>false;
 let _CFG={betsResetBefore:0,eggWindowHours:${EGG_HOURS},eggPrize:${EGG_MONEY},eggStart:'${EGG_START}'};
 const BUCKS_WEEKLY=100;
 /* bucksTestMs only speeds the clock up for the test account, and section 10 is
