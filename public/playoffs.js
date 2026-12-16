@@ -293,13 +293,12 @@ function raceParts(info,ti,games,mine){
 
 /* ── the card ── */
 const tapped={1:null,0:null}; let last=null;
-/* yours first, then the rest of the slate as ESPN lists it, then the two races */
+/* yours first, then the title side, its games before the card for the race, then the losers side the same way */
 function panesFor(info,games,mine){
   const win=m=>['ti','p3','p5','sf','qf'].includes(kindOf(info,Number(m.home.teamId),Number(m.away.teamId))), has=m=>Number(m.home.teamId)===mine||Number(m.away.teamId)===mine;
-  const ord=games.slice().sort((x,y)=>(has(y)-has(x))||(win(y)-win(x))), out=ord.map(m=>({key:'g'+m.home.teamId+'-'+m.away.teamId,mine:has(m),p:gameParts(info,gameOf(info,m,mine))}));
-  [1,0].forEach(ti=>{ const r=raceParts(info,ti===1,games,mine); if(!r) return; const t=tapped[ti];
-    const x={key:'r'+ti+(t?':'+t.join('-'):''),race:ti,p:t?gameParts(info,maybe(info,ti===1,t[0],t[1])):r};
-    if(ti===1&&!ord.some(has)&&poAlive(info.season,info.week).champ.includes(mine)) out.unshift(x); else out.push(x); });
+  const card=m=>({key:'g'+m.home.teamId+'-'+m.away.teamId,mine:has(m),p:gameParts(info,gameOf(info,m,mine))}), out=games.filter(has).map(card);
+  [1,0].forEach(ti=>{ out.push(...games.filter(m=>!has(m)&&win(m)===(ti===1)).map(card)); const r=raceParts(info,ti===1,games,mine); if(!r) return; const t=tapped[ti];
+    out.push({key:'r'+ti+(t?':'+t.join('-'):''),race:ti,p:t?gameParts(info,maybe(info,ti===1,t[0],t[1])):r}); });
   return out;
 }
 const PARTS=['lu','ch','tp','wh'];
