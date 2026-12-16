@@ -333,7 +333,15 @@ function makeMatch(){
   function benchHurt(){ (M.out||[]).forEach(k=>{ const i=(M.lineup||[]).findIndex(p=>p&&!isBackup(p)&&keyOf(p)===k); if(i>=0){ const p=subFor(M.lineup[i].pos,M.lineup,null); M.lineup[i]=p; GAME.sub(i,p); } }); }
   const subRec=()=>(M.subLog||[]).map(x=>({i:x.i,id:x.p.id,season:x.p.season,n:x.p.n,pos:x.p.pos,s:Object.assign({},x.s)}));
   function linesFrom(d){ if(d.ps) M.ps=JSON.parse(JSON.stringify(d.ps)); if(d.sub) M.subLog=d.sub.map(x=>({i:x.i,p:{id:x.id,season:x.season,n:x.n,pos:x.pos},s:Object.assign({},x.s)})); }
-  function pvpInit(yd){ benchHurt(); M.pvp.mine=true; M.pvp.plays=[]; M.pvp.start=yd; M.pvp.lastG=gsec(); const P=M.pvp; P.fk=Date.now().toString(36)+Math.random().toString(36).slice(2,6); P.n0=((P.doc&&P.doc.drives)||[]).length; P.fz=[]; P.fzFin=[]; P.fzBase=0; GAME.filmReset(); GAME.filmOn(true); M.pk={t:'drive'}; }
+  /* (12-16) WHAT YOU HAVE CALLED THIS GAME, for the defense to learn from (the engine's leanOf): one letter a play. Head to
+     head it is read back from your own drives in the game, so it lasts from one turn to the next and leaving does not wipe
+     it. Plays from before this have no letter of their own: it comes from what the play by play says. */
+  function callOf(){ const S=GAME.S, T=M.togo, g=100-M.yd, late=(M.q===2||M.q===4)&&!M.otS&&M.clock<=120&&M.score[0]<M.score[1];
+    const c=S.read&&S.read.kept?'Q':S.runCall?(S.rpoPull?'P':'R'):(!S.thrown&&S.carrier&&S.carrier===S.QB)?'Q':'P';
+    return c!=='P'?(T<=2||g<=3?c.toLowerCase():c):(M.down>=3&&T>=7)||late?'p':'P'; }
+  const codeOf=p=>p.rp||(p.ret||/^(punt|fg|pat|two|onside|ret)$/.test(p.kind)?'':/^(Run|Touchdown run)/.test(p.call||'')?'R':/^(Pass|Touchdown pass|Incomplete|Intercepted|Sacked|Strip sack)/.test(p.call||'')?'P':'');
+  const pvpCalls=()=>{ const P=M.pvp, D=(P&&P.doc&&P.doc.drives)||[]; return D.filter(d=>d.by===P.role).flatMap(d=>d.plays||[]).concat((P&&P.plays)||[]).map(codeOf).join(''); };
+  function pvpInit(yd){ benchHurt(); M.pvp.mine=true; M.pvp.plays=[]; M.pvp.start=yd; M.pvp.lastG=gsec(); const P=M.pvp; P.fk=Date.now().toString(36)+Math.random().toString(36).slice(2,6); P.n0=((P.doc&&P.doc.drives)||[]).length; P.fz=[]; P.fzFin=[]; P.fzBase=0; GAME.filmReset(); GAME.filmOn(true); M.pk={t:'drive'}; M.calls=pvpCalls(); }
   /* kept: head to head, the drive was already started by the return that set it up (its film is the drive's first) */
   function myDrive(yd,kept){ if(M.pvp){ if(kept) M.pvp.start=yd; else pvpInit(yd); } else if(M.simAll) return mySimDrive(yd); if(!M.pvp&&GAME.filmReset) GAME.filmReset(); newDrive(true,yd); M.poss='me'; M.run=false; M.yd=yd; M.down=1; M.togo=Math.min(10,100-yd); bug(); view('snap'); GAME.sit(M.yd,M.down,M.togo,0); ddMe(); }
   const oppR=r=>r==='a'?'b':'a';
@@ -395,7 +403,7 @@ function makeMatch(){
     if(s.sub) linesFrom({sub:s.sub});
     Object.assign(M,{score:s.score,q:s.q,clock:s.clock,yd:s.yd,down:s.down,togo:s.togo,tos:s.tos,otos:s.otos,otS:s.otS||null,conv:!!s.conv,stop:!!s.stop,st:s.st||M.st,ps:s.ps||M.ps,out:s.out||[],oout:s.oout||[],hurt:s.hurt||[],drv:s.drv||M.drv,warn:s.warn||{},ot:!!s.ot,run:false,pend:null,pk:c.pk,poss:'me',shown:null});
     P.mine=true; P.plays=c.plays||[]; P.start=c.start; P.lastG=c.lastG; P.fk=c.fk; P.n0=c.n0; P.fz=((dr&&dr.z)||[]).slice(); P.fzFin=P.fz.map(()=>true);
-    P.fzBase=Math.max(P.fz.length,1+Math.max(-1,...P.plays.map(p=>p.f!=null?p.f:-1))); GAME.filmReset(); GAME.filmOn(true); benchHurt(); bug();
+    P.fzBase=Math.max(P.fz.length,1+Math.max(-1,...P.plays.map(p=>p.f!=null?p.f:-1))); M.calls=pvpCalls(); GAME.filmReset(); GAME.filmOn(true); benchHurt(); bug();
     const k=c.pk||{t:'drive'};
     if(k.t==='td') return tdPend(k.body||'');
     if(k.t==='end') return banner({art:'kick',tag:'Head to head',title:'Picking up where you left off',sub:'That drive is over.',btn:'Continue'},()=>after(()=>k.keep?pvpKeep(k.yd):cpuDrive(k.yd,k.kick)));
@@ -625,7 +633,7 @@ function makeMatch(){
       else endPeriod(); }); }
   return {
     /* o: the opponent this week (the team, its defense, its offense rating, whether you're at home, the round, and whether it has to have a winner) */
-    start(o){ M.pvp=null; if(GAME.staOn) GAME.staOn(!(o&&o.pvp));   /* NO STAMINA IN ANY HEAD-TO-HEAD GAME (user 12-09; tournaments since 12-01): no wear, no bars */ if(GAME.hurtOn) GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour));   /* NO INJURIES IN TOURNAMENT GAMES (user 12-07): nobody new gets hurt; a man already out of a game in progress stays out */ if(GAME.filmOn){ GAME.filmOn(true); GAME.filmReset(); }   /* every mode records, for clips (user 11-30) */ QLEN=(o&&o.qlen)||420; M.qlen=QLEN; M.out=[]; M.oout=[]; Object.assign(M,{simAll:false,q:1,clock:QLEN,score:[0,0],poss:null,yd:25,down:1,togo:10,stop:false,pend:null,toast:null,run:false,pc:PLAYCLOCK,tos:3,otos:3,dStop:false,warn:{},twoMin:false,shown:null,
+    start(o){ M.pvp=null; M.calls=''; if(GAME.staOn) GAME.staOn(!(o&&o.pvp));   /* NO STAMINA IN ANY HEAD-TO-HEAD GAME (user 12-09; tournaments since 12-01): no wear, no bars */ if(GAME.hurtOn) GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour));   /* NO INJURIES IN TOURNAMENT GAMES (user 12-07): nobody new gets hurt; a man already out of a game in progress stays out */ if(GAME.filmOn){ GAME.filmOn(true); GAME.filmReset(); }   /* every mode records, for clips (user 11-30) */ QLEN=(o&&o.qlen)||420; M.qlen=QLEN; M.out=[]; M.oout=[]; Object.assign(M,{simAll:false,q:1,clock:QLEN,score:[0,0],poss:null,yd:25,down:1,togo:10,stop:false,pend:null,toast:null,run:false,pc:PLAYCLOCK,tos:3,otos:3,dStop:false,warn:{},twoMin:false,shown:null,
         st:{att:0,comp:0,py:0,ptd:0,int:0,ra:0,ry:0,rtd:0,sk:0},opp:{plays:0,yds:0,py:0,ry:0,tdP:0,tdR:0,drives:0},
         ps:[0,1,2,3,4].map(()=>({att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,long:0,fum:0})),dst:{sk:0,int:0,fum:0}});
       M.mustWin=!!(o&&o.mustWin); M.lgGame=!!(o&&o.lg); M.ot=false; M.otS=null; M.drill=null;
@@ -641,12 +649,12 @@ function makeMatch(){
       if(o&&o.drill) return drillStart(o.drill);
       if(o&&typeof o.lab==='function') return o.lab();   /* the play lab (local test page only) sets up its own snap */
       teamsSheet(()=>banner({art:'kick',tag:o?o.label+' · Kickoff':'Kickoff',title:`${esc(ME.name)} receive`,sub:`${o?(o.home?'At home against ':'Away at '):'Against '}${esc(CPU.name)} and the ${M.oppD.season} ${esc(M.oppD.n)} defense. ${stOK()?'They kick off to you.'+backT():'Touchback: your ball on your 25.'}`,btn:stOK()?'Return it':'Take the field',btn2:stOK()?'Touchback':null},()=>stOK()?recv('ko'):myDrive(25),()=>myDrive(25))); },
-    played(r){ const S=GAME.S, y0=r.yards||0, y=(!M.conv&&r.kind!=='td'&&r.kind!=='safety'&&r.kind!=='to'&&M.yd+y0>=100)?99-M.yd:y0, ps=M.ps, Q=ps[0];
+    played(r){ const S=GAME.S, y0=r.yards||0, y=(!M.conv&&r.kind!=='td'&&r.kind!=='safety'&&r.kind!=='to'&&M.yd+y0>=100)?99-M.yd:y0, ps=M.ps, Q=ps[0], rp=S&&!M.conv?callOf():''; M.calls=(M.calls||'')+rp;
       if(M.pvp&&M.pvp.mine&&!M.conv){ const k=r.kind==='td'?'td':r.kind==='to'?'to':r.kind==='safety'?'safety':r.kind==='inc'?'inc':y<0?'loss':(S&&S.thrown?'pass':'run');
         const thrown=!!(S&&S.thrown), runC=!!(S&&S.runCall), body=String(r.body||'').replace(/\s+/g,' ').trim().slice(0,90);
         const call=k==='td'?(thrown?'Touchdown pass':'Touchdown run'):k==='inc'?'Incomplete pass':k==='to'?(r.head||(thrown?'Intercepted':'Fumble')):k==='safety'?'Safety'
           :k==='loss'?(thrown?'Pass, '+y:runC||(S&&S.carrier&&S.carrier!==S.QB)?'Run, '+y:'Sacked, '+y):(k==='pass'?'Pass, ':'Run, ')+(y===0?'no gain':y);
-        pvpRec({from:M.yd,to:r.kind==='to'?clamp(M.yd+Math.round(r.at?r.at.y:0),0,100):k==='td'?100:clamp(M.yd+(k==='inc'?0:y),0,100),kind:k,call,sub:body,...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})}); }
+        pvpRec({from:M.yd,to:r.kind==='to'?clamp(M.yd+Math.round(r.at?r.at.y:0),0,100):k==='td'?100:clamp(M.yd+(k==='inc'?0:y),0,100),kind:k,call,sub:body,rp,...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})}); }
       if(M.conv){ M.conv=false; const good=r.kind==='td'; if(good) M.score[0]+=2; bug(); if(M.pvp&&M.pvp.mine&&M.otS&&M.otS.college&&M.otS.n>=3) pvpRec({from:M.yd,to:good?100:M.yd,kind:good?'td':'inc',call:good?'Two-point try good':'Two-point try no good',sub:'',...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})});
         else if(M.pvp&&M.pvp.mine) pvpRec({from:M.yd,to:good?100:M.yd,kind:'two',good,call:good?'Two-point try good':'Two-point try no good',sub:'',...(GAME.filmCount&&GAME.filmCount()?{f:(M.pvp.fzBase||0)+GAME.filmCount()-1}:{})});   /* TWO-POINT TRIES IN THE REPLAY AND WATCH (user 12-10): saved as their own play, film and all */
         M.pk={t:'end',yd:25,kick:KO}; M.pend=()=>banner({tag:'Two-point try',title:good?'Good':'No good',sub:M.otS&&M.otS.college?(good?'Two points.':'Stopped.'):good?'Eight points on the drive.':'Stopped short. Six it is.',col:good?'var(--green)':'var(--red)',btn:M.otS&&M.otS.college?'Next':'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25)),()=>after(()=>onside())); if(M.pvp&&M.pvp.mine) pvpCk(); return; }

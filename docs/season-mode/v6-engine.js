@@ -459,7 +459,7 @@ function makeGame(){
   const btDef=d=>ds(d,d.pos==='DL'?'stop':(d.s&&d.s.stop!=null?'stop':'tkl'));   /* (12-11) his own number against the blocker's own (it was squeezed to .4 a point, so a 95 and a 60 run stopper won a round 57% and 48%) */
   const btBlk=o=>o.pos==='OL'?o.r:stat(o,{TE:0,RB:2,WR:3,QB:0}[o.pos]??0);
   /* the defender's chance to win one round: ratings set the odds, never the result */
-  function btOdds(e){ return clamp(.5+(btDef(e.d)-btBlk(e.o))*.015+(e.dbl?-.15:0)+(e.seal?-.07:0),.2,.8); }
+  function btOdds(e){ return clamp(.5+(btDef(e.d)-btBlk(e.o))*.015+(e.dbl?-.15:0)+(e.seal?-.07:0)+(S.load&&S.runCall?KNOB('smFront',.15)*S.loadK:0),.2,.8); }   /* (12-16) expecting the run, they play their gaps and win more of these */
   function btTick(e,t){ if(e.next==null) e.next=t+BT_ROUND*(.5+Math.random()*.7); if(t<e.next) return; e.next=t+BT_ROUND*(.8+Math.random()*.4);
     const dw=Math.random()<btOdds(e); e.lev=(e.lev||0)+(dw?-1:1)*BT_STEP*(.8+Math.random()*.4);
     if(e.setUntil&&t<e.setUntil) e.lev=clamp(e.lev,-.85,.2);   /* a draw's pass set: they give ground on purpose, and hold */
@@ -590,7 +590,7 @@ function makeGame(){
     [...DL,...LB,...CB,...SF].forEach(d=>{ const sp=spdQ(d.pos,ds(d,'spd'));   /* (12-10) where he stands at his position, for how fast he gets going */ /* speed is his speed stat alone; his read is his coverage (a lineman's, his pass rush) */
       d.vmax=fromU(ds(d,'spd')); d.acc=d.pos==='DL'?13+sp*4:20+sp*5; d.react=d.pos==='DL'?.35-Df(d,'rush')*.12:.36-Df(d,'cov')*.2; d.reactR=d.pos==='DL'?Math.max(.05,.29-(Df(d,'stop')-.5)*.3):d.pos==='LB'?Math.max(.05,.26-(Df(d,'stop')-.5)*.5):null;   /* (12-11) how fast he reads the run is his run stop (the ball in the air stays his coverage) */ if(d.pos!=='DL') d.turn=.55+.75*Df(d,'cov'); d.state=d.pos==='DL'?'stance3':'stance'; P.push(d); });
     /* play action and the flea flicker don't fool everyone: each backer and safety bites by his coverage (a 55 nine times in ten, a 99 not quite half) */
-    if(S.bite) [...LB,...SF].forEach((p,i)=>p.bites=(S.draws?S.draws[2+i]:Math.random())<.9-.45*Df(p,'cov'));
+    if(S.bite) [...LB,...SF].forEach((p,i)=>p.bites=(S.draws?S.draws[2+i]:Math.random())<(.9-.45*Df(p,'cov'))*(S.light?.6:1)+(S.load?.25:0));   /* (12-16) a defense expecting the run bites more, one expecting the pass less */
     const look=S.look;
     DL.forEach(d=>d.role='rush');
     if(look==='cover2'){ CB.forEach((c,i)=>{ c.y=3; c.role='zone'; c.spot=[i?13:-13,4]; }); SF.forEach((s,i)=>{ s.role='deep'; s.spot=[i?10:-10,17]; }); LB.forEach((l,i)=>{ l.role='zone'; l.spot=[i?5:-5,5.5]; l.rbKey=true; }); }
@@ -643,6 +643,9 @@ function makeGame(){
       if(shows&&rr<.33){ LB.forEach((l,i)=>{ l.role='zone'; l.spot=[i?4.5:-4.5,5.5]; l.rbKey=true; l.man=null; }); S.disg='fake blitz'; }
       else if(!shows&&look!=='prevent'&&look!=='goalline'&&free.length&&rr<.16){ const l=pick(); l.role='blitz'; S.disg='disguised blitz'; }
       else if(!shows&&look!=='prevent'&&free.length&&rr<.34){ const l=pick(); l.role='blitz'; l.gap=[[-2.5,-.8,.8,2.5][Math.floor(RD(10)*4)],-.6]; S.disg='run blitz'; } }
+    /* (12-16) EXPECTING THE RUN, the surer it is the more often a backer shoots a gap at the snap, run or pass: there before
+       the hole opens on a run, gone from his zone on a pass. On a pass a backer with a man keeps him (user 12-06). */
+    if(S.load&&!S.disg&&!/blitz|cover0|goalline|prevent/.test(look)&&RD(11)<KNOB('smGap',.7)*S.loadK*S.loadK){ const fr=LB.filter(l=>l.role==='zone'||(runCall&&l.role==='man')), l=fr[Math.floor(RD(9)*fr.length)]; if(l){ l.role='blitz'; l.man=null; l.gap=[[-2.5,-.8,.8,2.5][Math.floor(RD(10)*4)],-.6]; S.disg='run blitz'; } }
     /* the front each coverage comes out of: Cover 2 from the nickel, Cover 3 from a 4-3 over with the safety down in the
        box, man from a 3-4 with the outside backers standing up and the corners pressed, the blitz from a bear front with
        both backers walked up into the A gaps */
@@ -652,6 +655,12 @@ function makeGame(){
     if(look==='man'||look==='blitz'||look==='cover0'||look==='bracket'||look==='spy') CB.forEach((c,i)=>{ c.press=c.press||(S.draws?S.draws[i]:Math.random())<clamp(.55+(ds(c,'cov')-stat(c.man,1))/20,.12,.9); if(c.press){ c.cush=1.2; c.y=c.man.y+1.2; } });
     if(look==='cover3'){ [-4.8,-2,1,3.8].forEach((x,i)=>DL[i].x=x); LB[0].x=-3.4; LB[1].x=1.6; SF[1].x=6.6; SF[1].y=4.8; }
     if(look==='man'){ [DL[0],DL[3]].forEach((d,i)=>{ d.x=i?5.8:-5.8; d.y=1.4; d.state='stance'; }); }
+    /* (12-16) EXPECTING THE RUN: the safety on the tight end's side walks down beside the backers, whatever he has to get
+       back to on a pass, and the backers creep up and read the run sooner; on a pass they take a step at the back first.
+       EXPECTING THE PASS: the backers start deeper and are later onto a run. */
+    if(S.load&&!/blitz|cover0|goalline|prevent/.test(look)){ const s=SF[1]; SF[0].y-=KNOB('smNose',3.5)*S.loadK*(SF[0].role==='deep'?1:0); { const wy=5.2-KNOB('smWalk',1)*S.loadK; if(s.y>wy) s.y=wy; } { if(Math.abs(s.x)>5) s.x=Math.sign(s.x)*5; else if(Math.abs(s.x)<3) s.x=3; }
+      LB.forEach(l=>{ if(l.role!=='blitz'&&l.y>3.8) l.y=3.8; l.reactR*=.6; }); if(!runCall&&!S.bite&&KNOB('smStep',.35)>0){ S.bite={who:RB,until:KNOB('smStep',.35)}; [...LB,s].forEach(p=>p.bites=p.role!=='blitz'&&p.role!=='man'); } }
+    if(S.light&&!/goalline|prevent/.test(look)) LB.forEach(l=>{ if(l.role!=='blitz'){ l.y=Math.max(l.y,6.2); l.reactR+=KNOB('smLate',.1); } });
     if(look==='cover0'){ LB.forEach((l,i)=>{ l.x=i?1.2:-1.2; l.y=2.2; }); }
     if(look==='blitz'){ LB.forEach((l,i)=>{ l.x=i?.9:-.9; l.y=2.2; }); }
     if(KNOB('cbCush',1)!==1&&look!=='goalline'&&look!=='prevent') CB.forEach(c=>{ if(c.role==='deep'&&c.y>=4) c.y=Math.max(3,c.y*KNOB('cbCush',1)); });   /* cbCush: a deep-zone corner lines up this share of his usual cushion */
@@ -680,7 +689,7 @@ function makeGame(){
     pairs.forEach(([oi,d])=>S.eng.push({o:ols[oi],d,w:0,dbl:false}));
     if(!runCall){ S.eng.forEach(e=>{ if(S.eng.filter(f=>f.d===e.d).length>1) e.dbl=true; }); }
     else { const ps=PL.dir>0?1:0; ols[2].role='climb'; ols[2].climb=LB[PL.wide?1-ps:ps]; TE.climb=LB[PL.wide?ps:1-ps]; }
-    S.eng.forEach(e=>{ const sk=runCall?'stop':'rush', diff=(ds(e.d,sk)-e.o.r)/20; e.rate=Math.max(.3,(runCall?.34+(Dn(e.d,'stop')-.5)*.3:.36+(Dn(e.d,'rush')-.5)*.4)+diff*.3+Eg(e.d,sk)*.14+gauss()*.1)*(runCall?1:KNOB('rushK',1));   /* rushK (12-14 scoring) */   /* even a poor line gets off its block in the end */ e.d.blocked=true; e.o.blocking=e.d; });
+    S.eng.forEach(e=>{ const sk=runCall?'stop':'rush', diff=(ds(e.d,sk)-e.o.r)/20; e.rate=Math.max(.3,(runCall?.34+(Dn(e.d,'stop')-.5)*.3:.36+(Dn(e.d,'rush')-.5)*.4)+diff*.3+Eg(e.d,sk)*.14+gauss()*.1)*(runCall?1:KNOB('rushK',1)*(S.load?1-KNOB('smRush',.25)*S.loadK:1));   /* rushK (12-14 scoring) */   /* even a poor line gets off its block in the end */ e.d.blocked=true; e.o.blocking=e.d; });
     if(runCall&&LAB_ON()) labScheme(PL,ols,DL,LB,TE,RB); else { S.holeX=null; S.scheme=null; }
     /* (12-08) THE READ: the back side end's blocker climbs to the backer instead, and the end decides for himself, at the
        snap, whether to crash down on the back or stay home for the QB, about as often one as the other */
@@ -1052,7 +1061,7 @@ function makeGame(){
         /* (12-09) THE BACKER WHO SITS ON THE SLANT holds the window through the handoff: he has the slant until he is sure the
            back has the ball, then comes downhill (sooner the better he plays the run). That's the run's reward for reading him */
         else if(S.read&&S.read.C===p&&p.role==='window'&&carrier&&carrier===S.RB&&t<(S.handT||0)+0.7+0.25*(1-Df(p,'stop'))){ [tx,ty]=winPt(p); vmax*=.85; }
-        else if(carrier&&(!S.runCall||p.role==='scrape'||(carrier===S.QB&&!(S.read&&S.read.kept))||(p.role==='read'&&!p.crash&&(carrier===QB||t>=(S.handT||0)+.3))||carrier.y>.5||t>=(S.handT||0)+(p.reactR||p.react||.25)+({deep:.26,zone:.15,man:.18}[p.role]??.04)+(S.jfake||(S.rev&&S.rev.done)||(S.read&&S.read.kept)?.3:0)+(S.read&&S.read.C===p&&p.bites===false?.6:0))){ const lead=Math.min(1.1,dist(p,carrier)/p.vmax); tx=carrier.x+carrier.vx*lead; ty=carrier.y+carrier.vy*lead; }
+        else if(carrier&&(!S.runCall||p.role==='scrape'||(carrier===S.QB&&!(S.read&&S.read.kept))||(p.role==='read'&&!p.crash&&(carrier===QB||t>=(S.handT||0)+.3))||carrier.y>.5||t>=(S.handT||0)+(p.reactR||p.react||.25)+({deep:.26,zone:.15,man:.18}[p.role]??.04)*(S.load?1-KNOB('smKey',.6)*S.loadK:1)+(S.jfake||(S.rev&&S.rev.done)||(S.read&&S.read.kept)?.3:0)+(S.read&&S.read.C===p&&p.bites===false?.6:0))){ const lead=Math.min(1.1,dist(p,carrier)/p.vmax); tx=carrier.x+carrier.vx*lead; ty=carrier.y+carrier.vy*lead; }
         else if(ballAir&&t-ballAir.t0>(p.role==='zone'?KNOB('zoneBreak',1):1)*(p.react||.25)*((ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'?.5:p.role==='zone'||p.rally?.66:.8)){ tx=ballAir.to.x; ty=ballAir.to.y; const drv=(ballAir.to.y<p.y-.5||S.P[ballAir.nearI]===p)&&p.pos!=='DL'; vmax=p.vmax*(drv||(p.role==='zone'&&Math.hypot(ballAir.to.x-p.x,ballAir.to.y-p.y)<9)?1.06:1.04); if(drv) p.drive=t; }   /* a short one thrown in front of him he sees early (user 11-25); (user 12-13) any ball landing in front of him, at any depth (the comeback against an off man), and the nearest man to the ball: he sees it early and DRIVES on it (half again as quick to full speed, below) */
         /* (12-08) THE READ END, left unblocked: down the line at the back, or he stays home on the edge, waiting for the QB */
         else if(p.role==='read'){ const R=S.RB, sd=Math.sign(p.rx0)||1, P=PLAYS[S.call].path, q=P[Math.min(P.length-1,(R.mi||0)+1)], mx=R.x*.4+q[0]*.6+sd*.3, my=R.y*.4+q[1]*.6+.4;
@@ -2065,7 +2074,7 @@ function makeGame(){
        the play before's words, and a replay showed "Touchdown" on a 5-yard catch. Set before MATCH.played (it saves the
        film) and again after it (it can add an injury to the words). */
     awStart(kind,yards); S.dirtP=S.P;
-    const R0=S.result, resOf=()=>`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}${S.disg?' · '+S.disg:''}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>`;
+    const R0=S.result, resOf=()=>`<small>They were in ${LOOKS[S.look]} out of a ${S.front||'nickel'}${S.disg?' · '+S.disg:''}${S.load?' · expecting the run':S.light?' · expecting the pass':''}</small><b style="color:${col}">${head}</b><span>${esc(R0.body)}</span>`;
     if(REC) REC.res=resOf(); if(MATCH) MATCH.played(S.result); const resH=resOf(), rec=REC; if(rec) rec.res=resH;
     setTimeout(()=>{ if(S.result!==R0) return;   /* Next was tapped first: this play's words don't go up on the next one */
       $('#res').innerHTML=resH+(typeof CLIP!=='undefined'?CLIP.btn():''); $('#res').className='result show'; buttons(); },650);
@@ -2477,6 +2486,18 @@ function makeGame(){
       else { p.x=p.x0; p.y=p.y0; p.vx=p.vy=0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; } });
     if(!moving||S.rgT>5){ S.P.forEach(p=>{ p.x=p.x0; p.y=p.y0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; }); S.phase='pre'; buttons(); hint(preHint()); } }
   const preHint=()=>S.fourth?'Fourth down':S.read?(S.read.kind==='read'?'Hike, then read the end: keep it or give it':'Hike, then read your man: throw it or hand it off'):S.jet?'Hike: motion, then tap beside him to cut':S.runCall?(LAB_CTL()?'Hike, then hold to wait for a hole':'Hike, then tap beside the back to cut'):drawOK()?'Draw a route from any receiver, or hike':'Hike, then tap to lob it, hold to zip it';
+  /* THE DEFENSE LEARNS YOUR GAME (user 12-16: "how hard would it be for the defense to be smart, and to respond to how you
+     play in game. I think the goal here is to make a balanced offense the best path. I still want managers to be able to do
+     a run heavy or pass heavy game style"). It remembers every call of the game (MATCH keeps them, M.calls: R a run, P a
+     pass, Q the quarterback running; small letters are downs where anyone would have guessed it, and count less), the recent
+     ones most. A mix anywhere near even changes nothing. Well past that it leans: against the run it blitzes more and brings
+     men down near the line (S.load), which leaves more room to throw; against the pass it covers more and backs off
+     (S.light), which leaves more room to run. It leans, it never sells out: the normal looks still come up. */
+  function leanOf(){ if(!KNOB('smart',1)) return {run:0,pass:0,qb:0,s:.48};
+    const MM=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, C=(window.LAB&&LAB.calls!=null?LAB.calls:MM&&MM.calls)||'', P0=KNOB('smPrior',6), keep=KNOB('smKeep',.93);
+    let r=.48*P0, n=P0, q=0, w=1; for(let i=C.length-1;i>=0;i--){ const c=C[i], k=w*(c===c.toLowerCase()?.4:1), u=c.toUpperCase(); n+=k; if(u==='R') r+=k; else if(u==='Q'){ r+=k*.5; q+=k; } w*=keep; }
+    const s=r/n, lo=KNOB('smRun0',.52), hi=KNOB('smRun1',.7), p0=KNOB('smPass0',.34), p1=KNOB('smPass1',.17);
+    return {run:clamp((s-lo)/(hi-lo),0,1),pass:clamp((p0-s)/(p0-p1),0,1),qb:clamp((q/n-.12)/.25,0,1),s}; }
   function callCoverage(){ const qb=who(0), legs=qb&&qb.a?qb.a[2]:70, w={cover3:.3,man:.2,cover4:.14,cover2:.14,c2man:.08,blitz:.09,cover0:.05,tampa2:.07,cover6:.07,firezone:.06,match:.07,bracket:.04,spy:legs>=85?.09:.02,prevent:0,goalline:0}, add=(o)=>Object.entries(o).forEach(([k,v])=>w[k]=Math.max(.02,w[k]+v));
     const short=S.togo<=2, goal=S.goal<=3, red=S.goal<=12, third=S.down>=3;
     if(short||goal) add({man:.2,cover0:goal?.18:.1,blitz:.14,cover3:.05,cover4:-.1,cover2:-.1,c2man:-.05});
@@ -2487,6 +2508,13 @@ function makeGame(){
     ['man','blitz','cover0','c2man','bracket','spy','match'].forEach(k=>w[k]*=m);
     { const MM=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, lead=MM?(MM.score[1]||0)-(MM.score[0]||0):0, late=MM&&(MM.q===2||MM.q===4)&&!MM.otS&&MM.clock<=120;
       w.goalline=goal?.35:0; w.prevent=late&&lead>=4&&S.goal>20?.5:0; if(goal){ ['tampa2','cover6','match','prevent'].forEach(k=>w[k]=0); } }
+    /* how far it leans this down: half as far when the down and distance already say the other thing (3rd and long against a
+       running team, short yardage against a passing one) */
+    const T=leanOf(), long=third&&S.togo>=7, LR=T.run*(long?.5:1), LP=T.pass*(short||goal?.5:1), tot=()=>Object.values(w).reduce((a,b)=>a+b,0);
+    S.lean=T; S.load=S.light=false;
+    if(LR>0){ const t=tot(); ['cover2','tampa2','cover4','cover6','match','c2man','prevent'].forEach(k=>w[k]*=1-LR*KNOB('smCut',.6)); w.blitz+=t*LR*(KNOB('smBlitz',.14)+KNOB('smBlitz2',.1)*LR); w.cover0+=t*LR*(KNOB('smZero',.08)+KNOB('smZero2',.18)*LR); S.load=Math.random()<LR*KNOB('smLoad',.9); S.loadK=.4+.6*LR; }
+    if(LP>0){ const t=tot(); ['blitz','cover0','firezone','cover4','cover6','tampa2'].forEach(k=>w[k]*=1-LP*KNOB('smPcut',.6)); w.c2man+=t*LP*KNOB('smC2',.22); w.bracket+=t*LP*KNOB('smBr',.16); w.cover2+=t*LP*KNOB('smCv2',.06); S.light=Math.random()<LP*KNOB('smLight',.8); }
+    if(T.qb>0) w.spy+=tot()*T.qb*KNOB('smSpy',.2);
     let x=Math.random()*Object.values(w).reduce((a,b)=>a+b,0); for(const [k,v] of Object.entries(w)){ if((x-=v)<=0) return k; } return 'cover3'; }
   function reset(keepLook){
     const rg=S.phase==='regroup', keep=rg?S.P.map(p=>({side:p.side,pos:p.pos,x:p.x,y:p.y})):null;
@@ -2632,7 +2660,7 @@ function makeGame(){
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(S.on) size(); }).observe(cv);
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
-  return { _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); },
+  return { _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='motion') runMotion(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); },
     returner(){ const r=retPick(); return (r&&r.w&&r.w.n)||''; },
     /* (12-10) the extra point on the kick meter: from their 15, the ball in the middle; cb(good) when it lands */
     pat(cb){ BF=0; S.nextBF=null; S.kick=null; sitOnly(85,1,10); fgStart(S.goal+17,cb); }, regroup, refresh(){ buttons(); },
