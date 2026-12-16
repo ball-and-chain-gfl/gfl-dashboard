@@ -24,6 +24,7 @@ const lg=ids.flatMap(t=>W.M[t].bad.filter(x=>x.lg).map(x=>[t,x])); ok('the eight
 const six=ids.slice().sort((a,b)=>R.T[b].w-R.T[a].w||R.T[b].pf-R.T[a].pf).slice(0,6); ok('only a team that missed could have been put in the playoffs, and only one that made it could have missed',mv.filter(x=>x.po&&(x.po>0)===six.includes(x.t)).map(x=>x.t+' '+x.who),[]);
 ok('Wrapped\'s wrong call is one of What If\'s',ids.filter(t=>{ const b=R.WR[t].bench; return b&&!W.M[t].bad.some(x=>x.k==='bench'&&x.w===b.w&&x.who===b.who&&x.x===b.x&&x.flip===b.flip); }),[]);
 const app=raw('app.js'), idx=raw('index.html'), sw=raw('sw.js');
+ok('a team first in the league at a position keeps it as its best, the rest go by points; the weak spot the other way round',ids.filter(t=>{ const x=R.WX[t], top=x.pos.filter(q=>q.rk===1), low=x.pos.filter(q=>q.rk===ids.length), d=l=>l.map(q=>q.d); return x.sup.d!==Math.max(...d(top.length?top:x.pos))||top.length&&x.sup.rk!==1||x.weak.d!==Math.min(...d(low.length?low:x.pos))||low.length&&x.weak.rk!==ids.length; }),[]);
 ok('What If is a page the menu opens',[idx.includes('data-tab="whatif"'),app.includes('id="page-whatif"'),app.includes("if(name==='whatif'")],[true,true,true]);
 ok('Wrapped is tied to the season its numbers are from',/const WRAP_SEASON=2026;/.test(app)&&/!==WRAP_SEASON\) return false/.test(app),true);
 ok('the new files are kept for offline',['/playoffs.js','/rootfor.js','/whatif.js'].filter(f=>!sw.includes("'"+f+"'")),[]);
