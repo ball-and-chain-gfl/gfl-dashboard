@@ -845,7 +845,72 @@
      "avg": 11.545
     }
    ]
+  },
+  "14": {
+   "ballots": 11,
+   "rank": [
+    {
+     "rank": 1,
+     "teamId": 10,
+     "avg": 1.727
+    },
+    {
+     "rank": 2,
+     "teamId": 8,
+     "avg": 2.182
+    },
+    {
+     "rank": 3,
+     "teamId": 3,
+     "avg": 2.545
+    },
+    {
+     "rank": 4,
+     "teamId": 6,
+     "avg": 4.364
+    },
+    {
+     "rank": 5,
+     "teamId": 4,
+     "avg": 5.364
+    },
+    {
+     "rank": 6,
+     "teamId": 5,
+     "avg": 5.364
+    },
+    {
+     "rank": 7,
+     "teamId": 1,
+     "avg": 7.182
+    },
+    {
+     "rank": 8,
+     "teamId": 7,
+     "avg": 8.273
+    },
+    {
+     "rank": 9,
+     "teamId": 2,
+     "avg": 9.636
+    },
+    {
+     "rank": 10,
+     "teamId": 9,
+     "avg": 9.727
+    },
+    {
+     "rank": 11,
+     "teamId": 11,
+     "avg": 10.091
+    },
+    {
+     "rank": 12,
+     "teamId": 12,
+     "avg": 11.545
+    }
+   ]
   }
  },
- "savedAt": "2026-12-08T15:24:29.136Z"
+ "savedAt": "2026-12-16T00:14:13.655Z"
 }
