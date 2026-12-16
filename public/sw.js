@@ -7,7 +7,7 @@
 // TEAM LOGOS (/api/espn?type=logo): cache-first, from a cache that survives
 // a version bump, refreshed behind the scenes once a week.
 // LIVE DATA (the rest of /api/*) and cross-origin: straight to the network.
-const CACHE = 'gfl-v1108';
+const CACHE = 'gfl-v1109';
 // The archive lives in its own cache, deliberately NOT carrying the version.
 // Every bump of CACHE wipes every other cache on activate, and the shell is
 // bumped on every user-facing change — so a season file that has not altered
@@ -35,6 +35,7 @@ const APP_SHELL = [
   '/', '/index.html', '/app.js', '/config.js',
   '/manifest.webmanifest', '/logo.png',
   '/theme/site/theme.css',
+  '/playoffs.js', '/playoffs.css', '/rootfor.js', '/rootfor.css', '/whatif.js', '/whatif.css',
   /* the icons, kept with the app: from the outside server they went blank whenever it was slow as the app opened (12-03) */
   '/vendor/fa/css/all.min.css', '/vendor/fa/webfonts/fa-solid-900.woff2', '/vendor/fa/webfonts/fa-regular-400.woff2',
   '/vendor/fa/webfonts/fa-brands-400.woff2', '/vendor/fa/webfonts/fa-v4compatibility.woff2',

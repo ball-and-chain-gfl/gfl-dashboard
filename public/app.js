@@ -116,8 +116,8 @@ document.documentElement.dataset.theme='dark';   // dark only — light mode rem
    together — a palette change made only in CSS leaves the nav on the old set,
    which is exactly what happened last time. Keep this in step with the
    .tab-btn[data-tab=…]{--tc} block in index.html. */
-const TAB_COLORS={home:'#CBE4FF',week:'#fb9167',roster:'#43C9E8',leaders:'#43C9E8',takes:'#FF6A3D',bam:'#A66CFF',season:'#5BC489',teams:'#ff5f5f',book:'#3fd07a',legacy:'#f09a4a',history:'#6cb7ff',standings:'#6C6AE8',badbeat:'#e78dd4',draft:'#2F5FE0',trades:'#E8437E',tenure:'#2DD4BF',punishment:'#E84146',cm:'#E0B67B'};
-const TAB_LABELS={home:'Home',week:'Schedule',roster:'Rosters',leaders:'Leaderboards',takes:'Hot Takes',bam:'Build a Manager',season:'GFL Seasons',book:'B&C Sportsbook',standings:'Standings',trades:'Trades',draft:'Draft Report',history:'All Matchups',tenure:'Player Data',teams:'Team Data',legacy:'League History',punishment:'Punishments',badbeat:"Bad Beat O'Meter",messages:'Messages',profile:'My Locker Room',cm:'Coaching Metric'};
+const TAB_COLORS={home:'#CBE4FF',week:'#fb9167',roster:'#43C9E8',leaders:'#43C9E8',takes:'#FF6A3D',bam:'#A66CFF',season:'#5BC489',teams:'#ff5f5f',book:'#3fd07a',legacy:'#f09a4a',history:'#6cb7ff',standings:'#6C6AE8',badbeat:'#e78dd4',draft:'#2F5FE0',trades:'#E8437E',tenure:'#2DD4BF',punishment:'#E84146',cm:'#E0B67B',whatif:'#C6E04E'};
+const TAB_LABELS={home:'Home',whatif:'What If',week:'Schedule',roster:'Rosters',leaders:'Leaderboards',takes:'Hot Takes',bam:'Build a Manager',season:'GFL Seasons',book:'B&C Sportsbook',standings:'Standings',trades:'Trades',draft:'Draft Report',history:'All Matchups',tenure:'Player Data',teams:'Team Data',legacy:'League History',punishment:'Punishments',badbeat:"Bad Beat O'Meter",messages:'Messages',profile:'My Locker Room',cm:'Coaching Metric'};
 function goHome(){ try{toggleTabDD(false);}catch(e){} switchTab('home'); window.scrollTo(0,0); }
 function getSeason(){return document.getElementById('season-select').value;}
 /* The year in the nav only means anything on the tabs that show one season at a
@@ -1005,6 +1005,7 @@ function switchTab(name){
   try{ undockPicker(true); }catch(e){}   // before the page changes under it
   _activeTab=name;
   try{ seasonNavSync(); }catch(e){}
+  try{ wrapGate(); }catch(e){}
   syncSeasonPicker(name);
   document.documentElement.dataset.tabaccent=name;   // each tab drives the page accent
   setPageBg(name);
@@ -1026,6 +1027,7 @@ function switchTab(name){
   if(name==='trades') renderTradesTab();
   if(name==='teams') renderProfile();
   if(name==='punishment') renderPunishment();
+  if(name==='whatif'&&window.renderWhatIf) renderWhatIf();
   if(name==='standings') renderStandings();
   if(name==='cm') renderCoachingMetric();
   if(name==='badbeat') renderBadBeat();
@@ -7946,6 +7948,11 @@ function fcBindScroll(){
 }
 function renderForecast(info){
   const el=document.getElementById('fc-body'); if(!el) return;
+  if(typeof rfRender==='function') rfRender(info);      // Who to Root For reads the same week, and repaints with it
+  wrapGate();
+  /* the three playoff weeks: the matchups in playoffs.js take this card over */
+  const po=!!(_me&&_me.teamId)&&typeof pomOn==='function'&&pomOn(info);
+  if(typeof pomHead==='function') pomHead(po);
   if(!_me||!_me.teamId){
     el.innerHTML=`<div class="lr-none">Sign in to see your matchup broken down.</div>`; return;
   }
@@ -7965,6 +7972,7 @@ function renderForecast(info){
   const oppId=g?(home?g.away.teamId:g.home.teamId):null;
   const oppT=g?_teams.find(t=>t.id===oppId):null;
   if(g&&(!meT||!oppT)){ el.innerHTML=`<div class="lr-none">Could not read that matchup.</div>`; return; }
+  if(po){ try{ pomRender(el,info,{g,games,oppT}); return; }catch(e){ console.error('playoff matchups',e); pomHead(false); } }
 
   /* ── THE WHOLE SLATE, NOT JUST YOURS ──────────────────────────────────────
      Yours first, so the card opens on exactly what it always opened on, and
@@ -10389,6 +10397,29 @@ function renderSeason(){
   const nb=(n=>n?Math.max(0,Math.round(n.getBoundingClientRect().bottom)):0)(document.getElementById('floatnav')); _seasonHome=!_seasonOpenPvp&&!_seasonOpenTour;
   el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${nb?'&top='+(nb+6):''}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
 }
+/* ── SEASON WRAPPED (12-16) ────────────────────────────────────────────────────
+   The regular season as a deck of cards, public/wrapped/, over the top of whatever page you are on. Its numbers are
+   one settled file (data/wrapped-2026.json), so it belongs to that season and no other: the icon shows once that
+   regular season is over and goes when the league moves on to the next one. */
+const WRAP_SEASON=2026;
+function wrapReady(){ if(Number(ALL_SEASONS[ALL_SEASONS.length-1])!==WRAP_SEASON) return false;
+  const i=typeof liveWeekInfo==='function'?liveWeekInfo():null; return !!i&&Number(i.season)===WRAP_SEASON&&Number(i.week)>regEndOf(i.season); }
+function wrapGate(){ const b=document.getElementById('wrap-btn'); if(b) b.hidden=!wrapReady(); }
+function wrapOpen(){ if(document.getElementById('wrap-ov')) return; try{ toggleTabDD(false); }catch(e){}
+  const d=document.createElement('div'); d.className='wrap-ov'; d.id='wrap-ov'; d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true'); d.setAttribute('aria-label','Season Wrapped');
+  d.innerHTML='<iframe src="/wrapped/index.html" title="Season Wrapped" allow="web-share; clipboard-write"></iframe>';
+  document.body.appendChild(d); document.documentElement.classList.add('wrap-on');
+  const f=d.querySelector('iframe'); f.onload=()=>{ try{ f.contentWindow.focus(); }catch(e){} }; }
+window.wrapClose=function(byKey){ const d=document.getElementById('wrap-ov'); if(d) d.remove(); document.documentElement.classList.remove('wrap-on');
+  const b=document.getElementById('wrap-btn'); if(b) byKey?b.focus({preventScroll:true}):b.blur(); };   // back to the icon for a keyboard; a tap leaves no ring on it
+/* what the cards ask this page for. A betting record only when those bets are already in hand: it never sends for them. */
+window.wrapKit={ me:()=>_me&&_me.teamId?Number(_me.teamId):null, logos:()=>({..._logoMap}), names:()=>Object.fromEntries((_teams||[]).map(t=>[t.id,t.name])),
+  bets(t){ let l=null; if(_me&&Number(_me.teamId)===Number(t)&&_betsInit) l=betsMine();
+    else if(_betsAll){ const r=ldRows().find(x=>Number(x.teamId)===Number(t)); if(r) l=_betsAll.filter(b=>r.ids.includes(b.owner)&&betsAfterReset(b)); }
+    l=(l||[]).filter(b=>['won','lost','cashed'].includes(b.status)); if(!l.length) return null;
+    const won=l.filter(b=>b.status==='won'), lost=l.filter(b=>b.status==='lost'), up=b=>(Number(b.ret)||0)-Number(b.stake||0);
+    const say=b=>{ const g=b.legs||[]; return g.length>1?g.length+'-leg parlay':(g[0]&&g[0].pickLabel)||'Single bet'; }, best=[...won].sort((a,b)=>up(b)-up(a))[0], worst=[...lost].sort((a,b)=>b.stake-a.stake)[0];
+    return {w:won.length,l:lost.length,net:Math.round(l.reduce((a,b)=>a+up(b),0)),best:best&&{s:Math.round(best.stake),r:Math.round(best.ret),t:say(best)},worst:worst&&{s:Math.round(worst.stake),t:say(worst)}}; } };
 const isTestProfile=()=>!!_me&&_me.k1===TEST_PROFILE;
 
 function meLoad(){ try{ return JSON.parse(localStorage.getItem('gfl-me')||'null'); }catch(e){ return null; } }
@@ -18324,6 +18355,7 @@ async function betRefresh(){
   if(!l||k!==betsMineKey()) return; // a sign-out or switch while it was out: not theirs to keep
   _bets=l; _betsAt=Date.now();
   betsMineSave();
+  if(typeof rfRender==='function') rfRender();
 }
 /* what is in hand, onto the device -- also after a change made here that
    needs no read, like clearing settled tickets off the list */
@@ -25217,6 +25249,8 @@ const HOME_TODO=[
      under the video. Anything with business still open -- a ballot to send, a
      slate to pick, a notification to clear -- outranks it and sits above. */
   {id:'fc-sec', done:()=>true},
+  /* nor is who to root for (rootfor.js): the same kind of read, right under it */
+  {id:'rf-sec', done:()=>true},
   /* closed counts as done: there is nothing left on it to do */
   {id:'cp-sec', done:()=>_cpJustSent || cpLocked() || !!(_cpRows||[]).find(p=>_me&&p.id===_me.k1&&p[cpKey()])},
   /* Cleared notifications have nothing to show but "all caught up", so once
@@ -25263,7 +25297,73 @@ function ntPlace(){
 const homeTodoRank=r=>r.done?(r.sink?2:1):0;
 const homeTodoCmp=(a,b)=>homeTodoRank(a)-homeTodoRank(b)||a.i-b.i;
 let _htFirst=true;
+/* ── EVERY SECTION FOLDS AWAY (user 12-16) ───────────────────────────────────
+   "id also like to make the sections collapsible, into a dropdown that has the
+   same styling and color as that section". Pressing a section's heading shuts
+   it to that heading: the same dots, colour and tag, on one bar, with an arrow
+   to open it again. Which ones are shut is remembered on this device; they all
+   start open, and nothing opens or shuts by itself.
+
+   What is inside stays laid out at its full width with no height (theme.css,
+   .sec.shut) rather than taken off the page, so everything that measures itself
+   in there -- the forecast's scroller, the live repaints -- goes on measuring
+   right, and opening one needs nothing redrawn. */
+const HOME_SHUT_KEY='gfl-home-shut';
+let _homeShut=null;
+function homeShutMap(){
+  if(!_homeShut){ try{ _homeShut=JSON.parse(localStorage.getItem(HOME_SHUT_KEY)||'{}')||{}; }catch(e){ _homeShut={}; } }
+  return _homeShut;
+}
+function homeFoldSync(){
+  const m=homeShutMap();
+  document.querySelectorAll('#page-home .sec[id]>.sec-head').forEach(h=>{
+    const sec=h.parentElement, shut=!!m[sec.id];
+    sec.classList.toggle('shut',shut);
+    if(h.getAttribute('role')!=='button'){ h.setAttribute('role','button'); h.tabIndex=0; }
+    h.setAttribute('aria-expanded',String(!shut));
+  });
+  homePack();
+}
+/* TWO COLUMNS, WITH ONE SHUT. Side by side the sections sit in rows, and a shut
+   one would hold open a row as tall as the section beside it. So while any is
+   shut on a wide screen, each goes to whichever column ends higher, in the same
+   order, and nothing is left hanging. With every section open the page is laid
+   out exactly as it always was. */
+let _homePackRO=null;
+function homePack(){
+  const top=document.querySelector('#page-home .home-top'); if(!top) return;
+  const secs=[...top.querySelectorAll('.sec[id]')].filter(s=>!s.hidden);
+  const on=matchMedia('(min-width:1000px)').matches&&secs.some(s=>s.classList.contains('shut')||s.classList.contains('pom-in-sec'));
+  top.classList.toggle('packed',on);
+  if(!on){ if(_homePackRO){ _homePackRO.disconnect(); _homePackRO=null; } return; }
+  const h=[0,0];
+  secs.sort((a,b)=>(Number(a.style.order)||0)-(Number(b.style.order)||0)).forEach(s=>{
+    const c=h[0]<=h[1]?0:1, n=Math.max(1,Math.ceil(s.getBoundingClientRect().height));
+    s.style.setProperty('--gc',String(c+1)); s.style.setProperty('--gr',(h[c]+1)+' / span '+n); h[c]+=n;
+  });
+  if(!_homePackRO&&window.ResizeObserver){ _homePackRO=new ResizeObserver(()=>homePack()); secs.forEach(s=>_homePackRO.observe(s)); }
+}
+window.addEventListener('resize',()=>{ if(_activeTab==='home') homePack(); });
+function homeFold(sec){
+  const m=homeShutMap(), from=sec.offsetHeight;
+  if(m[sec.id]) delete m[sec.id]; else m[sec.id]=1;
+  try{ localStorage.setItem(HOME_SHUT_KEY,JSON.stringify(m)); }catch(e){}
+  homeFoldSync();
+  try{ fcFitHeight(); }catch(e){}
+  const to=sec.offsetHeight;
+  if(sec.animate&&from!==to&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+    sec.animate([{height:from+'px',overflow:'hidden'},{height:to+'px',overflow:'hidden'}],
+      {duration:Math.min(360,180+Math.abs(to-from)/8),easing:'cubic-bezier(.3,.75,.25,1)'});
+}
+const homeHeadOf=e=>e.target&&e.target.closest?e.target.closest('#page-home .sec[id]>.sec-head'):null;
+document.addEventListener('click',e=>{ const h=homeHeadOf(e); if(h) homeFold(h.parentElement); });
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ') return;
+  const h=homeHeadOf(e); if(!h||e.target!==h) return;
+  e.preventDefault(); homeFold(h.parentElement);
+});
 function orderHomeTodo(){
+  homeFoldSync();
   const rows=HOME_TODO.map((t,i)=>{
     const el=document.getElementById(t.id);
     let done=false; try{ done=!!t.done(); }catch(e){}
@@ -25309,6 +25409,7 @@ function orderHomeTodo(){
     /* the phone grid places by area, so the slot has to move too */
     r.el.style.gridArea='s'+(n+1);
   });
+  homePack();
   if(!animate) return;
 
   rows.forEach((r,n)=>{
@@ -28140,6 +28241,7 @@ async function betsEnsure(){
   if(!_me||_betsInit) return;
   try{ await initBets(); }catch(e){ return; }
   if(_activeTab==='home') try{ renderNotifications(); }catch(e){}
+  if(typeof rfRender==='function') rfRender();
 }
 /* Grade every open bet whose markets now have an answer and write the result
    back. Safe to run repeatedly: betGrade returns null while a season is still
@@ -30769,6 +30871,10 @@ async function loadDashboard(){
               <div class="sec-head"><i class="fa fa-chart-line"></i>Your Forecast</div>
               <div id="fc-body"></div>
             </div>
+            <div class="sec wm mod-rf" data-wm="&#xf0a1;" id="rf-sec" hidden>
+              <div class="sec-head"><i class="fa fa-bullhorn"></i>Who to Root For</div>
+              <div id="rf-body"></div>
+            </div>
             <div class="sec wm mod-cp" data-wm="&#xf0ca;" id="cp-sec">
               <div class="sec-head"><i class="fa fa-ranking-star"></i>B&amp;C Coaches Poll</div>
               <div id="cp-body"></div>
@@ -30922,6 +31028,9 @@ async function loadDashboard(){
       <div class="tab-page" id="page-punishment">
         <div id="punishment-body"></div>
       </div>
+
+      <!-- WHAT IF: whatif.js fills it -->
+      <div class="tab-page" id="page-whatif"><div id="whatif-body"></div></div>
 
       <div class="tab-page" id="page-book">
         <div class="sb-flap-sec" id="sb-flap" hidden></div>

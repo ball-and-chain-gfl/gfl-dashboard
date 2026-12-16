@@ -65,7 +65,8 @@ const ALL_DONE = { cp: true, nt: true, pk: true, bk: true };
 
 head('the registry');
 ok('Your Forecast is registered first', M.HOME_TODO[0].id, 'fc-sec');
-ok('all six cards are in the stack', M.HOME_TODO.length, 6);
+ok('all seven cards are in the stack', M.HOME_TODO.length, 7);
+ok('Who to Root For comes straight after it', M.HOME_TODO[1].id, 'rf-sec');
 
 head('everything finished');
 M.setState(ALL_DONE);
@@ -74,12 +75,12 @@ ok('the forecast leads the page', order()[0], 'fc-sec');
 /* cleared notifications have nothing left to show, so they go to the very
    bottom -- under Ball Knowledge -- rather than holding a slot above the picks */
 ok('and the rest follow in registry order, notifications last',
-  order(), ['fc-sec', 'cp-sec', 'pk-sec', 'pe-sec', 'bk-sec', 'nt-sec']);
+  order(), ['fc-sec', 'rf-sec', 'cp-sec', 'pk-sec', 'pe-sec', 'bk-sec', 'nt-sec']);
 
 head('seen notifications sink below everything finished');
 M.setState({ ...ALL_DONE, bk: false });
 ok('Ball Knowledge still open: it leads, and the notifications are still last',
-  order(), ['bk-sec', 'fc-sec', 'cp-sec', 'pk-sec', 'pe-sec', 'nt-sec']);
+  order(), ['bk-sec', 'fc-sec', 'rf-sec', 'cp-sec', 'pk-sec', 'pe-sec', 'nt-sec']);
 M.setState({ ...ALL_DONE, pk: false, cp: false });
 ok('whatever is outstanding, a cleared stack is the last card on the page',
   order()[order().length - 1], 'nt-sec');
@@ -104,13 +105,13 @@ head('so does every other kind of unfinished business');
 head('several at once');
 M.setState({ cp: false, nt: false, pk: false, bk: false, peOpen: true });
 ok('all five outstanding, in registry order',
-  order(), ['cp-sec', 'nt-sec', 'pk-sec', 'pe-sec', 'bk-sec', 'fc-sec']);
-ok('the forecast is last when everything else wants something',
-  order()[order().length - 1], 'fc-sec');
+  order(), ['cp-sec', 'nt-sec', 'pk-sec', 'pe-sec', 'bk-sec', 'fc-sec', 'rf-sec']);
+ok('the forecast and who to root for are last when everything else wants something',
+  order().slice(-2), ['fc-sec', 'rf-sec']);
 
 M.setState({ ...ALL_DONE, nt: false, pk: false, peOpen: false });
 ok('two outstanding sit above it, finished ones below',
-  order(), ['nt-sec', 'pk-sec', 'fc-sec', 'cp-sec', 'pe-sec', 'bk-sec']);
+  order(), ['nt-sec', 'pk-sec', 'fc-sec', 'rf-sec', 'cp-sec', 'pe-sec', 'bk-sec']);
 
 head('the daily drop, from week 10');
 M.setState({ ...ALL_DONE, peOpen: true });

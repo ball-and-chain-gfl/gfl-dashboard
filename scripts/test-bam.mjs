@@ -470,7 +470,7 @@ console.log(NL + 'where it lives');
 const idx = fs.readFileSync(idxUrl, 'utf8').replace(/\r\n/g, '\n');
 ok('the tab is named', /TAB_LABELS=\{[^}]*bam:'Build a Manager'/.test(src), true);
 ok('and opens the game', src.includes("if(name==='bam') renderBam();"), true);
-ok('it sits in the menu right after Hot Takes', /data-tab="takes"[^\n]*\n[^\n]*\n\s*<button class="tab-btn" data-tab="bam"/.test(idx), true);
+ok('it sits in the menu right after Hot Takes', /data-tab="takes"[^\n]*\n(?:[^\n]*\n)?\s*<button class="tab-btn" data-tab="bam"/.test(idx), true);
 const hex = (src.match(/TAB_COLORS=\{[^}]*bam:'(#[0-9A-Fa-f]{6})'/) || [])[1];
 ok('the menu icon and the page accent are one colour', [hex,
   idx.includes(`.tab-btn[data-tab=bam]{--tc:${hex};}`),

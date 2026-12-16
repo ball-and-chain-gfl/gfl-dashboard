@@ -4719,6 +4719,7 @@
     .tab-btn[data-tab=takes]{--tc:#FF6A3D;}
     .tab-btn[data-tab=bam]{--tc:#A66CFF;}
     .tab-btn[data-tab=season]{--tc:#5BC489;}
+    .tab-btn[data-tab=whatif]{--tc:#C6E04E;}
     .tab-btn i{color:var(--tc,var(--accent));opacity:.8;transition:opacity .15s;}
     .tab-btn:hover{background:color-mix(in srgb,var(--tc,var(--accent)) 12%,transparent)!important;color:var(--text)!important;}
     .tab-btn:hover i{opacity:1;}
@@ -4794,6 +4795,7 @@
     html[data-tabaccent=trades]{--h1a:#E8437E;--h1b:#E86043;}
     html[data-tabaccent=tenure]{--h1a:#2DD4BF;--h1b:#38BDF8;}
     html[data-tabaccent=leaders]{--h1a:#43C9E8;--h1b:#6cb7ff;}
+    html[data-tabaccent=whatif]{--h1a:#C6E04E;--h1b:#C6E04E;}
     html[data-tabaccent=takes]{--h1a:#FF6A3D;--h1b:#FFB23D;}
     html[data-tabaccent=bam]{--h1a:#A66CFF;--h1b:#D16CFF;}
     html[data-tabaccent=season]{--h1a:#5BC489;--h1b:#9BE36B;}
@@ -4821,6 +4823,7 @@
        disagreeing, which is the exact failure the Coaching Metric note above
        describes. Same hex in both places now. */
     html[data-theme="dark"][data-tabaccent=leaders]{--accent:#43C9E8;--accent2:#6cb7ff;--accent-rgb:67,201,232;}
+    html[data-theme="dark"][data-tabaccent=whatif]{--accent:#C6E04E;--accent2:#C6E04E;--accent-rgb:198,224,78;}
     /* Hot Takes: the menu icon reads TAB_COLORS, so the same hex goes here */
     html[data-theme="dark"][data-tabaccent=takes]{--accent:#FF6A3D;--accent2:#FFB23D;--accent-rgb:255,106,61;}
     /* Build a Manager: the same hex as TAB_COLORS, for the same reason */
@@ -5388,7 +5391,16 @@
     .tab-dd-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
     .tab-dd-grid .tab-dd-item{min-width:0;}
     .tab-dd-grid .tab-dd-item{gap:8px;font-size:14px;}
-    .tab-dd-grid .tab-dd-item[data-tab=season]{grid-column:1/-1;justify-content:center;}
+    /* a block with an odd number in it (GFL Seasons is hidden signed out) fills its last row */
+    .tab-dd-grid .tab-dd-item:last-child:nth-child(odd){grid-column:1/-1;}
+    /* GFL SEASONS STANDS OUT (user 12-16: "this one should have a special
+       background"): the game's own stadium at dusk, darkened on the left so the
+       name reads. Drawn at whole pixels, as it is in the game. */
+    .tab-dd-grid .tab-dd-item[data-tab=season]{position:relative;isolation:isolate;overflow:hidden;color:#fff;}
+    .tab-dd-grid .tab-dd-item[data-tab=season]::before{content:"";position:absolute;inset:0;z-index:-1;
+      background:linear-gradient(90deg,rgba(16,10,30,.86) 8%,rgba(16,10,30,.5) 62%,rgba(16,10,30,.12)),url(/season/art2/dusk.png) 50% 34%/cover no-repeat;image-rendering:pixelated;}
+    @media(min-width:700px){ .tab-dd-grid .tab-dd-item[data-tab=season]::before{
+      background:linear-gradient(90deg,#1B1030 calc(100% - 300px),rgba(27,16,48,.25) calc(100% - 90px),rgba(27,16,48,.1)),url(/season/art2/dusk.png) 100% 40%/300px auto no-repeat #1B1030;} }
     /* head to head: how many things are waiting on you, a red circle after the label */
     .tab-dd-badge{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:2px;border-radius:9px;background:#E5484D;color:#fff;font:700 11px/1 'Google Sans Flex',sans-serif;box-sizing:border-box;}
     /* Two across needs about 110px of text per column, which 375 has and 320 does
@@ -5477,6 +5489,19 @@
     #floatnav .logo:hover{opacity:0.82;}
     #floatnav #me-btn{order:3;}
     #floatnav .tab-dd{margin-left:auto;}
+    /* Season Wrapped: its own blue tile beside the page menu, dotted like its cards */
+    #wrap-btn[hidden]{display:none!important;}
+    #floatnav #wrap-btn{order:2;margin-left:auto;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:44px;height:44px;padding:0;
+      border:0!important;border-radius:4px!important;cursor:pointer;color:#141414!important;-webkit-tap-highlight-color:transparent;
+      background:radial-gradient(circle,rgba(20,20,20,.34) 1px,transparent 1.35px) 0 0/6px 6px,#4C9EFF!important;}
+    #floatnav #wrap-btn i{font-size:17px;color:#141414!important;} #floatnav #wrap-btn span{display:none;font:600 14px/1 Inter,sans-serif;}
+    #floatnav #wrap-btn:not([hidden])+.tab-dd{margin-left:0;}
+    #floatnav #wrap-btn:focus-visible{outline:2px solid #FDFEFC;outline-offset:2px;}
+    @media(hover:hover){ #floatnav #wrap-btn:hover{filter:brightness(1.1);} }
+    @media(min-width:1000px){ #floatnav #wrap-btn{width:auto;padding:0 14px 0 13px;} #floatnav #wrap-btn span{display:inline;} }
+    .wrap-ov{position:fixed;inset:0;z-index:610;background:#141414;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);}
+    .wrap-ov iframe{display:block;width:100%;height:100%;border:0;background:#141414;}
+    html.wrap-on,html.wrap-on body{overflow:hidden!important;}
     #floatnav .logo img{height:100%;width:auto;display:block;}
     #floatnav .tab-dd{display:block!important;position:static;flex:0 1 auto;min-width:0;order:2;}
     /* icon + hamburger only — the page name lives in the h1 now */
@@ -5551,6 +5576,7 @@
          and the fixed pill left 38px, so Android drew "202" and the caret. */
       #floatnav #season-select{height:40px;width:auto;min-width:82px;font-size:13px!important;padding:0 26px 0 12px;}
       #floatnav #me-btn{width:40px;height:40px;}
+      #floatnav #wrap-btn{width:40px;height:40px;}
       .nav-burger{width:28px;height:28px;}
       .tab-dd-menu{left:10px;right:10px;width:auto;
         top:var(--ddtop,calc(env(safe-area-inset-top,0px) + 72px));}
@@ -5563,6 +5589,7 @@
       #floatnav #tab-dd-btn{width:74px;height:36px;padding:0 6px 0 8px;}
       #floatnav #season-select{width:auto;min-width:74px;height:36px;font-size:12.5px!important;padding:0 24px 0 10px;}
       #floatnav #me-btn{width:36px;height:36px;}
+      #floatnav #wrap-btn{width:36px;height:36px;}
       .nav-burger{width:26px;height:26px;}
     }
     /* modern season pill */
@@ -8088,6 +8115,8 @@
        Every rule in it is written against data-look="galaxy" on <html>: take that
        attribute and this link away and the page is the app's own styles again. -->
   <link rel="stylesheet" id="site-look" href="/theme/site/theme.css">
+  <link rel="stylesheet" href="/playoffs.css">
+<link rel="stylesheet" href="/rootfor.css"><link rel="stylesheet" href="/whatif.css">
   <!-- A LOOK OF YOUR OWN. Whoever is signed in on this device is named on the
        page (data-me), and an account with a theme of its own would get its
        stylesheet here, after the site's. No account has one now (the list is
@@ -8173,6 +8202,8 @@
   <div class="controls" style="display:none">
     <div class="status"><div class="dot" id="dot"></div><span id="dot-label">–</span></div>
   </div>
+  <!-- Season Wrapped (12-16): wrapGate() shows it once the regular season it covers is over -->
+  <button id="wrap-btn" type="button" onclick="wrapOpen()" aria-label="Season Wrapped" title="Season Wrapped" hidden><i class="fa fa-gift"></i><span>Wrapped</span></button>
   <div class="tab-dd" id="tab-dd">
     <button id="tab-dd-btn" ontouchstart="tabDDPointer(event)" onpointerdown="tabDDPointer(event)" onclick="tabDDClick()" aria-haspopup="true" aria-label="Choose page"><i id="tab-dd-ic" class="fa fa-house"></i><span id="tab-dd-lb">Home</span><span class="nav-burger"><i class="fa fa-bars"></i></span></button>
   </div>
@@ -8185,16 +8216,15 @@
 <nav class="tabbar" id="tabbar">
   <button class="tab-btn active" data-tab="home" onclick="switchTab('home')"><i class="fa fa-house"></i>Home</button>
   <button class="tab-btn" data-tab="week" onclick="switchTab('week')"><i class="fa fa-bolt"></i>Schedule</button>
-  <button class="tab-btn" data-tab="book" onclick="switchTab('book')"><i class="fa fa-coins"></i>B&amp;C Sportsbook</button>
-  <!-- TWO SIXES. The pages opened every week, unlabelled at the top, then the
-       Archive: everything that is the league's record rather than its week. -->
-  <button class="tab-btn" data-tab="standings" onclick="switchTab('standings')"><i class="fa fa-list-ol"></i>Standings</button>
   <button class="tab-btn" data-tab="leaders" onclick="switchTab('leaders')"><i class="fa fa-ranking-star"></i>Leaderboards</button>
+  <button class="tab-btn" data-tab="standings" onclick="switchTab('standings')"><i class="fa fa-list-ol"></i>Standings</button>
+  <button class="tab-btn" data-tab="whatif" onclick="switchTab('whatif')"><i class="fa fa-shuffle"></i>What If</button>
   <button class="tab-btn" data-tab="punishment" onclick="switchTab('punishment')"><i class="fa fa-gavel"></i>Punishments</button>
-  <!-- After Punishments so that in the menu's two columns it sits directly
-       under Leaderboards. -->
+  <!-- FOUR BLOCKS (user 12-16). The league's week, unlabelled at the top, then
+       Action: the things you do here rather than look up. Then the Archive,
+       which is the league's record, and the B&C pair. -->
+  <button class="tab-btn" data-tab="book" data-group="Action" onclick="switchTab('book')"><i class="fa fa-coins"></i>B&amp;C Sportsbook</button>
   <button class="tab-btn" data-tab="takes" onclick="switchTab('takes')"><i class="fa fa-fire"></i>Hot Takes</button>
-  <!-- Beside Hot Takes, in the spot the top group left empty -->
   <button class="tab-btn" data-tab="bam" onclick="switchTab('bam')"><i class="fa fa-dice"></i>Build a Manager</button>
   <!-- BFT only: seasonGate() shows it for that account and no other -->
   <button class="tab-btn" data-tab="season" onclick="switchTab('season')" style="display:none"><i class="fa fa-football"></i>GFL Seasons</button>
@@ -8223,6 +8253,9 @@
 <footer>Ball &amp; Chain GFL &nbsp;·&nbsp; Powered by ESPN Fantasy Football</footer>
 
 <script src="/config.js"></script>
+<script src="/playoffs.js"></script>
+<script src="/rootfor.js"></script>
+<script src="/whatif.js"></script>
 <script src="/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {

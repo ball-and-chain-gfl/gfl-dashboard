@@ -1,0 +1,270 @@
+/* ── WHO TO ROOT FOR ─────────────────────────────────────────────────────────
+   A homepage section, every week there is something to root for. Two parts:
+
+     your game   which players move your chance of winning, most to least. On a
+                 playoff bye it is the game that decides who you play next, and
+                 what each result does to next week's chance.
+     your bets   every open ticket with something riding on this week: how close
+                 each leg is, and who gets it there.
+
+   League winner and loser picks are left out on purpose (user, 12-16): those
+   follow what you think will happen, not what you want to happen.
+
+   Same rules as playoffs.js, whose helpers it borrows (pomKit): it reads app.js's
+   live state when it is called and asks for nothing of its own. No request, no
+   Firestore read, no write. renderForecast calls it, so it repaints with the
+   live poll; only a part that changed is replaced. Classes are rf-. */
+(function(){
+'use strict';
+const {side,slate,put,crest,chip,list,nm,ab,f1,pc,od,et,tm,day}=window.pomKit;
+const esc=s=>takesEsc(String(s==null?'':s)), $=(s,r)=>(r||document).querySelector(s);
+const cdf=z=>sbNormCdf(z), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const open={p:false,b:false};                     // "see all", for the players and for the bets
+const shown=new Set();                            // the bets that are open: they all start shut (user, 12-16)
+
+/* ── one fixture, seen from team a ── */
+function duel(info,a,b,memo){
+  const k=a+'-'+b; if(memo[k]) return memo[k];
+  const m=(info.games||[]).find(q=>q&&q.home&&q.away&&[q.home.teamId,q.away.teamId].map(Number).sort().join()===[a,b].map(Number).sort().join()); if(!m) return null;
+  const h=Number(m.home.teamId)===Number(a), L=fcLivePlayers(info,a,b), G=slate(info), w=Number(info.week);
+  const get=t=>(side(info,t,L,G)||[]).filter(Boolean).map(x=>({...x,t,g:G.find(q=>x.nfl&&(q.ht===x.nfl||q.at===x.nfl)),rem:x.s==='done'?0:x.s==='on'?Math.max(0,x.nw-x.v):x.pr}));
+  const A=get(a), B=get(b), sum=(l,f)=>l.reduce((n,x)=>n+f(x),0), fa=sum(A,x=>x.pr), fb=sum(B,x=>x.pr), ra=sum(A,x=>x.rem), rb=sum(B,x=>x.rem);
+  const sa=Number((h?m.home:m.away).totalPoints)||0, sb=Number((h?m.away:m.home).totalPoints)||0, left=l=>l.filter(x=>x.s!=='done').length;
+  const over=nflWeekDone(w,info.season)===true||weekOver(weeksOf(info.meta.schedule||[]),w), pts=fcCurveFor(info,a,b);
+  const d={a:Number(a),b:Number(b),A,B,sa,sb,ra,rb,fa,fb,la:left(A),lb:left(B),p0:pts[0].p};
+  d.st=over&&(sa||sb)?'post':sa||sb||A.concat(B).some(x=>x.s!=='pre')?'live':'pre';
+  d.shut=d.st==='post'||(d.st==='live'&&!!A.length&&!!B.length&&!d.la&&!d.lb);   // nobody left on either side
+  d.p=d.shut?(sa>sb?1:sa<sb?0:.5):pts[pts.length-1].p;
+  d.sd=Math.max(.6,wpSd()*Math.sqrt(d.st==='pre'?1:clamp((ra+rb)/Math.max(1,fa+fb),0,1)));
+  d.mu=d.sd*schedInvNorm(clamp(d.p,.002,.998));
+  return memo[k]=d;
+}
+
+/* ── ON A BYE: THE GAME THAT DECIDES WHO YOU PLAY NEXT ──────────────────────
+   Every way this round's games can go, who that leaves you with, and your chance
+   of beating them. The game that moves that chance most is the one to watch. The
+   losers' bracket sends you the team that lost, so there it is the other way
+   round: root for the one you would rather not play. */
+function nextUp(info,mine){
+  const s=info.season, w=Number(info.week), al=poAlive(s,w); if(!al||w>=poFinalWeek(s)) return null;
+  const kind=al.champ.includes(mine)?'w':al.loser.includes(mine)?'l':null; if(!kind) return null;
+  const B=poProjBracket(s,kind), r=w-regEndOf(s); if(!B||!B.rounds[r]) return null;
+  const now=B.rounds[r-1].games, nx=B.rounds[r].games.find(x=>x.a.id===mine||x.b.id===mine);
+  if(!nx||now.some(x=>x.a.id===mine||x.b.id===mine)) return null;
+  const R=sbBuild(), row=t=>R&&R.rows.find(x=>Number(x.tid)===Number(t)), memo={}, vs=o=>memo[o]??(memo[o]=poBookP(row(mine),row(o),w+1,s,info.meta));
+  const rank={}; poSeedTable(s).slice().reverse().forEach((x,i)=>{ rank[x.id]=i; });      // the losers' seeds run from the bottom up
+  const byes=al.loser.filter(t=>!now.some(x=>x.a.id===t||x.b.id===t)), o0=nx.a.id===mine?nx.b.id:nx.a.id, feed=now.findIndex(x=>x.a.id===o0||x.b.id===o0);
+  const meet=advs=>{ if(kind==='w') return feed<0?o0:advs[feed]; const q=byes.concat(advs).sort((x,y)=>rank[x]-rank[y]), i=q.indexOf(mine); return q[q.length-1-i]; };
+  let best=null;
+  now.forEach((g,gi)=>{
+    const out=[g.a.id,g.b.id].map(win=>{ let tot=0; const by={};
+      for(let m=0;m<1<<now.length;m++){ let p=1; const advs=now.map((x,i)=>{ const aw=i===gi?x.a.id===win:!(m>>i&1); if(i!==gi) p*=aw?x.p:1-x.p; return aw===(kind==='w')?x.a.id:x.b.id; });
+        if(m>>gi&1) continue; const o=meet(advs); if(o==null||o===mine||!p) continue; tot+=p; by[o]=(by[o]||0)+p; }
+      const os=Object.keys(by).map(Number).sort((x,y)=>by[y]-by[x]); return {win,opp:os[0],ch:tot?os.reduce((n,o)=>n+by[o]*vs(o),0)/tot:.5}; });
+    if(out.some(x=>x.opp==null)) return; out.sort((x,y)=>y.ch-x.ch); const d=out[0].ch-out[1].ch;
+    if(!best||d>best.d) best={d,a:out[0].win,b:out[1].win,hi:out[0],lo:out[1],kind};
+  });
+  if(!best||best.hi.opp===best.lo.opp) return null;
+  /* the other games on your side of things: the ones you could only meet in the final */
+  best.also=kind==='w'?now.filter(g=>g.a.id!==best.a&&g.b.id!==best.a).map(g=>({a:g.a.id,b:g.b.id,pa:poBookP(row(mine),row(g.a.id),poFinalWeek(s),s,info.meta),pb:poBookP(row(mine),row(g.b.id),poFinalWeek(s),s,info.meta)})):[];
+  return best;
+}
+
+/* ── the players ── */
+const VAL=p=>p==='QB'?4:p==='K'?3:6, SCORE=p=>p==='K'?'FG':'TD';
+const POS={0:'QB',2:'RB',4:'WR',6:'TE',16:'D/ST',17:'K'};
+/* a flex starter is called what he plays, not where he is slotted */
+const posOf=(info,x)=>{ if(x.d) return 'D/ST'; if(POS[x.slot]) return POS[x.slot]; const e=((sbRosters(info.season,Number(info.week))||{})[x.t]||[]).find(q=>String(q.pid)===String(x.id)); return {1:'QB',2:'RB',3:'WR',4:'TE',5:'K',16:'D/ST'}[e&&e.pos]||'FLEX'; };
+const SLOT={QB:0,RB:2,WR:4,TE:6,'D/ST':16,K:17,FLEX:23};
+const name=x=>esc(x.n).replace(/ (\S+)$/,' <span class="rf-nw">$1')+' '+chip(SLOT[x.pos])+(/ /.test(esc(x.n))?'</span>':'');
+const wk=k=>k?et(k,{weekday:'short'}):'';
+
+function rows(info,M,D){
+  const f=M.f, yours=M.yours, T=t=>yours?(t===D.a?'Your lineup':'Their lineup'):nm(t);
+  const P=D.A.concat(D.B).map(x=>({...x,pos:posOf(info,x),sg:x.t===D.a?1:-1}));
+  const line=(x,y,r)=>`<div class="rf-row ${x.sg>0?'rf-for':'rf-ag'}">${crest(x.t,34)}<div><div class="rf-n">${name(x)}</div><div class="rf-y">${y}</div></div><div class="rf-ar">${r}</div></div>`;
+  const more=(n,less)=>`<button type="button" class="rf-btn" data-o="p">${open.p?less:`See all ${n} players`}</button>`, lab=(t,c)=>`<div class="rf-grp rf-lab ${c||''}">${t}</div>`, side=x=>x.sg>0?'Root for':'Against';
+  if(D.st==='pre'){
+    const L=P.filter(x=>x.pr>0).map(x=>{ const s=(cdf((D.mu+x.pr/2)/D.sd)-cdf((D.mu-x.pr/2)/D.sd))*100*f, o=x.sg>0?D.B:D.A, foe=x.g&&o.find(e=>e.g===x.g&&e.nfl!==x.nfl&&!!e.d!==!!x.d);
+      return {...x,sw:s,y:foe?`${T(x.t)} · facing ${x.d?esc(foe.n):(yours?(x.sg>0?'their':'your'):nm(foe.t)+'’s')+' defense'}`:`${T(x.t)} · projected ${f1(x.pr)}`}; });
+    if(!L.length) return '';
+    const top=L.slice().sort((x,y)=>y.sw-x.sw).slice(0,5), key=x=>x.g?x.k+x.g.at+x.g.ht:'~'; let q='';
+    const body=(open.p?L.slice():top.slice()).sort((x,y)=>(x.k||9e15)-(y.k||9e15)||(key(x)<key(y)?-1:key(x)>key(y)?1:0)||y.sw-x.sw).map(x=>{ const k=key(x), hd=k!==q?`<div class="rf-kick rf-lab"><span>${x.k?day(x.k):x.g?'Time TBD':'No game'}</span><span>${x.g?esc(x.g.at+' @ '+x.g.ht):''}</span></div>`:''; q=k;
+      return hd+line(x,x.y,`<b>${side(x)}</b><small>${Math.max(1,Math.round(x.sw))}% swing</small>`); }).join('');
+    return `${open.p?'':'<div class="rf-lab">The five that matter most</div>'}${body}${L.length>5?more(L.length,'Show just the top five'):''}<p class="rf-foot">Swing is how much your ${M.what} moves when he has a big day instead of a quiet one.</p>`;
+  }
+  P.forEach(x=>{ x.d1=Math.round((cdf((D.mu+x.sg*VAL(x.pos))/D.sd)-cdf(D.mu/D.sd))*100*f); x.e=Math.round((cdf((x.v-x.pr)/(wpSd()*.94))-.5)*100*f*x.sg); });
+  const on=P.filter(x=>x.s==='on').sort((a,b)=>!!a.d-!!b.d||Math.abs(b.d1)-Math.abs(a.d1)||b.rem-a.rem), nx=P.filter(x=>x.s==='pre'&&x.pr>0).sort((a,b)=>(a.k||9e15)-(b.k||9e15)||b.pr-a.pr), dn=P.filter(x=>x.s==='done').sort((a,b)=>Math.abs(b.e)-Math.abs(a.e));
+  const cls=n=>n>0?'rf-up':n<0?'rf-dn':'', sg=n=>(n>0?'+':'−')+Math.abs(n)+'%';
+  const onR=x=>line(x,`<span class="rf-sd">${side(x)}</span>${T(x.t)} · <span class="rf-nw">${x.c==='Half'?'Halftime':x.c}</span>`,`<b class="rf-pt">${f1(x.v)}</b>${x.d||!x.d1?'':`<small class="${cls(x.d1)}">${SCORE(x.pos)} ${sg(x.d1)}</small>`}`);
+  const nxR=x=>line(x,`${T(x.t)}${x.k?' · '+wk(x.k):''}`,`<b>${side(x)}</b><small>${f1(x.pr)} proj</small>`);
+  const dnR=x=>line(x,`${T(x.t)} · projected ${f1(x.pr)}`,`<b class="rf-pt">${f1(x.v)}</b><small class="${cls(x.e)}">${x.e?(x.e>0?'helped ':'hurt ')+Math.abs(x.e)+'%':'as expected'}</small>`);
+  if(!on.length&&!nx.length){
+    const hp=dn.filter(x=>x.e>0).slice(0,3), hu=dn.filter(x=>x.e<0).slice(0,2), rest=dn.filter(x=>!hp.includes(x)&&!hu.includes(x));
+    return `${hp.length?lab('Helped you most')+hp.map(dnR).join(''):''}${hu.length?lab('Hurt you most')+hu.map(dnR).join(''):''}${open.p&&rest.length?lab('Everyone else')+rest.map(dnR).join(''):''}${rest.length?more(dn.length,'Show less'):''}<p class="rf-foot">Helped and hurt are measured against what each player was projected for.</p>`;
+  }
+  return `${on.length?lab('On now','rf-lv')+on.slice(0,open.p?99:5).map(onR).join(''):''}${nx.length?lab('Up next')+nx.slice(0,open.p?99:3).map(nxR).join(''):''}${open.p&&dn.length?lab('Finished')+dn.map(dnR).join(''):''}${more(P.length,'Show less')}${
+    on.length?`<p class="rf-foot">TD and FG show what one more score from him does to your ${M.what}.</p>`:''}`;
+}
+
+/* ── the top: one line, then the numbers ── */
+const left=l=>l.filter(x=>x.s!=='done').sort((a,b)=>b.rem-a.rem), B=t=>`<b>${t}</b>`;
+function say(M,D){
+  const gap=f1(Math.abs(D.sa-D.sb)), a=B(nm(D.a)), b=B(nm(D.b)), n=left(D.A), o=left(D.B), who=l=>list(l.slice(0,2).map(x=>B(esc(x.n))));
+  if(M.yours){
+    if(D.st==='pre') return `You’re ${D.p>=.65?'favored':D.p>=.55?'a slight favorite':D.p>.45?'about even':D.p>.35?'a slight underdog':'the underdog'} ${D.p>.45&&D.p<.55?'with':'against'} ${b}. These players decide it.`;
+    if(D.shut) return D.sa===D.sb?`You tied ${b} at ${f1(D.sa)}.`:`You ${D.sa>D.sb?'beat':'lost to'} ${b} by ${B(gap)}.`;
+    if(D.sa>=D.sb) return `${D.sa===D.sb?'You’re all square with '+b+'.':`You’re up ${B(gap)}.`} ${o.length?`${nm(D.b)} still ${o.length>2?'has '+o.length+' to play, led by '+who(o):'has '+who(o)}.`:`${nm(D.b)} has nobody left.`}`;
+    return `You’re down ${B(gap)}${n.length?n.length===1?`, and it’s all on ${who(n)}.`:`. You still ${n.length>2?'have '+n.length+' to play, led by '+who(n):'have '+who(n)}.`:' with nobody left to play.'}`;
+  }
+  const end=M.kind==='w'?'winner':'loser';
+  if(D.st==='pre') return M.d<.02?`You’re off this week. You play the ${end} of ${a} and ${b}, and it’s close to even for you either way.`:`You’re off this week, so root for ${a}. You play the ${end}.`;
+  if(D.shut){ const h=D.p>=.5?M.hi:M.lo; return `${nm(D.p>=.5?D.a:D.b)} won. You play ${M.kind==='w'?'them':B(nm(h.opp))} next, and you’re ${B(pc(h.ch)+'%')} to win.`; }
+  if(D.sa===D.sb) return `It’s level. You want ${a} to win it.`;
+  return D.sa>D.sb?`${a} is up ${B(gap)}. That’s who you want.`:`${nm(D.b)} is up ${B(gap)}. You want ${a} to come back.`;
+}
+function numbers(info,M,D){
+  const w=Number(info.week), hi=M.yours?1:M.hi.ch, lo=M.yours?0:M.lo.ch, at=p=>lo+(hi-lo)*p, r=pc(at(D.p));
+  if(D.st==='pre'){
+    const L=M.yours?[[D.a,r,'You to win',1],[D.b,100-r,nm(D.b)+' to win',0]]:[[M.hi.opp,pc(hi),`You, next week, if it’s ${nm(M.hi.opp)}`,1],[M.lo.opp,pc(lo),`You, next week, if it’s ${nm(M.lo.opp)}`,0]];
+    return `<div class="rf-duo">${L.map(d=>`<div class="rf-line ${d[3]?'rf-yes':''}">${crest(d[0],34)}<span class="rf-nm">${d[2]}</span><span class="rf-pc">${d[1]}%</span><span class="rf-br"><i style="width:${d[1]}%"></i></span></div>`).join('')}<div class="rf-cap">${
+      M.yours?'Your chance of winning this week.':`Your chance of winning in week ${w+1}, by who you end up playing. Right now that averages out to ${r}%.`}</div></div>${
+      (M.also||[]).map(x=>`<div class="rf-also"><span class="rf-two">${crest(x.a,28)}${crest(x.b,28)}</span><span><b>${nm(x.a)} vs ${nm(x.b)}</b> matters less for now. If you make the final, you’d be ${pc(x.pa)}% against ${nm(x.a)} and ${pc(x.pb)}% against ${nm(x.b)}.</span></div>`).join('')}`;
+  }
+  const d=r-pc(at(D.p0)), lt=n=>n?n+' left to play':'All done', ln=(t,v,o,n)=>`<div class="rf-sc ${v<o?'rf-lo':''}">${crest(t,34)}<span class="rf-nm">${M.yours&&t===D.a?'You':nm(t)}<small>${lt(n)}</small></span><span class="rf-v">${f1(v)}</span></div>`;
+  const tail=D.shut&&M.yours?'':`<div class="rf-ch"><div class="rf-tp"><b class="${M.yours?r>=50?'rf-up':'rf-dn':''}">${r}%</b><span>to win${M.yours?'':' week '+(w+1)}</span>${d?`<em class="${d>0?'rf-up':'rf-dn'}">${d>0?'Up':'Down'} ${Math.abs(d)} since kickoff</em>`:''}</div>${
+    M.yours?`<div class="rf-tr"><i class="${r>=50?'rf-g':'rf-r'}" style="width:${r}%"></i></div>`:`<div class="rf-tr"><i class="rf-g" style="width:${(D.p*100).toFixed(1)}%"></i><u style="left:${(D.p*100).toFixed(1)}%"></u></div><div class="rf-en"><span>${pc(lo)}% if it’s ${nm(M.lo.opp)}</span><span>${pc(hi)}% if it’s ${nm(M.hi.opp)}</span></div>`}</div>`;
+  return `<div class="rf-now">${ln(D.a,D.sa,D.sb,D.la)}${ln(D.b,D.sb,D.sa,D.lb)}${tail}</div>${need(info,M,D)}`;
+}
+/* it comes down to one man of yours: say exactly what he has to do */
+function need(info,M,D){
+  if(!M.yours||D.shut||D.sa>=D.sb) return ''; const l=left(D.A); if(l.length!==1||l[0].s!=='on') return '';
+  const x=l[0], g=D.sb-D.sa, p=posOf(info,x); if(x.d) return '';
+  return `<div class="rf-nd"><div class="rf-im"><img src="https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/${Number(x.id)||0}.png&w=350" alt="" onerror="this.remove()"></div><div class="rf-tx"><b>${f1(g)}</b><span>more points from ${esc(x.n)}</span><small>${x.c==='Half'?'Halftime.':x.c+'.'}${g<VAL(p)?` A ${p==='K'?'field goal':p==='QB'?'touchdown pass':'touchdown'} does it.`:''}</small></div></div>`;
+}
+
+/* ── YOUR BETS ──────────────────────────────────────────────────────────────
+   A leg's chance is worked out here, from the same lineups and the same spread
+   the win chance above it uses, so the two can never disagree; where there is no
+   football in it yet (a player market before kickoff, an award) it is the price
+   on the board now (betLegProb). A week that is over is graded by the grader
+   that pays the ticket (betLegResult), and by nothing else. */
+const N=1500; let Z=null;
+/* the same draws every time, so a number only moves when the game does */
+const draws=n=>{ if(!Z||Z.length<n*N){ const r=bkRand(20261217); Z=new Float32Array(Math.max(n,16)*N); for(let i=0;i<Z.length;i++) Z[i]=schedInvNorm(clamp(r(),1e-5,1-1e-5)); } return Z; };
+/* how often each of xs ({m,sd}) comes out on top (or bottom), f a transform of the draw */
+function contest(xs,low,f){ const z=draws(xs.length), win=xs.map(()=>0); for(let i=0;i<N;i++){ let b=-1,bv=0; for(let j=0;j<xs.length;j++){ let v=xs[j].m+xs[j].sd*z[j*N+i]; if(f) v=f(v); if(b<0||(low?v<bv:v>bv)){ b=j; bv=v; } } win[b]++; } return win.map(n=>n/N); }
+
+function legs(info,memo){
+  const meta=info.meta, own=meta.owners||{}, s=String(info.season), w=Number(info.week), mine=Number(_me&&_me.teamId)||0, tid=o=>Number(Object.keys(own).find(id=>own[id]===o))||0;
+  const bye=byeTeams(s,w), G=(info.games||[]).filter(m=>m&&m.home&&m.away&&!bye.has(Number(m.home.teamId))&&!bye.has(Number(m.away.teamId))), opp=t=>{ const m=G.find(q=>Number(q.home.teamId)===t||Number(q.away.teamId)===t); return m?Number(m.home.teamId)===t?Number(m.away.teamId):Number(m.home.teamId):0; };
+  const D=(a,b)=>duel(info,a,b,memo), all=()=>G.map(m=>D(Number(m.home.teamId),Number(m.away.teamId))).filter(Boolean);
+  const teams=()=>all().flatMap(d=>[{t:d.a,v:d.sa,rem:d.st==='pre'?d.fa:d.ra,full:d.fa,l:d.A},{t:d.b,v:d.sb,rem:d.st==='pre'?d.fb:d.rb,full:d.fb,l:d.B}]).map(x=>({...x,m:x.v+x.rem,sd:wpSd()/Math.SQRT2*Math.sqrt(clamp(x.rem/Math.max(1,x.full),0,1))}));
+  const F=(l,n)=>l.slice(0,n).map(x=>`<b>${esc(x.n)}</b>${x.s==='on'?' '+f1(x.v):''}`), L=l=>left(l.filter(x=>!x.d)).filter(x=>x.rem>0), hp=(r,a)=>`${r.length?`<div><span class="rf-sd rf-up">Root for</span> ${list(r)}</div>`:''}${a.length?`<div><span class="rf-sd rf-dn">Against</span> ${list(a)}</div>`:''}`;
+  const po=w>regEndOf(s)&&poRegOver(s), BR={}, br=k=>BR[k]||(BR[k]=poProjBracket(s,k)), odds=k=>poTitleOdds(br(k)), oddsOf=(k,t)=>(odds(k).find(x=>x.id===t)||{p:0}).p, fin=k=>{ const q=poFinalOdds(br(k)); return q?q.pairs:((br(k)||{}).finals||[]).map(([a,b])=>({a,b,p:1})); };
+  /* one leg: {t crest, nm, tx, p, st hit|out|push, hp who to watch, wk} */
+  return function(l){
+    const mk=String(l.mk), [ent,sd]=String(l.pick).split(':'), lw=betLegWeek(mk), t=tid(ent), me=nm(t), res=(()=>{ try{ return betLegResult(l,s); }catch(e){ return null; } })(), p0=()=>clamp(betLegProb(l),0,1);
+    const o={t,nm:esc(l.pickLabel),tx:esc(l.mkLabel),p:null,st:res===true?'hit':res===false?'out':res==='push'?'push':'',hp:'',wk:lw===w}; let m;
+    const done=()=>{ if(o.p==null) o.p=p0(); if(!o.st&&o.wk&&o.p>=.995) o.st='hit'; if(o.st==='hit'||o.st==='push') o.p=1; if(o.st==='out') o.p=0; if(o.st) o.hp=''; return o; };
+    if(lw!=null&&lw!==w) return done();
+    if((m=/^wk\d+-(\d+)-(\d+)-(ml|sp|tot)$/.exec(mk))){
+      const a=Number(m[1]), b=Number(m[2]); if(!opp(a)||opp(a)!==b){ o.tx='This game was moved off the week.'; return done(); }
+      if(m[3]==='tot'){ const d=D(a,b), n=parseFloat((/([\d.]+)/.exec(l.pickLabel||'')||[])[1]), ov=ent!=='under'&&sd!=='under', now=d.sa+d.sb, rem=d.st==='pre'?d.fa+d.fb:d.ra+d.rb, q=L(d.A.concat(d.B));
+        o.t=0; o.two=[a,b]; o.nm=`${ab(a)} and ${ab(b)} ${ov?'over':'under'} ${n}`; o.p=cdf((now+rem-n)/d.sd*(ov?1:-1));
+        o.tx=d.shut?`They finished with ${f1(now)}.`:d.st==='pre'?`Projected for ${f1(rem)} between them.`:`${f1(now)} so far, with about ${Math.round(rem)} still to come.`; if(d.shut&&!o.st) o.st=now===n?'push':(now>n)===ov?'hit':'out';
+        o.hp=ov?hp(F(q,2),[]):hp([],F(q,2)); return done(); }
+      const x=t, y=x===a?b:a, d=D(x,y), q=/([+−-])\s*([\d.]+)\s*$/.exec(l.pickLabel||''), sp=m[3]==='sp'&&q?(q[1]==='+'?1:-1)*Number(q[2]):0, c=d.sa-d.sb+sp, lead=d.sa>=d.sb, gap=f1(Math.abs(d.sa-d.sb));
+      o.nm=sp||m[3]==='sp'?`${me} ${sp>0?'+':sp<0?'−':''}${Math.abs(sp)}`:`${me} to win`; o.p=cdf((d.mu+sp)/d.sd);
+      if(d.shut&&!o.st) o.st=c>0?'hit':c<0?'out':'push';
+      if(d.shut) o.tx=c>0?`Hit with ${f1(c)} to spare.`:c<0?`Missed by ${f1(-c)}.`:'Landed right on the number.';
+      else if(y===mine) o.tx=sp>0?(d.st==='pre'||c<=0?`Hits if you win by less than ${sp}. You can have both.`:lead?`Covered by ${f1(c)}. They’re ahead of you, though.`:`You’re up ${gap}. Win by less than ${sp} and you get both.`):`This one only hits if you lose${sp?' by more than '+-sp:''}.`;
+      else if(d.st==='pre') o.tx=(x===mine?'You have':'Has')+` to beat ${nm(y)}${sp>0?` or lose by less than ${sp}`:sp<0?` by more than ${-sp}`:''}.`;
+      else o.tx=c>0?`${d.sa===d.sb?'Level':lead?'Up '+gap:'Down '+gap}. ${o.p>=.995?'Locked in.':sp?f1(c)+' to spare.':''}`:`${lead&&d.sa!==d.sb?'Up '+gap:d.sa===d.sb?'Level':'Down '+gap}. Needs ${f1(-c+.1)} more.`;
+      const A=L(d.A), E=L(d.B); if(y!==mine) o.hp=d.st==='live'&&c<0&&A.length===1&&!E.length?hp([`${F(A,1)[0]} · <b>${f1(-c+.1)} more</b> and it hits`],[]):hp(F(A,2),F(E,1));
+      return done();
+    }
+    if((m=/^wk\d+-(high|low)$/.exec(mk))){
+      const lo=m[1]==='low', T=teams(), i=T.findIndex(x=>x.t===t), live=T.some(x=>x.v); o.nm=`${me}, ${lo?'low':'top'} score of the week`; if(i<0){ o.tx='Off this week.'; return done(); }
+      o.p=contest(T,lo)[i]; const x=T[i], R=T.filter(q=>q!==x).sort((p,q)=>(q.m-p.m)*(lo?-1:1)), v=R[0], rk=T.slice().sort((p,q)=>(q.m-p.m)*(lo?-1:1)).indexOf(x)+1;
+      o.tx=live?`${f1(x.v)} now, on pace for ${f1(x.m)}. ${nm(v.t)} is on pace for ${f1(v.m)}.`:`Projected ${f1(x.m)}, ${rk===1?'the':od(rk)} ${lo?'lowest':'highest'} of the ${T.length} teams playing.`;
+      o.hp=lo?hp(F(L(v.l),1),F(L(x.l),2)):hp(F(L(x.l),2),F(L(v.l),1)); return done();
+    }
+    if(/^wk\d+-donut$/.test(mk)){
+      const no=sd==='no', b=opp(t); o.nm=`${me}, ${no?'nobody scores':'somebody scores'} zero`; if(!b){ o.tx='Off this week.'; return done(); }
+      const d=D(t,b), P=d.A.filter(x=>!x.d), z=P.filter(x=>x.s==='done'&&x.v<=0), q=P.filter(x=>x.s==='on'&&x.v<=0), pre=P.filter(x=>x.s==='pre');
+      if(d.st==='pre'){ o.tx='Any starter but the defense.'; const low=pre.slice().sort((x,y)=>x.pr-y.pr); o.hp=no?hp(F(low,2),[]):hp([],F(low,2)); return done(); }
+      const prog=liveProProgress(_nflGames)||{}, base=1-Math.pow(1-clamp(no?1-p0():p0(),.02,.6),1/Math.max(1,P.length)); let safe=1; pre.forEach(()=>{ safe*=1-base; }); q.forEach(x=>{ safe*=1-Math.pow(base,1-clamp(prog[x.nfl]||0,0,.98)); });
+      const yes=z.length?1:pre.length||q.length?1-safe:0; o.p=no?1-yes:yes; if(!o.st&&(z.length||(!pre.length&&!q.length))) o.st=(z.length>0)!==no?'hit':'out';
+      o.tx=z.length?`${esc(z[0].n)} finished with zero.`:q.length?`${list(q.slice(0,2).map(x=>esc(x.n)))} ${q.length>1?'have':'has'} zero so far.`:pre.length?`Nobody yet. ${pre.length} still to play.`:'Everybody scored.';
+      const l2=q.concat(pre.sort((x,y)=>x.pr-y.pr)); o.hp=no?hp(F(l2,2),[]):hp([],F(l2,2)); return done();
+    }
+    if((m=/^wk\d+-(close|blow)$/.exec(mk))){
+      const g=/^g(\d+)-(\d+)$/.exec(ent), c=m[1]==='close', A=all(), i=g?A.findIndex(d=>[d.a,d.b].sort().join()===[Number(g[1]),Number(g[2])].sort().join()):-1; if(i<0) return done();
+      const d=A[i]; o.t=0; o.two=[d.a,d.b]; o.nm=`${ab(d.a)} vs ${ab(d.b)}, ${c?'closest game':'biggest blowout'}`; o.p=contest(A.map(x=>({m:x.mu,sd:x.sd})),c,Math.abs)[i];
+      o.tx=d.st==='pre'?`Out of ${A.length} games this week.`:`The gap is ${f1(Math.abs(d.sa-d.sb))}${d.shut?', and it’s over':' right now'}.`; return done();
+    }
+    /* the player markets: one man against a field of them */
+    const pe=/^wk\d+-pe([\d_]+)$/.exec(mk), tt=/^tt(.+)-\d+$/.exec(mk), pid=(/^p(\d+)$/.exec(ent)||[])[1];
+    if(pe||tt||/^wk\d+-player$/.test(mk)){
+      let P=all().flatMap(d=>d.A.concat(d.B)); if(tt) P=P.filter(x=>x.t===tid(tt[1])); if(pe){ const k=pe[1].split('_'); P=P.filter(x=>k.includes(String(x.id))); }
+      const x=P.find(q=>String(q.id)===pid), lead=P.filter(q=>q!==x&&q.s!=='pre').sort((a,b)=>b.v-a.v)[0], live=P.some(q=>q.s!=='pre'), S=q=>(2+.42*q.pr)*Math.sqrt(q.s==='pre'?1:clamp(q.rem/Math.max(1,q.pr),0,1));
+      o.t=x?x.t:0; o.nm=`${x?esc(x.n):esc(l.pickLabel)}, ${pe?'best of '+pe[1].split('_').length:tt?'top scorer for '+nm(tid(tt[1])):'top player of the week'}`;
+      if(x){ if(live){ const q=P.map(y=>({m:(y.s==='pre'?0:y.v)+y.rem,sd:S(y)})); o.p=contest(q)[P.indexOf(x)]; }
+        o.tx=(x.s==='pre'?`Projected ${f1(x.pr)}${x.k?', '+tm(x.k):''}.`:`${f1(x.v)} ${x.s==='on'?'so far':'final'}.`)+(lead?` ${esc(lead.n)} has ${f1(lead.v)}.`:''); }
+      else if(live&&lead) o.tx=`${esc(lead.n)} leads with ${f1(lead.v)}.`;
+      return done();
+    }
+    /* the playoff markets, off the same odds the title race shows */
+    if(po&&sbPoMk(mk)){
+      const K=SB_PO[mk], lose=K==='l', has=q=>`${nm(q)} ${opp(q)?'plays '+(opp(q)===mine?'you':nm(opp(q))):'is off'} this week.`, alive=poAlive(s,w), inn=q=>!!alive&&(lose?alive.loser:alive.champ).includes(q); o.live=true;
+      const win=(q,good)=>{ const b=opp(q); if(!b||!inn(q)) return ''; const r=good===!lose?q:b; return r===mine?'you':r===q?`${nm(q)} to beat ${b===mine?'you':nm(b)}`:`${nm(b)==='you'?'you':b===mine?'you':nm(b)} to beat ${nm(q)}`; };
+      if(mk==='champ'||mk==='last'){ o.nm=`${me} ${lose?'finishes last':'wins it all'}`; o.p=oddsOf(lose?'l':'w',t); o.tx=inn(t)?has(t):lose?'Safe from last place.':'Knocked out.'; const r=win(t,true); if(r) o.hp=hp([r==='you'?'yourself':`<b>${r}</b>`],[]); if(!inn(t)&&!o.st) o.st='out'; return done(); }
+      if(mk==='mkfinal'||mk==='mklast'){ const no=sd==='no', q=fin(lose?'l':'w').filter(x=>x.a===t||x.b===t).reduce((n,x)=>n+x.p,0); o.nm=`${me} ${no?'misses':'makes'} the ${lose?'Losers Game':'final'}`; o.p=no?1-q:q; o.tx=inn(t)?has(t):'Already out of it.'; const r=win(t,!no); if(r) o.hp=hp([r==='you'?'yourself':`<b>${r}</b>`],[]); return done(); }
+      if(mk==='titlegame'||mk==='lastgame'){ const [a,b]=ent.split('-').map(Number), q=fin(lose?'l':'w').find(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a)), r=[win(a,true),win(b,true)].filter(Boolean); o.t=0; o.two=[a,b]; o.nm=`${ab(a)} vs ${ab(b)} in the ${lose?'Losers Game':'final'}`; o.p=q?q.p:0; o.tx=[a,b].every(inn)?has(a)+' '+has(b):'One of them is already out.'; if(r.length) o.hp=hp(r.map(x=>x==='you'?'yourself':`<b>${x}</b>`),[]); if(![a,b].every(inn)&&!o.st) o.st='out'; return done(); }
+      if(mk==='poconf'){ const of=q=>((meta.divisions||{})[((meta.teams||{})[q]||{}).div]||''), q=odds('w').filter(x=>of(x.id)===ent); o.t=0; o.nm=`${esc(ent)} team wins it all`; o.p=q.reduce((n,x)=>n+x.p,0); o.tx=q.length?`${list(q.map(x=>nm(x.id)))} ${q.length>1?'are':'is'} still in it.`:'Nobody left in it.'; return done(); }
+      o.nm=`${me}, best week of the playoffs`; const T=teams().find(x=>x.t===t); o.tx=T?(T.v?`${f1(T.v)} so far this week.`:`Projected ${f1(T.m)} this week.`):'Off this week.'; if(T) o.hp=hp(F(L(T.l),2),[]); return done();
+    }
+    return done();
+  };
+}
+function bets(info,memo){
+  const B=betsMine().filter(b=>b.status==='open'&&(b.legs||[]).length&&String(b.season||info.season)===String(info.season)); if(!B.length) return '';
+  const read=legs(info,memo), X=B.map(b=>{ const L=b.legs.map(l=>{ try{ return read(l); }catch(e){ console.error('root for, a leg',e); return {t:0,nm:esc(l.pickLabel),tx:esc(l.mkLabel),p:clamp(betLegProb(l),0,1),st:'',hp:'',wk:betLegWeek(l.mk)===Number(info.week)}; } });
+    return {b,L,wk:L.some(l=>l.wk),on:L.some(l=>l.wk||l.live)}; }).filter(x=>x.on).sort((x,y)=>y.wk-x.wk||y.L.length-x.L.length); if(!X.length) return '';
+  const show=open.b?X:X.slice(0,6), money=v=>bucksFmt(v).replace(/\.00$/,'');
+  return `<div class="rf-lab rf-bh">Your bets</div>${show.map(({b,L})=>{
+    const P=L.reduce((a,l)=>a*l.p,1), hit=L.filter(l=>l.st==='hit').length, dead=L.some(l=>l.st==='out'), won=!dead&&L.every(l=>l.st==='hit'||l.st==='push'), n=L.length, on=shown.has(String(b.id));
+    return `<div class="rf-bt ${on?'rf-on':''}"><button type="button" class="rf-hd" data-bet="${esc(b.id)}" aria-expanded="${on}"><div class="rf-l1"><span>${betIsPvp(b)?'Head to head':n>1?n+'-leg parlay':L[0].nm}</span><b class="${dead?'rf-dn':won?'rf-up':''}">${dead?'Lost':won?'Hit':P<.01?'&lt;1%':pc(P)+'%'}</b></div><div class="rf-l2"><span>${money(b.stake)} pays ${money(b.payout)}</span><span>${dead||won?n>1?`${hit} of ${n} hit`:'':hit?`${hit} of ${n} in`:'to hit'}</span></div><div class="rf-pips">${L.map(l=>`<i class="${l.st==='hit'?'rf-hit':l.st==='out'?'rf-out':''}" style="--w:${pc(l.p)}%"></i>`).join('')}</div><i class="fa fa-chevron-down rf-cv"></i></button>${!on?'':
+      L.map(l=>`<div class="rf-lg">${l.two?`<span class="rf-two">${crest(l.two[0],24)}${crest(l.two[1],24)}</span>`:l.t?crest(l.t,34):'<span class="rf-tk"><i class="fa fa-receipt"></i></span>'}<div class="rf-nm">${l.nm}<small>${l.tx}</small></div><span class="rf-pc ${l.st==='hit'?'rf-up':l.st==='out'?'rf-dn':''}">${l.st==='hit'?'<i class="fa fa-check"></i>':l.st==='out'?'<i class="fa fa-xmark"></i>':l.st==='push'?'Push':l.p<.01?'&lt;1%':pc(l.p)+'%'}</span>${l.hp?`<div class="rf-hp">${l.hp}</div>`:''}</div>`).join('')}</div>`; }).join('')}${
+    X.length>6?`<button type="button" class="rf-btn" data-o="b">${open.b?'Show fewer bets':`See all ${X.length} bets`}</button>`:''}`;
+}
+
+/* ── the section ── */
+function model(info,memo){
+  const mine=Number(_me&&_me.teamId)||0, s=info.season, w=Number(info.week), fill=poFillerOf(s,w), m=(info.games||[]).find(q=>q&&q.home&&q.away&&!fill(q)&&[q.home.teamId,q.away.teamId].map(Number).includes(mine));
+  if(m){ const o=Number(m.home.teamId)===mine?Number(m.away.teamId):Number(m.home.teamId), D=duel(info,mine,o,memo); return D&&D.A.length&&D.B.length?{M:{yours:true,f:1,what:'chance this week'},D}:null; }
+  const n=nextUp(info,mine), D=n&&duel(info,n.a,n.b,memo); return D&&D.A.length&&D.B.length?{M:{...n,yours:false,f:n.hi.ch-n.lo.ch,what:`week ${w+1} chance`},D}:null;
+}
+let last=null;
+function render(info){
+  const sec=document.getElementById('rf-sec'), el=document.getElementById('rf-body'); if(!sec||!el) return;
+  info=info||last||(typeof _liveInfo!=='undefined'&&_liveInfo)||null; let X=null, bt=''; last=info;
+  if(info&&info.meta&&_me&&_me.teamId&&fcOnLiveSeason()){ const memo={};
+    try{ X=model(info,memo); }catch(e){ console.error('root for',e); }
+    try{ bt=_bets?bets(info,memo):''; }catch(e){ console.error('root for, bets',e); } }
+  const was=sec.hidden; sec.hidden=!X&&!bt;
+  if(!sec.hidden){
+    if(!el.firstElementChild) el.innerHTML='<div class="rf"><div data-r="say"></div><div data-r="num"></div><div data-r="list"></div><div data-r="bets"></div></div>';
+    const at=k=>$(`[data-r=${k}]`,el), D=X&&X.D, M=X&&X.M;
+    sec.classList.toggle('rf-live',!!D&&D.st==='live'&&!D.shut); sec.classList.toggle('rf-fin',!!D&&D.shut);
+    put(at('say'),X?`<p class="rf-say">${say(M,D)}</p>`:''); put(at('num'),X?numbers(info,M,D):''); put(at('list'),X?rows(info,M,D):''); put(at('bets'),bt);
+  }
+  if(was!==sec.hidden&&typeof homePack==='function') homePack();
+}
+document.addEventListener('click',e=>{ const h=e.target.closest&&e.target.closest('#rf-body [data-bet]'); if(!h) return; const id=h.dataset.bet; if(!shown.delete(id)) shown.add(id); render(); if(e.detail) return;      // by keyboard, the focus stays where it was
+  const n=[...document.querySelectorAll('#rf-body [data-bet]')].find(x=>x.dataset.bet===id); if(n) n.focus({preventScroll:true}); });
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#rf-body [data-o]'); if(!b) return; const k=b.dataset.o; open[k]=!open[k]; const y=b.getBoundingClientRect().top; render();
+  const n=$(`#rf-body [data-o=${k}]`); if(n&&!open[k]) scrollBy({top:n.getBoundingClientRect().top-y,behavior:'instant'}); });
+window.rfRender=info=>{ try{ render(info); }catch(e){ console.error('root for',e); } };
+})();
