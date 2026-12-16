@@ -202,7 +202,7 @@ function board(info,g){
     g.maybe?'<p class="pom-xn">Each team’s best projected lineup today. The real ones replace these that week.</p>':S==='live'?'<p class="pom-xn">Grey numbers are projections for players who haven’t started.</p>':''}</div>`;
 }
 const sec=(h,body)=>`<div class="pom-sec"><h3 class="pom-sh">${h}</h3>${body}</div>`;
-const chart=(g,story,bar)=>sec('Win Chance',`${g.st==='post'?'':bar}<p class="pom-p">${story}</p>${wpGraphSVG(g.pts,ab(g.a),ab(g.b),{h:150}).replace('>now</span>',`>${g.st==='post'?'final':'now'}</span>`)}<div class="wp-key"><span class="k-up"><i></i>${ab(g.a)} ahead</span><span class="k-dn"><i></i>${ab(g.b)} ahead</span></div>`);
+const chart=(g,story,bar)=>sec('Win Chance',`${g.st==='post'?'':bar}${story?`<p class="pom-p">${story}</p>`:''}${wpGraphSVG(g.pts,ab(g.a),ab(g.b),{h:150}).replace('>now</span>',`>${g.st==='post'?'final':'now'}</span>`)}<div class="wp-key"><span class="k-up"><i></i>${ab(g.a)} ahead</span><span class="k-dn"><i></i>${ab(g.b)} ahead</span></div>`);
 function tape(info,g){
   const K=KD[g.k], s=info.season, yr=Number(s), a=regular(s,g.a), b=regular(s,g.b), wa=g.h.filter(x=>x.myScore>x.oppScore).length, wb=g.h.filter(x=>x.myScore<x.oppScore).length;
   const lf=t=>(fins(s,t).find(q=>q[0]===yr-1)||[])[1], la=lf(g.a), lb=lf(g.b), ls=g.h.slice(0,4);
@@ -238,7 +238,7 @@ function gameParts(info,g){
   const st=stake(info,g); let tk,story;
   if(S==='pre'){
     tk=[K.h,`${nm(a)}, ${Ta.w}–${Ta.l}`,`${nm(b)}, ${Tb.w}–${Tb.l}`,series,st.replace(/<\/?b>/g,'').split('. ')[0].replace(/\.$/,''),k0?'Starts '+day(k0):''];
-    const p=pc(Math.max(g.p,1-g.p)); story=p===50?'As close to even as it gets.':`The app has <b>${nm(g.p>=.5?a:b)}</b> at ${p}%. The line starts moving at kickoff.`;
+    story='';   // the bar already says it
   } else if(S==='live'){
     const lt=left(tr), ll=left(ld);
     tk=[K.h,g.sa===g.sb?'All square':`${ab(ld)} leads by ${gap}`,...all.filter(q=>q[0].s==='on').sort((x,y)=>y[0].v-x[0].v).slice(0,3).map(q=>`${sh(q[0].n)} ${f1(q[0].v)}, ${q[0].c}`),`${ab(a)} has ${g.na||'nobody'} left`,`${ab(b)} has ${g.nb||'nobody'} left`];

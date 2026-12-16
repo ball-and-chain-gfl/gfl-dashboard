@@ -16,6 +16,11 @@ ok('a lineup call turned a week only when the gap beat the margin, and the margi
 ok('a move that cost a week names a loss, one that won a week names a win',mv.flatMap(x=>(x.wk||[]).filter(w=>(x.side==='bad')!==(mar(x.t,w)<0)).map(w=>x.t+' w'+w)),[]);
 ok('nothing after week 14, when the season these moves are about ended',mv.filter(x=>x.w>14).length,0);
 ok('best and worst are the weeks one move turned',Object.entries(W.M).filter(([t,m])=>{ const n=k=>new Set(m[k].flatMap(x=>x.k==='bench'?(x.flip?[x.w]:[]):x.wk||[])).size; return m.best[0]!==m.r[0]+n('bad')||m.worst[0]!==m.r[0]-n('good'); }).map(x=>x[0]),[]);
+const zz=ids.flatMap(t=>['bad','good'].flatMap(k=>W.M[t][k].flatMap(x=>(x.z||[]).map(z=>({t,k,x,z})))));
+ok('every week a move turns says who comes in and who goes out, and it is enough to turn it',zz.filter(({k,x,z})=>!z.i.length||!z.u.length||(k==='bad'?z.d<=z.m:z.d>=-z.m)||Math.abs(z.i.reduce((a,q)=>a+q[1],0)-z.u.reduce((a,q)=>a+q[1],0)-z.d)>.75&&x.k!=='drop').map(q=>[q.t,q.x.who,q.z]),[]);
+ok('the best and worst records are the weeks on the page',ids.filter(t=>{ const n=k=>new Set(zz.filter(q=>q.t===t&&q.k===k).map(q=>q.z.w)).size; return W.M[t].best[0]-W.M[t].r[0]!==n('bad')||W.M[t].r[0]-W.M[t].worst[0]!==n('good'); }),[]);
+ok('every player in a swap has a name',[...new Set(zz.flatMap(({z})=>[...z.i,...z.u].map(q=>q[0])))].filter(p=>p&&!W.P[p]),[]);
+const lg=ids.flatMap(t=>W.M[t].bad.filter(x=>x.lg).map(x=>[t,x])); ok('the eight long shots are in, each tagged, each one a loss it would have won',[lg.length,lg.every(([,x])=>x.k==='bench'&&x.lg>3&&x.flip&&x.z.length===1)],[8,true]);
 const six=ids.slice().sort((a,b)=>R.T[b].w-R.T[a].w||R.T[b].pf-R.T[a].pf).slice(0,6); ok('only a team that missed could have been put in the playoffs, and only one that made it could have missed',mv.filter(x=>x.po&&(x.po>0)===six.includes(x.t)).map(x=>x.t+' '+x.who),[]);
 ok('Wrapped\'s wrong call is one of What If\'s',ids.filter(t=>{ const b=R.WR[t].bench; return b&&!W.M[t].bad.some(x=>x.k==='bench'&&x.w===b.w&&x.who===b.who&&x.x===b.x&&x.flip===b.flip); }),[]);
 const app=raw('app.js'), idx=raw('index.html'), sw=raw('sw.js');
