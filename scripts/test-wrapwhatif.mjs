@@ -25,6 +25,8 @@ const six=ids.slice().sort((a,b)=>R.T[b].w-R.T[a].w||R.T[b].pf-R.T[a].pf).slice(
 ok('Wrapped\'s wrong call is one of What If\'s',ids.filter(t=>{ const b=R.WR[t].bench; return b&&!W.M[t].bad.some(x=>x.k==='bench'&&x.w===b.w&&x.who===b.who&&x.x===b.x&&x.flip===b.flip); }),[]);
 const app=raw('app.js'), idx=raw('index.html'), sw=raw('sw.js');
 ok('a team first in the league at a position keeps it as its best, the rest go by points; the weak spot the other way round',ids.filter(t=>{ const x=R.WX[t], top=x.pos.filter(q=>q.rk===1), low=x.pos.filter(q=>q.rk===ids.length), d=l=>l.map(q=>q.d); return x.sup.d!==Math.max(...d(top.length?top:x.pos))||top.length&&x.sup.rk!==1||x.weak.d!==Math.min(...d(low.length?low:x.pos))||low.length&&x.weak.rk!==ids.length; }),[]);
+const mg=t=>R.WR[t].wk.map(q=>q.m), by=a=>ids.find(t=>R.T[t].a===a), runs=t=>{ let n=1,b=1; mg(t).forEach((x,i,a)=>{ if(i){ n=(x>0)!==(a[i-1]>0)?n+1:1; b=Math.max(b,n); } }); return b; }, big=t=>mg(t).filter(x=>Math.abs(x)>15).length;
+ok('nobody shares a manager type, and the two written by hand are true',[new Set(ids.map(t=>R.WX[t].type.n)).size,runs(by('MM')),Math.max(...ids.filter(t=>R.T[t].a!=='MM').map(runs))<10,mg(by('MM')).slice(3,5).every(x=>x<0),big(by('MWM')),Math.max(...ids.filter(t=>R.T[t].a!=='MWM').map(big))<13],[12,10,true,true,13,true]);
 ok('What If is a page the menu opens',[idx.includes('data-tab="whatif"'),app.includes('id="page-whatif"'),app.includes("if(name==='whatif'")],[true,true,true]);
 ok('Wrapped is tied to the season its numbers are from',/const WRAP_SEASON=2026;/.test(app)&&/!==WRAP_SEASON\) return false/.test(app),true);
 ok('the new files are kept for offline',['/playoffs.js','/rootfor.js','/whatif.js'].filter(f=>!sw.includes("'"+f+"'")),[]);
