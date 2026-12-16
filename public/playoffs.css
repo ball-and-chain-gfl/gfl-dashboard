@@ -29,13 +29,12 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .pom.pom b
 @keyframes pom-tk{to{transform:translateX(-100%);}}
 /* champions' banners, and the losers' rolls */
 .pom-rf{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;padding:0 16px;height:130px;max-width:560px;margin:0 auto;} .pom-rf.pom-five{grid-template-columns:repeat(5,1fr);gap:7px;padding:0 12px;}
-.pom-bn{position:relative;transform-origin:50% 0;animation:pom-sway 5.4s ease-in-out infinite;text-align:center;color:#171717;} .pom-bn:nth-child(2){animation-delay:-1.7s;}.pom-bn:nth-child(3){animation-delay:-3.1s;}.pom-bn:nth-child(4){animation-delay:-4.2s;}.pom-bn:nth-child(5){animation-delay:-2.4s;}
-@keyframes pom-sway{0%,100%{transform:rotate(-.9deg);}50%{transform:rotate(.9deg);}}
+.pom-bn{position:relative;text-align:center;color:#171717;}   /* they hang straight (user 12-16) */
 .pom-bn .pom-cl{height:120px;background:var(--gc);clip-path:polygon(0 0,100% 0,100% 84%,50% 100%,0 84%);padding:10px 5px 0;} .pom-five .pom-cl{padding:10px 2px 0;}
 .pom-bn .pom-yr{font:700 15px/1 var(--pnum);letter-spacing:-.02em;} .pom-bn .pom-crest{width:30px;height:30px;margin:6px auto 5px;display:block;background:#FDFEFC;} .pom-bn .pom-nm{font:600 10.5px/1.18 Inter,sans-serif;text-wrap:balance;} .pom-five .pom-nm{font-size:10px;letter-spacing:-.03em;margin:0 -2px;}
 .pom-bn.pom-open .pom-cl{background:rgba(240,206,38,.75);padding:0;} .pom-open .pom-in{height:100%;background:#1a1a18;clip-path:polygon(1.5px 0,calc(100% - 1.5px) 0,calc(100% - 1.5px) 83.5%,50% calc(100% - 1.8px),1.5px 83.5%);padding-top:12px;color:var(--gc);} .pom-open .pom-q{font:700 42px/1 var(--pnum);margin-top:10px;animation:pom-q 2.2s steps(1) infinite;}
 @keyframes pom-q{0%,100%{opacity:1;}50%{opacity:.35;}}
-.pom-bn.pom-drop{overflow:hidden;animation:none;} .pom-drop .pom-cl{animation:pom-drop 1.5s cubic-bezier(.2,.9,.25,1) .5s both;} @keyframes pom-drop{0%{transform:translateY(-104%);}70%{transform:translateY(0);}82%{transform:translateY(-5%);}100%{transform:none;}}
+.pom-bn.pom-drop{overflow:hidden;} .pom-drop .pom-cl{animation:pom-drop 1.5s cubic-bezier(.2,.9,.25,1) .5s both;} @keyframes pom-drop{0%{transform:translateY(-104%);}70%{transform:translateY(0);}82%{transform:translateY(-5%);}100%{transform:none;}}
 .pom-last .pom-bn{padding-top:10px;} .pom-last .pom-bn::before{content:"";position:absolute;z-index:2;top:1px;left:0;right:0;height:19px;border-radius:10px;background:linear-gradient(#FDFEFC,#E3E0D8 55%,#BDB9AF);} .pom-last .pom-bn::after{content:"";position:absolute;z-index:3;top:1px;right:0;width:11px;height:19px;border-radius:50%;background:radial-gradient(ellipse at 50% 50%,#6b5a45 0 26%,#CFCBC1 30%);}
 .pom-last .pom-bn .pom-cl{background:#ECEAE4;clip-path:polygon(0 0,100% 0,100% 95%,91% 99%,83% 94%,74% 98%,63% 93%,52% 99%,41% 94%,31% 100%,21% 95%,10% 99%,0 94%);height:116px;margin:0 5px;padding:10px 3px 0;background-image:linear-gradient(90deg,rgba(0,0,0,.14),transparent 14% 86%,rgba(0,0,0,.14)),repeating-linear-gradient(90deg,#B9B5AB 0 4px,transparent 4px 8px);background-size:100% 100%,100% 1px;background-position:0 0,0 94px;background-repeat:no-repeat;}
 .pom-last .pom-five{gap:5px;padding:0 10px;} .pom-last .pom-five .pom-cl{margin:0 2px;padding:15px 0 0;} .pom-last .pom-bn .pom-crest{width:26px;height:26px;margin:5px auto 5px;} .pom-last .pom-rf:not(.pom-five) .pom-nm{margin:0 -3px;letter-spacing:-.02em;}
@@ -82,6 +81,11 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .pom.pom b
 .pom-pr{display:grid;grid-template-columns:auto 1fr auto auto;gap:13px;align-items:center;width:100%;background:none;border:0;border-top:1px solid var(--ln2,#2E2E2E);padding:13px 0;min-height:64px;text-align:left;color:var(--p1);cursor:pointer;} .pom-cs{display:flex;gap:4px;} .pom-pr .pom-n{font:600 15px/1.25 Inter,sans-serif;} .pom-pr>b{font:700 21px/1 var(--pnum);letter-spacing:-.02em;} .pom-pr>i{color:var(--p3);font-size:12px;}
 .pom-pr:focus-visible,.pom-back:focus-visible,.pom .fc-dot:focus-visible{outline:2px solid #4C9EFF;outline-offset:-2px;}
 #pom-tt:not(:empty){margin-top:20px;}
+/* ── the smallest phones ── */
+@container pom (max-width:352px){
+ .pom h2.pom-title{font-size:37px;} .pom-sc canvas{width:126px;height:38px;} .pom-sc small{font-size:10.5px;letter-spacing:-.02em;} .pom-xh .pom-bg{font-size:10px;letter-spacing:-.01em;white-space:normal;}
+ .pom-last .pom-rf.pom-five{gap:3px;padding:0 6px;} .pom-last .pom-five .pom-cl{margin:0 1px;} .pom-last .pom-five .pom-nm{margin:0;}
+}
 /* ── a card as wide as a tablet's page ── */
 @container pom (min-width:760px){
  .pom-hero{padding-bottom:46px;} .pom-rf{height:184px;max-width:760px;gap:22px;} .pom-rf.pom-five{max-width:860px;gap:18px;height:200px;} .pom-bn .pom-cl{height:168px;} .pom-five .pom-cl{height:184px;} .pom-bn .pom-crest{width:48px;height:48px;} .pom-bn .pom-nm,.pom-five .pom-nm{font-size:12.5px;margin:0;letter-spacing:0;} .pom-bn .pom-yr{font-size:20px;} .pom-open .pom-q{font-size:52px;}

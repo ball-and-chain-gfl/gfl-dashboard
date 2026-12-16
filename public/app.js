@@ -1039,7 +1039,7 @@ function switchTab(name){
      fills. The Schedule tab polled too while the forecast lived there; it has
      nothing live on it now, so it stops like everywhere else -- and everywhere
      else is reading a season that has already happened. */
-  if(name==='home') liveStart(); else liveStop();
+  if(name==='home'){ homeFoldSync(); liveStart(); } else { homeLeft(); liveStop(); }
   if(name==='home'){ wireVidRail(); try{ renderForecastCard(); }catch(e){}
     try{ renderNotifications(); }catch(e){} try{ leaguePoll(); }catch(e){} try{ gsInvPoll(); }catch(e){} try{ tourWinsPoll(); }catch(e){}
     /* idempotent — _betsInit makes this free once they are in */
@@ -10404,7 +10404,22 @@ function renderSeason(){
 const WRAP_SEASON=2026;
 function wrapReady(){ if(Number(ALL_SEASONS[ALL_SEASONS.length-1])!==WRAP_SEASON) return false;
   const i=typeof liveWeekInfo==='function'?liveWeekInfo():null; return !!i&&Number(i.season)===WRAP_SEASON&&Number(i.week)>regEndOf(i.season); }
-function wrapGate(){ const b=document.getElementById('wrap-btn'); if(b) b.hidden=!wrapReady(); }
+function wrapGate(){ const b=document.getElementById('wrap-btn'); if(!b) return; b.hidden=!wrapReady(); if(!b.hidden) wrapDots(b); }
+/* the rainbow dot wave on the icon: a handful of dots, 14 times a second, and none at all while it is out of sight,
+   while Wrapped is open over it, or on a phone that asks for less motion (that one gets it standing still) */
+let _wrapDots=false;
+function wrapDots(b){ if(_wrapDots) return; _wrapDots=true;
+  const cv=b.querySelector('canvas'), x=cv.getContext('2d'), P=4, S=[[240,86,127],[255,122,61],[244,207,43],[198,224,78],[63,213,138],[39,207,198],[76,158,255],[132,128,255],[181,123,255],[238,106,212]];
+  const still=matchMedia('(prefers-reduced-motion:reduce)').matches; let w=0,h=0,last=0;
+  const draw=t=>{ const d=Math.min(3,devicePixelRatio||1), W=b.clientWidth, H=b.clientHeight; if(!W) return; if(W!==w||H!==h){ w=W; h=H; cv.width=Math.round(W*d); cv.height=Math.round(H*d); }
+    x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,W,H); const C=Math.floor(W/P), R=Math.floor(H/P), ox=(W-C*P)/2, oy=(H-R*P)/2;
+    /* quiet behind the gift and the word, so both stay easy to read */
+    const g=b.querySelector('i').getBoundingClientRect(), s=b.querySelector('span').getBoundingClientRect(), o=b.getBoundingClientRect(), l=g.left-o.left-2, r=Math.max(g.right,s.right)-o.left+2, u=g.top-o.top-1, v=g.bottom-o.top+1;
+    for(let j=0;j<R;j++) for(let i=0;i<C;i++){ const px=ox+i*P+P/2, py=oy+j*P+P/2, q=((i/C*.9+j/R*.35-t*.05)%1+1)%1*S.length, a=S[Math.floor(q)], z=S[(Math.floor(q)+1)%S.length], f=q%1;
+      let k=.22+.78*Math.pow(Math.sin(j*.75+Math.sin(i*.42+t*.9)*1.5-t*1.7)*.5+.5,1.2); if(px>l&&px<r&&py>u&&py<v) k*=.2;
+      const n=1+k*2.1; x.fillStyle='rgba('+a.map((c,m)=>Math.round(c+(z[m]-c)*f)).join()+','+(.35+.65*k).toFixed(2)+')'; x.fillRect(px-n/2,py-n/2,n,n); } };
+  if(still){ requestAnimationFrame(()=>draw(3)); addEventListener('resize',()=>draw(3)); return; }
+  const go=n=>{ requestAnimationFrame(go); if(n-last<70||b.hidden||document.getElementById('wrap-ov')) return; last=n; draw(n/1000); }; requestAnimationFrame(go); }
 function wrapOpen(){ if(document.getElementById('wrap-ov')) return; try{ toggleTabDD(false); }catch(e){}
   const d=document.createElement('div'); d.className='wrap-ov'; d.id='wrap-ov'; d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true'); d.setAttribute('aria-label','Season Wrapped');
   d.innerHTML='<iframe src="/wrapped/index.html" title="Season Wrapped" allow="web-share; clipboard-write"></iframe>';
@@ -25301,15 +25316,25 @@ let _htFirst=true;
    "id also like to make the sections collapsible, into a dropdown that has the
    same styling and color as that section". Pressing a section's heading shuts
    it to that heading: the same dots, colour and tag, on one bar, with an arrow
-   to open it again. Which ones are shut is remembered on this device; they all
-   start open, and nothing opens or shuts by itself.
+   to open it again. Which ones are shut is remembered on this device.
+
+   A FINISHED ONE STARTS SHUT (user 12-16): whatever wears the "Done" tag. The
+   week's own two, the matchups and who to root for, are never finished, so they
+   start open. It is how the page starts, not something done to you: a section
+   you finish while you are in it stays open in front of you and is shut the next
+   time you come to this page, and one you open by its heading stays open for the
+   visit. When it wants something from you again it opens again by itself.
 
    What is inside stays laid out at its full width with no height (theme.css,
    .sec.shut) rather than taken off the page, so everything that measures itself
    in there -- the forecast's scroller, the live repaints -- goes on measuring
    right, and opening one needs nothing redrawn. */
 const HOME_SHUT_KEY='gfl-home-shut';
-let _homeShut=null;
+const HOME_AWAY_MS=30*60*1000;                // back after this long is a new visit
+let _homeShut=null, _homeAway=0;
+const _homeOpen=new Set(), _homeUsed=new Set();   // opened by its heading this visit; pressed or typed in since you came to the page
+const homeFinished=sec=>sec.classList.contains('home-done')&&!sec.matches('.mod-fc,.mod-rf');
+function homeLeft(){ if(_homeUsed.size) _homeUsed.clear(); }
 function homeShutMap(){
   if(!_homeShut){ try{ _homeShut=JSON.parse(localStorage.getItem(HOME_SHUT_KEY)||'{}')||{}; }catch(e){ _homeShut={}; } }
   return _homeShut;
@@ -25317,7 +25342,9 @@ function homeShutMap(){
 function homeFoldSync(){
   const m=homeShutMap();
   document.querySelectorAll('#page-home .sec[id]>.sec-head').forEach(h=>{
-    const sec=h.parentElement, shut=!!m[sec.id];
+    const sec=h.parentElement, fin=homeFinished(sec); if(!fin) _homeOpen.delete(sec.id);
+    /* a cleared notification stack has nothing left to look at, so it never waits */
+    const shut=!!m[sec.id]||(fin&&!_homeOpen.has(sec.id)&&(sec.id==='nt-sec'||!_homeUsed.has(sec.id)));
     sec.classList.toggle('shut',shut);
     if(h.getAttribute('role')!=='button'){ h.setAttribute('role','button'); h.tabIndex=0; }
     h.setAttribute('aria-expanded',String(!shut));
@@ -25345,8 +25372,11 @@ function homePack(){
 }
 window.addEventListener('resize',()=>{ if(_activeTab==='home') homePack(); });
 function homeFold(sec){
-  const m=homeShutMap(), from=sec.offsetHeight;
-  if(m[sec.id]) delete m[sec.id]; else m[sec.id]=1;
+  const m=homeShutMap(), from=sec.offsetHeight, fin=homeFinished(sec);
+  /* shutting a finished one is only for now: remembered, it would still be shut the day it wants something again */
+  if(sec.classList.contains('shut')){ delete m[sec.id]; if(fin) _homeOpen.add(sec.id); }
+  else if(fin){ _homeOpen.delete(sec.id); _homeUsed.delete(sec.id); }
+  else m[sec.id]=1;
   try{ localStorage.setItem(HOME_SHUT_KEY,JSON.stringify(m)); }catch(e){}
   homeFoldSync();
   try{ fcFitHeight(); }catch(e){}
@@ -25357,13 +25387,16 @@ function homeFold(sec){
 }
 const homeHeadOf=e=>e.target&&e.target.closest?e.target.closest('#page-home .sec[id]>.sec-head'):null;
 document.addEventListener('click',e=>{ const h=homeHeadOf(e); if(h) homeFold(h.parentElement); });
+['click','input'].forEach(k=>document.addEventListener(k,e=>{ if(homeHeadOf(e)) return;
+  const s=e.target&&e.target.closest?e.target.closest('#page-home .sec[id]'):null; if(s) _homeUsed.add(s.id); },true));
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){ _homeAway=Date.now(); return; }
+  if(_homeAway&&Date.now()-_homeAway>HOME_AWAY_MS){ _homeUsed.clear(); _homeOpen.clear(); if(_activeTab==='home') homeFoldSync(); } _homeAway=0; });
 document.addEventListener('keydown',e=>{
   if(e.key!=='Enter'&&e.key!==' ') return;
   const h=homeHeadOf(e); if(!h||e.target!==h) return;
   e.preventDefault(); homeFold(h.parentElement);
 });
 function orderHomeTodo(){
-  homeFoldSync();
   const rows=HOME_TODO.map((t,i)=>{
     const el=document.getElementById(t.id);
     let done=false; try{ done=!!t.done(); }catch(e){}
@@ -25389,6 +25422,7 @@ function orderHomeTodo(){
     r.el.classList.toggle('home-todo',!r.done);
     r.el.classList.toggle('home-done',!!r.done);
   });
+  homeFoldSync();
 
   rows.forEach(r=>{ if(r.el.style.transform){
     r.el.style.transition=''; r.el.style.transform=''; r.el.style.zIndex=''; } });

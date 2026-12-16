@@ -48,4 +48,5 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .rf.rf :is
 .rf-hp{grid-column:2/-1;display:grid;gap:5px;margin-top:9px;padding-top:9px;border-top:1px dashed #383838;font:400 13px/1.4 Inter,sans-serif;color:var(--p2);} .rf-hp b{font-weight:600;color:var(--p1);}
 .rf-tk{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:var(--l2,#252525);color:var(--p3);font-size:13px;}
 @media(min-width:1000px){ .rf-say{font-size:24px;} }
+@media(max-width:350px){ .rf-tp{flex-wrap:wrap;row-gap:9px;} .rf-tp em{margin-left:0;width:100%;} }
 @media(prefers-reduced-motion:reduce){ .rf-lv::before{animation:none;} }

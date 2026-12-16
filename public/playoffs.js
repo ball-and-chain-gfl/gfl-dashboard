@@ -98,7 +98,9 @@ function regular(s,t){
   return {w,l,avg:g.reduce((a,x)=>a+x,0)/Math.max(1,g.length),best:g.length?Math.max(...g):0,worst:g.length?Math.min(...g):0};
 }
 const meetings=(info,a,b)=>{ const o=info.meta.owners||{};
-  return h2hGames(o[a],o[b]).filter(x=>!(String(x.season)===String(info.season)&&Number(x.week)>=Number(info.week))); };
+  /* the same games the All Matchups record counts: a dead consolation game is nobody's win */
+  const real=x=>{ const g=(h,v)=>({matchupPeriodId:x.week,home:{teamId:h},away:{teamId:v}}); return postGameCounts(x.season,g(x.myTeamId,x.oppTeamId))||postGameCounts(x.season,g(x.oppTeamId,x.myTeamId)); };
+  return h2hGames(o[a],o[b]).filter(x=>!(String(x.season)===String(info.season)&&Number(x.week)>=Number(info.week))&&real(x)); };
 
 /* ── the lineups ── */
 const slate=(info,w)=>{ const wk=Number(w||info.week), d=(_nflGames&&Number(_nflGames.week)===wk)?_nflGames:nflWeekGames(wk,info.season);
@@ -192,7 +194,7 @@ function board(info,g){
   const cell=(x,o,r)=>{
     if(!x) return `<div class="pom-xp pom-pre ${r?'pom-r':''}">${r?'':'<span class="pom-ph"></span>'}<div class="pom-tx"><span class="pom-v">0.0</span><span class="pom-n">Nobody</span><small>Left empty</small></div>${r?'<span class="pom-ph"></span>':''}</div>`;
     const s=how(x), win=o&&!(S==='live'&&(s==='pre'||how(o)==='pre'))&&hot(val(x),val(o));
-    return `<div class="pom-xp pom-${s} ${r?'pom-r ':''}${win?'pom-win':''}">${r?'':photo(x)}<div class="pom-tx"><span class="pom-v">${f1(val(x))}</span><span class="pom-n">${sh(x.n)}</span><small>${
+    return `<div class="pom-xp pom-${s} ${r?'pom-r ':''}${win?'pom-win':''}">${r?'':photo(x)}<div class="pom-tx"><span class="pom-v">${f1(val(x))}</span><span class="pom-n">${sh(x.d?String(x.n).replace(/ D\/ST$/,''):x.n)}</span><small>${
       s==='live'?x.c:s==='done'?(S==='live'?'Final':x.nfl):x.k?tm(x.k):g.maybe?'Time TBD':x.nfl}</small></div>${r?photo(x):''}</div>`; };
   const top=(t,c,h,v)=>`<div class="pom-nm ${c}">${nm(t)}</div><div class="pom-bg ${c}">${fact(info.season,t)}</div>${S==='live'?'':`<b class="${c}${h?' pom-hot':''}">${f1(v)}</b>`}`;
   return `<div class="pom-xb"><div class="pom-xh">${top(g.a,'pom-l',hot(ta,tb),ta)}${top(g.b,'pom-r',hot(tb,ta),tb)}${S==='live'?'':`<em>${S==='pre'?'Projected':'Final'}</em>`}</div>${
@@ -429,7 +431,7 @@ function light(pane,from){
       const q=g.get(r*1000+c); if(q) b=Math.max(b,q*(ti?1:.75)); return b*up; }});
   pane._w=[main]; hero.onclick=e=>{ if(!e.target.closest('button,a')) main.ping(e.clientX,e.clientY); };
   $$('.pom-sb canvas',hero).forEach(c=>{ let shown='';                     // it counts up the first time, then just changes
-    pane._w.push(dotWall(c,{pitch:c.offsetWidth>160?6.6:5,color:()=>c.dataset.hi?col:'#CFCFCB',base:.16,fill:.82,from,setup:()=>{ shown=''; return {}; },
+    pane._w.push(dotWall(c,{pitch:c.offsetWidth>160?6.6:c.offsetWidth<140?4.5:5,color:()=>c.dataset.hi?col:'#CFCFCB',base:.16,fill:.82,from,setup:()=>{ shown=''; return {}; },
       rest:t=>{ const k=c.dataset.n+c.dataset.hi; if(t>1.8&&shown===k) return true; if(t>1.7) shown=k; return false; },
       frame(t){ const z=ez(t/1.6), n=c.dataset.n||'0.0'; return digits(z>=1?n:(parseFloat(n)*z).toFixed(1)); },
       scene(c2,r2,t,C,R,s,d){ const x=c2-Math.floor((C-d.w)/2), y=r2-Math.floor((R-7)/2); return x>=0&&x<d.w&&y>=0&&y<7&&d.m[y*d.w+x]?1:0; }})); });

@@ -4088,6 +4088,8 @@
       font-size:9.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;
       color:var(--text2);line-height:1.2;}
 
+    @media(max-width:350px){ .nt-stat-n{white-space:normal;line-height:1.2;} }   /* the smallest phones: wrap a long team name, don't cut it */
+
     /* a big win: who won and how much, then the legs that got them there */
     .nt-hit{display:flex;flex-direction:column;gap:5px;}
     .nt-hit-v{color:#E8BC56;}
@@ -5489,12 +5491,12 @@
     #floatnav .logo:hover{opacity:0.82;}
     #floatnav #me-btn{order:3;}
     #floatnav .tab-dd{margin-left:auto;}
-    /* Season Wrapped: its own blue tile beside the page menu, dotted like its cards */
+    /* Season Wrapped: its own tile beside the page menu, with the rainbow dot wave off its cover (app.js, wrapDots) */
     #wrap-btn[hidden]{display:none!important;}
     #floatnav #wrap-btn{order:2;margin-left:auto;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:44px;height:44px;padding:0;
-      border:0!important;border-radius:4px!important;cursor:pointer;color:#141414!important;-webkit-tap-highlight-color:transparent;
-      background:radial-gradient(circle,rgba(20,20,20,.34) 1px,transparent 1.35px) 0 0/6px 6px,#4C9EFF!important;}
-    #floatnav #wrap-btn i{font-size:17px;color:#141414!important;} #floatnav #wrap-btn span{display:none;font:600 14px/1 Inter,sans-serif;}
+      position:relative;overflow:hidden;border:1px solid #333!important;border-radius:4px!important;cursor:pointer;color:#FDFEFC!important;-webkit-tap-highlight-color:transparent;background:#121212!important;}
+    #floatnav #wrap-btn canvas{position:absolute;inset:0;width:100%;height:100%;}
+    #floatnav #wrap-btn i{position:relative;font-size:17px;color:#FDFEFC!important;} #floatnav #wrap-btn span{position:relative;display:none;font:600 14px/1 Inter,sans-serif;}
     #floatnav #wrap-btn:not([hidden])+.tab-dd{margin-left:0;}
     #floatnav #wrap-btn:focus-visible{outline:2px solid #FDFEFC;outline-offset:2px;}
     @media(hover:hover){ #floatnav #wrap-btn:hover{filter:brightness(1.1);} }
@@ -8203,7 +8205,7 @@
     <div class="status"><div class="dot" id="dot"></div><span id="dot-label">–</span></div>
   </div>
   <!-- Season Wrapped (12-16): wrapGate() shows it once the regular season it covers is over -->
-  <button id="wrap-btn" type="button" onclick="wrapOpen()" aria-label="Season Wrapped" title="Season Wrapped" hidden><i class="fa fa-gift"></i><span>Wrapped</span></button>
+  <button id="wrap-btn" type="button" onclick="wrapOpen()" aria-label="Season Wrapped" title="Season Wrapped" hidden><canvas aria-hidden="true"></canvas><i class="fa fa-gift"></i><span>Wrapped</span></button>
   <div class="tab-dd" id="tab-dd">
     <button id="tab-dd-btn" ontouchstart="tabDDPointer(event)" onpointerdown="tabDDPointer(event)" onclick="tabDDClick()" aria-haspopup="true" aria-label="Choose page"><i id="tab-dd-ic" class="fa fa-house"></i><span id="tab-dd-lb">Home</span><span class="nav-burger"><i class="fa fa-bars"></i></span></button>
   </div>

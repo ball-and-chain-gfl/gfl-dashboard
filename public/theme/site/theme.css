@@ -260,10 +260,10 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec>.sec-head.
   top:-4px!important;right:var(--sp-x)!important;left:auto!important;bottom:auto!important;width:34px!important;height:34px!important;margin:0!important;padding:0!important;transform:none!important;animation:none!important;
   font:900 12px/1 "Font Awesome 6 Free"!important;letter-spacing:0!important;color:var(--text2)!important;-webkit-text-fill-color:currentColor!important;background:var(--tile)!important;border:1px solid var(--ln2)!important;border-radius:4px!important;box-sizing:border-box;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec>.sec-head.sec-head[role=button]:focus-visible{outline:2px solid var(--dc);outline-offset:-6px;}
-html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut.shut{--sp-t:30px;padding-top:30px!important;padding-bottom:0!important;overflow:hidden!important;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut.shut{--sp-t:46px;padding-top:46px!important;padding-bottom:0!important;overflow:hidden!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut.shut::before,
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut.shut::after{height:100%!important;}
-html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut>.sec-head.sec-head[role=button]{margin-bottom:0!important;padding-bottom:25px!important;border-bottom:0!important;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut>.sec-head.sec-head[role=button]{margin-bottom:0!important;padding-bottom:26px!important;border-bottom:0!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut>.sec-head.sec-head[role=button]::before{content:"\f078"!important;color:var(--dc)!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.shut.shut>:not(.sec-head){height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;visibility:hidden!important;}
 
