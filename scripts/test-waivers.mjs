@@ -87,6 +87,8 @@ ${grab('const nflSeasonOfMs=')}
 ${grab('const C3_SHARE_FROM=')}
 ${grab('const C4_FROM=')}
 ${grab('function liqFor(season){')}
+${grab('const liqGonePts=')}
+${grab('const liqMissed=')}
 ${grab('function c4Score(')}
 ${grab('let _liq=')}
 ${grab('const C3_REPL_FROM=')}

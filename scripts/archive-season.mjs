@@ -164,7 +164,7 @@ if (decided) {
   await one('tenure', 'type=seasontenure&v=9', d => n(d.teams) === teamsN);
   await one('topscorers', 'type=topscorers&v=1', d => n(d.teams) === teamsN);
   await one('lineups', 'type=lineups&v=1', d => n(d.weeks) >= lastWeek);
-  await one('lineupiq', 'type=lineupiq&v=3', d => n(d.teams) === teamsN);
+  await one('lineupiq', 'type=lineupiq&v=5', d => n(d.teams) === teamsN);
   await one('rosterproj', 'type=rosterproj', d => n(d) > 1);
 
   const weeks = {};

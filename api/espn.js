@@ -1338,20 +1338,49 @@ export default async function handler(req, res) {
          stays the size it was. */
       const callsTeam = rules26 && req.query.calls ? Number(req.query.calls) : null;
       const callWeeks = [], callNames = {};
+      /* what a miss costs, and the spots nobody could score in (see liqWeek). The
+         kickoffs and matchups are read only for a week where a team had such a
+         spot: two ESPN calls a week like that, held with the answer. */
+      let liqOpts = () => ({}), liqShort = false;
+      if (rules26) {
+        const good = weekResults.filter(Boolean), k = liqCurve(good), chance = (alt, me) => 1 / (1 + Math.exp(-k * (alt - me)));
+        const projOf = (e, w) => { const p = (e.playerPoolEntry?.player?.stats || []).find(s => s.statSourceId === 1 && s.scoringPeriodId === w); return p ? Number(p.appliedTotal) || 0 : 0; };
+        const on = t => (t.roster?.entries || []).filter(e => !BENCH.includes(e.lineupSlotId));
+        const holes = good.filter(wr => (wr.data.teams || []).some(t => { const st = on(t);
+          return (t.roster?.entries || []).length && (st.length < template.length || st.some(e => !(projOf(e, wr.week) > 0))); })).map(wr => wr.week);
+        const kick = {}, opp = {};
+        if (holes.length) try {
+          const mr = await fetch(leagueURL(['mMatchupScore'], { forceLive: true }), { headers });
+          if (!mr.ok) throw new Error('matchups ' + mr.status);
+          (unwrap(await mr.json()).schedule || []).forEach(m => { if (m.home && m.away) {
+            const o = opp[m.matchupPeriodId] || (opp[m.matchupPeriodId] = {}); o[m.home.teamId] = m.away.teamId; o[m.away.teamId] = m.home.teamId; } });
+          await Promise.all(holes.map(async w => {
+            const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard' + `?seasontype=2&week=${w}&dates=${season}`,
+              { headers: { 'User-Agent': 'gfl-dashboard', Accept: 'application/json' } });
+            if (!r.ok) throw new Error('kickoffs ' + r.status);
+            const by = {}; ((await r.json()).events || []).forEach(ev => ((ev.competitions || [])[0]?.competitors || []).forEach(c => { by[Number(c.team?.id)] = Date.parse(ev.date) || 0; }));
+            kick[w] = by;
+          }));
+        } catch { liqShort = true; }
+        const ptsOf = (e, w) => { const a = (e.playerPoolEntry?.player?.stats || []).find(s => s.statSourceId === 0 && s.scoringPeriodId === w); return a ? Number(a.appliedTotal) || 0 : 0; };
+        liqOpts = (wr, team) => { const him = (wr.data.teams || []).find(t => t.id === (opp[wr.week] || {})[team.id]);
+          return { chance, late: (LIQ_LATE[Number(season)] || {})[wr.week] || null, kick: kick[wr.week] || null,
+            opp: him && kick[wr.week] ? on(him).map(e => ({ pro: e.playerPoolEntry?.player?.proTeamId, pts: ptsOf(e, wr.week) })) : null }; };
+      }
       weekResults.forEach(wr => {
         if (!wr) return;
         (wr.data.teams || []).forEach(team => {
           const entries = team.roster?.entries || [];
           if (!entries.length) return;
           if (rules26) {
-            const r = liqWeek(entries, wr.week, template, callsTeam === team.id);
-            const b = teams[team.id] || (teams[team.id] = { weeks: 0, decisions: 0, correct: 0, missed: 0, projMissed: 0, gaps: [] });
+            const r = liqWeek(entries, wr.week, template, callsTeam === team.id, liqOpts(wr, team));
+            const b = teams[team.id] || (teams[team.id] = { weeks: 0, decisions: 0, correct: 0, missed: 0, projMissed: 0, gaps: [], gone: [], two: [] });
             b.weeks++; b.decisions += r.decisions; b.correct += r.correct; b.missed += r.missed;
-            b.projMissed += r.projMissed; b.gaps.push(...r.gaps);
+            b.projMissed += r.projMissed; b.gaps.push(...r.gaps); b.gone.push(...r.gone); b.two.push(...r.two);
             if (dbgTeam === team.id) detail.push({ week: wr.week, ...r });
             if (r.calls) {
               callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, esp: r.projMissed, calls: r.calls, sw: r.sw });
-              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b[0]])
+              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b && c.b[0]])
                 .concat(r.sw.flatMap(x => [x[1] && x[1][0], x[2] && x[2][0]])).filter(x => x != null));
               entries.forEach(en => { if (want.has(en.playerId)) callNames[en.playerId] = en.playerPoolEntry?.player?.fullName || ''; });
             }
@@ -1420,6 +1449,8 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', isHistory
         ? 'public, max-age=300, s-maxage=2592000, stale-while-revalidate=86400'
         : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=3600');
+      /* the kickoffs would not load, so a spot left open on a won matchup may be charged: do not keep that answer */
+      if (liqShort) res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
       if (callsTeam != null) {
         callWeeks.sort((a, b) => a.w - b.w);
         return res.status(200).json({ season, team: callsTeam, weeks: callWeeks, names: callNames });
@@ -2703,7 +2734,7 @@ function replLinesFrom(players, posId, n, season) {
 /* One team's week under the 2026 lineup rules (see type=lineupiq): the best
    lineup the roster allowed, and how many of the starting spots a bench player
    could have filled were filled by a man in it. */
-function liqWeek(entries, w, template, withCalls) {
+function liqWeek(entries, w, template, withCalls, o = {}) {
   const SLOT_POS = { 0: [1], 1: [1], 2: [2], 3: [2, 3], 4: [3], 5: [3, 4], 6: [4], 7: [1, 2, 3, 4], 16: [16], 17: [5], 23: [2, 3, 4] };
   const BENCH = [20, 21, 24];
   const ps = (entries || []).map(e => {
@@ -2711,7 +2742,9 @@ function liqWeek(entries, w, template, withCalls) {
     const st = pl.stats || [];
     const act = st.find(s => s.statSourceId === 0 && s.scoringPeriodId === w);
     const proj = st.find(s => s.statSourceId === 1 && s.scoringPeriodId === w);
-    return { pid: e.playerId, pos: pl.defaultPositionId ?? null, slot: e.lineupSlotId,
+    return { pid: e.playerId, pos: pl.defaultPositionId ?? null, slot: e.lineupSlotId, pro: pl.proTeamId,
+      /* 210 = games played: projected, and never took the field */
+      noShow: !act || !!(act.stats && !(Number(act.stats[210]) > 0)),
       started: !BENCH.includes(e.lineupSlotId), pts: act ? (Number(act.appliedTotal) || 0) : 0,
       proj: proj ? (Number(proj.appliedTotal) || 0) : 0,
       avail: !!proj && Number(proj.appliedTotal) > 0 && e.lineupSlotId !== 21 };
@@ -2739,33 +2772,81 @@ function liqWeek(entries, w, template, withCalls) {
   slots.forEach(sl => { const ok = SLOT_POS[sl];
     const p = projSorted.find(x => !byProj.has(x.pid) && (!ok || ok.includes(x.pos)));
     if (p) { byProj.add(p.pid); projAct += p.pts; } });
-  const used = new Set(), named = new Set(); let decisions = 0, correct = 0; const gaps = [], calls = [];
+  /* ── WHAT EACH MISS COST (user 12-17) ──────────────────────────────────────────
+     Every man started who is not in the best lineup is set beside one bench man
+     who is, same position first, so the differences add up to the week's missed
+     points and no point is counted twice. The cost is that difference times the
+     chance the projections gave the bench man of outscoring him (o.chance, see
+     liqCurve): benching a man projected level costs half, benching the clear
+     favourite nearly all of it.
+
+     A SPOT NOBODY COULD SCORE IN -- out, on a bye (projected 0) or empty -- is
+     always a wrong call, bench or no bench: somebody could have been picked up
+     in the week. It comes back in `gone`, [week, positions, bench man's points
+     or null], for the app to charge in full against that or the replacement
+     line, whichever is more; the league is taken to get these right every time,
+     so they carry no allowance.
+
+     NOT HIS FAULT, so not a call at all:
+       hurt   projected, then never took the field: it happened after lineups locked
+       late   ruled out once every bench option had already played (LIQ_LATE)
+       won    the win was already locked when the last man who could have
+              filled the spot kicked off: sitting him was the right move */
+  const chance = o.chance || (() => 0.5);
+  const inn = [...best].map(pid => ps.find(p => p.pid === pid)).filter(p => !p.started);
+  let outs = starters.filter(p => !best.has(p.pid)); const pairOf = new Map();
+  outs = outs.filter(x => { const i = inn.findIndex(b => b.pos === x.pos); if (i < 0) return true; pairOf.set(x.pid, inn.splice(i, 1)[0]); return false; });
+  outs.sort((a, b) => a.pts - b.pts); inn.sort((a, b) => b.pts - a.pts);
+  outs.forEach(x => { const b = inn.shift(); if (b) pairOf.set(x.pid, b); });
+  const locked = alts => {
+    if (!o.kick || !o.opp || !alts.length) return false;
+    const last = Math.max(...alts.map(b => o.kick[b.pro] || 0)); if (!last) return false;
+    const side = l => { let sum = 0, left = 0;
+      l.forEach(p => { if ((o.kick[p.pro] || 0) >= last) left++; else sum += p.pts; }); return { sum, left }; };
+    const me = side(starters), him = side(o.opp);
+    return !him.left && me.sum > him.sum;
+  };
+  const used = new Set(); let decisions = 0, correct = 0, exc = 0; const gaps = [], gone = [], two = [], calls = [];
+  const row = p => (p ? [p.pid, p.pts, p.proj] : null), c3 = v => +v.toFixed(3);
   slots.forEach(sl => { const ok = SLOT_POS[sl];
     const s = starters.find(p => p.slot === sl && !used.has(p.pid));
     if (s) used.add(s.pid);
     const alts = bench.filter(b => !ok || ok.includes(b.pos));
-    if (!alts.length) return;                                      // no choice to make
+    const dead = !s || !(s.proj > 0);
+    const spare = s ? -1 : inn.findIndex(b => !ok || ok.includes(b.pos));
+    const pair = s ? pairOf.get(s.pid) || null : spare < 0 ? null : inn.splice(spare, 1)[0];
+    const miss = pair ? pair.pts - (s ? s.pts : 0) : 0;
+    const why = s && !dead && s.noShow ? 'hurt' : s && dead && o.late && o.late.includes(s.pid) ? 'late' : dead && locked(alts) ? 'won' : '';
+    if (why) { exc += miss; if (withCalls && alts.length) calls.push({ sl, s: row(s), b: row(pair), ex: why }); return; }
+    if (dead) {
+      decisions++; gone.push([w, s ? [s.pos] : ok || [], pair ? pair.pts : null]);
+      if (withCalls) calls.push({ sl, s: row(s), b: row(pair), ok: 0, g: null, gone: s ? [s.pos] : ok || [] });
+      return;
+    }
+    const right = best.has(s.pid), cost = right ? 0 : c3(miss * chance(pair ? pair.proj : 0, s.proj));
+    if (!alts.length) {                                            // no choice to make at this spot
+      if (cost) { two.push(cost); if (withCalls) calls.push({ sl, s: row(s), b: row(pair), ok: 0, g: null, c: cost, two: 1 }); }
+      return;
+    }
     decisions++;
-    const right = !!(s && best.has(s.pid));                        // an empty spot is a miss
     if (right) correct++;
     const top = Math.max(...alts.map(b => b.proj));
-    const gap = +(top - (s ? s.proj : 0)).toFixed(2);
-    gaps.push([gap, right ? 1 : 0]);
+    const gap = +(top - s.proj).toFixed(2);
+    gaps.push([gap, right ? 1 : 0, cost]);
     /* ── ONE CALL, AS THE LINEUP IQ CARD SHOWS IT (user 11-28) ──────────────────
        The spot, the man started and the bench option he was up against: on a
        right call the best-scoring bench man who rightly sat (a bench man the
        best lineup started at another spot was not his rival), on a wrong one
-       the bench man the best lineup started instead, each named once a week
-       where the bench allows. [pid, pts, proj]. g is the call's difficulty, the
-       same number gaps carries, so the card can show what each call was
-       expected to be worth. */
+       the man he is paired with above, so the row shows the points it cost.
+       [pid, pts, proj]. g is the call's difficulty and c its cost, the same
+       numbers gaps carries. Beside these: `ex` a spot that is not a call and
+       why, `gone` a spot nobody could score in, `two` a miss that took two
+       moves to fix (no bench man could have filled this spot himself), which
+       costs but is not a call. */
     if (withCalls) {
       const byPts = alts.slice().sort((a, b) => b.pts - a.pts || b.proj - a.proj);
-      const o = right
-        ? (byPts.find(b => !best.has(b.pid)) || byPts[0])
-        : (byPts.find(b => best.has(b.pid) && !named.has(b.pid)) || byPts.find(b => best.has(b.pid)) || byPts[0]);
-      if (!right) named.add(o.pid);
-      calls.push({ sl, s: s ? [s.pid, s.pts, s.proj] : null, b: [o.pid, o.pts, o.proj], ok: right ? 1 : 0, g: gap });
+      const rival = right ? (byPts.find(b => !best.has(b.pid)) || byPts[0]) : (pair || byPts[0]);
+      calls.push({ sl, s: row(s), b: row(rival), ok: right ? 1 : 0, g: gap, c: cost });
     }
   });
   /* ── WHERE THE WEEK'S GAIN CAME FROM (user 12-17) ──────────────────────────────
@@ -2776,8 +2857,11 @@ function liqWeek(entries, w, template, withCalls) {
      [pid, pts, proj] or null when one side had nobody; biggest swing first. */
   let sw;
   if (withCalls) {
-    const row = p => (p ? [p.pid, p.pts, p.proj] : null);
     const his = starters.filter(p => !byProj.has(p.pid)), esp = ps.filter(p => byProj.has(p.pid) && !p.started), pairs = [];
+    /* a spot he left empty goes beside the man ESPN had for that spot */
+    const taken = starters.map(p => p.slot);
+    slots.forEach(x => { const i = taken.indexOf(x); if (i >= 0) { taken.splice(i, 1); return; }
+      const k = esp.findIndex(e => (SLOT_POS[x] || []).includes(e.pos)); if (k >= 0) pairs.push([x, null, esp.splice(k, 1)[0]]); });
     his.slice().forEach(h => { const k = esp.findIndex(e => e.pos === h.pos);
       if (k >= 0) { pairs.push([h.slot, h, esp.splice(k, 1)[0]]); his.splice(his.indexOf(h), 1); } });
     while (his.length || esp.length) { const h = his.shift(), e = esp.shift(), fl = p => !p || SLOT_POS[23].includes(p.pos);
@@ -2786,6 +2870,36 @@ function liqWeek(entries, w, template, withCalls) {
     const d = p => (p[1] ? p[1].pts : 0) - (p[2] ? p[2].pts : 0);
     sw = pairs.sort((a, b) => Math.abs(d(b)) - Math.abs(d(a))).map(p => [p[0], row(p[1]), row(p[2])]);
   }
-  return { decisions, correct, opt: +opt.toFixed(2), act: +act.toFixed(2), missed: +Math.max(opt - act, 0).toFixed(2),
-    projMissed: +Math.max(opt - projAct, 0).toFixed(2), gaps, ...(withCalls ? { calls, sw } : {}) };
+  /* excused points leave both sides: not his miss, and his gain is what it was */
+  return { decisions, correct, opt: +opt.toFixed(2), act: +act.toFixed(2), missed: +(Math.max(opt - act, 0) - exc).toFixed(2),
+    projMissed: +(Math.max(opt - projAct, 0) - exc).toFixed(2), gaps, gone, two, ...(withCalls ? { calls, sw } : {}) };
 }
+/* ── HOW OFTEN THE HIGHER PROJECTED MAN REALLY WINS (user 12-17) ─────────────────
+   One curve through every pair of rostered men at the same position in the same
+   week this season: 1 / (1 + e^(-k x gap)), k fitted to who outscored whom. Level
+   projections are a coin flip; on 2026's 34,000 pairs two points is 57% and nine
+   is 80%. Nothing in it is anybody's choice of number. */
+function liqCurve(weeks) {
+  const pairs = [];
+  weeks.forEach(({ week, data }) => { const by = {};
+    (data.teams || []).forEach(t => ((t.roster && t.roster.entries) || []).forEach(e => {
+      const pl = (e.playerPoolEntry && e.playerPoolEntry.player) || {}, st = pl.stats || [];
+      const a = st.find(s => s.statSourceId === 0 && s.scoringPeriodId === week), p = st.find(s => s.statSourceId === 1 && s.scoringPeriodId === week);
+      if (a && p && Number(p.appliedTotal) > 0) (by[pl.defaultPositionId] || (by[pl.defaultPositionId] = [])).push([Number(p.appliedTotal), Number(a.appliedTotal) || 0]);
+    }));
+    Object.values(by).forEach(l => l.forEach((a, i) => { for (let j = i + 1; j < l.length; j++) { const b = l[j];
+      if (a[0] === b[0] || a[1] === b[1]) continue;
+      pairs.push(Math.abs(a[0] - b[0]), (a[0] > b[0]) === (a[1] > b[1]) ? 1 : 0); } }));
+  });
+  let k = 0;
+  for (let n = 0; n < 25; n++) { let g = 0, h = 0;
+    for (let i = 0; i < pairs.length; i += 2) { const x = pairs[i], q = 1 / (1 + Math.exp(-k * x)); g += (pairs[i + 1] - q) * x; h += q * (1 - q) * x * x; }
+    if (!h) break; const d = g / h; k += d; if (Math.abs(d) < 1e-7) break; }
+  return k;
+}
+/* ── RULED OUT TOO LATE TO SWAP ────────────────────────────────────────────────────
+   Season, week, players. ESPN keeps no record of WHEN a man was ruled out, so
+   each of these is checked by hand: his own game was the last one left and every
+   bench man who could have had the spot had already played. 2026 week 5, DJ
+   Moore: inactive 90 minutes before the Monday night game. */
+const LIQ_LATE = { 2026: { 5: [3915416] } };
