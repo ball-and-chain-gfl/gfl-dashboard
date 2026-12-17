@@ -11,6 +11,9 @@
  *                     is the log, always
  *   BY ITS SIZE       each trade counts by every point it moved, both sides,
  *                     FAAB included, over the season's biggest trade
+ *   A REPLACEMENT     each start counts against the line Waiver ROI uses, both
+ *                     ways, once the week is final: a bad start given up is a
+ *                     gain. Without the lines, plain points
  *   DROPPED PLAYERS   still score for the trade: the server fills the weeks no
  *                     roster holds a man from ESPN's player card
  *
@@ -39,7 +42,7 @@ const M = assemble(grab, [
   'const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function c2ScoreFaab(',
   'const C2_TRADES_FROM=', 'const C2_WEIGHT_FROM=', 'function c2WeighTrades(season,teams,c2,detail){', 'function tradesFillTx(txns,trades){', 'function c2Txns(season,transactions){',
   'async function computeCoaching(teams, transactions, weeklyData, season){',
-], ['computeCoaching', 'tradesFillTx', 'c2Txns'], 'const TOTAL_WEEKS=17;');
+], ['computeCoaching', 'tradesFillTx', 'c2Txns', 'setLines'], 'const TOTAL_WEEKS=17;' + NL + 'const setLines=(s,d)=>{ _c3Lines[s]=d; };');
 
 const COLE = 4635008, WASH = 4686658, HOCK = 4036133, PATS = -16017, ZAY = 4697815, PICK = 901;
 const TEAMS = [3, 8, 9, 10, 12].map(id => ({ id, pf: 600 }));
@@ -129,6 +132,23 @@ const TW = { 3: { 801: { team: 2, pts: 9, started: true, slot: 4, pos: 3, pj: 15
   805: { team: 1, pts: 5, started: true, slot: 2, pos: 2, pj: 20 }, 806: { team: 1, pts: 5, started: true, slot: 2, pos: 2, pj: 18 } } };
 const TB = (await M.computeCoaching(two, M.tradesFillTx([], TT), TW, 2026)).breakdown;
 ok('both would have started: the WR in the WR spot, the RB in the flex', TB[1].detail.tradesSent.map(r => [r.pid, r.pts]).sort((x, y) => x[0] - y[0]), [[801, 9], [802, 7]]);
+
+head('each start against a replacement, once the lines are in');
+/* the same weeks: weeks 6 and 7 are final, week 8 is still being played. RB line 8, WR line 10. */
+const LN = { QB: 15, RB: 8, WR: 10, TE: 7, K: 9, DST: 6 };
+M.setLines('2026', { weeks: { 5: LN, 6: LN, 7: LN } });
+const RP = (await M.computeCoaching(TEAMS, M.tradesFillTx(LOG, LIST), WK, 2026)).breakdown;
+const row = (t, side, pid) => RP[t].detail[side].filter(x => x.pid === pid);
+ok('got: Coleman\'s 15.9 against a WR line of 10', row(10, 'tradesReceived', COLE).map(x => [x.pts, x.raw, x.pos, x.on]), [[5.9, 15.9, 'WR', [6]]]);
+ok('gave: Washington\'s 6 is under the RB line, so sending him away HELPS BFT', row(10, 'tradesSent', WASH).map(x => [x.pts, x.raw, x.pos, x.cfw]), [[-2, 6, 'RB', [6]]]);
+ok('a week that is not final counts for nobody: week 8 is off the Tinglers\' bill', row(8, 'tradesSent', COLE).map(x => [x.pts, x.cfw]), [[5.9, [6]]]);
+const FR = RP[10].detail.faabRate;
+ok('BFT: (5.9 + 2) ÷ 10, plus the $5', r1(RP[10].c2), r1((5.9 + 2 + 5 * FR) / 10));
+ok('the Tinglers: (−2 − 5.9) ÷ 10, less the $5', r1(RP[8].c2), r1((-2 - 5.9 - 5 * FR) / 10));
+ok('the breakdown says so', [RP[10].detail.c2Repl, B[10].detail.c2Repl], [true, undefined]);
+M.setLines('2025', { weeks: { 5: LN, 6: LN, 7: LN } });
+ok('2025 keeps its own rule, lines or no lines', r1((await M.computeCoaching(TEAMS, M.tradesFillTx([], [BIG, ...LIST]), WK, 2025)).breakdown[10].c2), 0.99);
+M.setLines('2026', undefined);
 
 head('before the list lands, and before 2026');
 const early = (await M.computeCoaching(TEAMS, LOG, WK, 2026)).breakdown;

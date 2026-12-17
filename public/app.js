@@ -1364,6 +1364,12 @@ const C2_TRADES_FROM=2026;
           spots best projection first. Projected 0 is out. It stops if he is back
           on your roster.
    No weighting by trade size: C2 is the sum, ÷ 10. FAAB in a trade is unchanged.
+   EACH START IS AGAINST A REPLACEMENT (user 12-17), the line Waiver ROI uses, both
+   ways. Henry's 9.6 and 8.6 cost the team that sent him 18.2, when anybody at RB24
+   would have given them 24.8 -- a bad start avoided is a gain, not a loss. So a week
+   counts his points minus the line at his position, and only once it is final: the
+   week being played was already down as a start with nothing scored. Without the
+   lines (the call failed) it is plain points, as it was.
    (Until 11-24 the man traded away cost what he scored for the team that got
    him, which stopped the moment that team traded him on -- the Goobers stopped
    paying for Adams and Love when the Mulligans sent them elsewhere.)
@@ -1769,6 +1775,20 @@ async function computeCoaching(teams, transactions, weeklyData, season){
     }
     return total;
   }
+  /* the same spell for C2 from 2026: each start against a replacement when the lines are in */
+  const c2Lines=season!=null&&Number(season)>=C2_LINEUP_FROM?c3LinesFor(season):null;
+  function c2Stint(pid, from, teamId){
+    if(!c2Lines) return {pts:+stintPts(pid,from,Infinity,teamId).toFixed(1)};
+    let vs=0, raw=0, pos=null; const on=[];
+    for(let w=from;w<=maxWeek;w++){
+      const wk=weeklyData[w]; if(!wk) continue;
+      const e=wk[pid]; if(!e||e.team!==teamId) break;
+      const p=C3_POS[e.pos], ln=c2Lines[w]&&c2Lines[w][p]; if(p) pos=p;
+      if(!e.started||ln==null) continue;             // benched, or not final
+      raw+=Number(e.pts)||0; vs+=(Number(e.pts)||0)-ln; on.push(w);
+    }
+    return {pts:+vs.toFixed(1),raw:+raw.toFixed(1),pos,on};
+  }
   function lineupPts(pid, startWeek, teamId){
     let total=0;
     for(let w=startWeek;w<=maxWeek;w++){
@@ -1915,7 +1935,7 @@ async function computeCoaching(teams, transactions, weeklyData, season){
     const items=(tx.items||[]).filter(i=>i&&i.playerId!=null&&i.playerId!==0&&i.fromTeamId!=null&&i.toTeamId!=null&&i.type!=='FAAB');
     [...new Set(items.map(i=>i.fromTeamId))].forEach(S=>{
       const sent=items.filter(i=>i.fromTeamId===S).map(i=>{ const k=i.playerId+'|'+S+'|'+i.toTeamId;
-        return {pid:i.playerId,k,from:i.from>0?i.from:(moveWeek.get(k)||0)+1,pts:0,weeks:[],back:false}; });
+        return {pid:i.playerId,k,from:i.from>0?i.from:(moveWeek.get(k)||0)+1,pts:0,raw:0,pos:null,weeks:[],back:false}; });
       const inc=new Set(items.filter(i=>i.toTeamId===S).map(i=>i.playerId));
       const pjOf=e=>e&&e.pj!=null?Number(e.pj)||0:0;
       for(let w=Math.min(...sent.map(x=>x.from));w<=maxWeek;w++){
@@ -1939,9 +1959,12 @@ async function computeCoaching(teams, transactions, weeklyData, season){
             /* the weakest spot he could take; on a tie the narrower one, so a flex stays open for someone else */
             if(at<0||s.val<spots[at].val||(s.val===spots[at].val&&(ok||[]).length<(C2SL[spots[at].slot]||[]).length)) at=n; });
           if(at<0||!(c.pj>spots[at].val)) return;
-          used.add(at); c.x.pts+=c.pts; c.x.weeks.push(w); });
+          used.add(at);
+          const ln=c2Lines?c2Lines[w]&&c2Lines[w][C3_POS[c.pos]]:0;
+          if(ln==null) return;                       // not final
+          c.x.pos=C3_POS[c.pos]||null; c.x.raw+=c.pts; c.x.pts+=c.pts-ln; c.x.weeks.push(w); });
       }
-      sent.forEach(x=>out.set(x.k,{pts:+x.pts.toFixed(1),weeks:x.weeks}));
+      sent.forEach(x=>out.set(x.k,{pts:+x.pts.toFixed(1),weeks:x.weeks,...(c2Lines?{raw:+x.raw.toFixed(1),pos:x.pos}:{})}));
     });
     return out;
   };
@@ -1999,17 +2022,18 @@ async function computeCoaching(teams, transactions, weeklyData, season){
         const fromWeek=item.from>0?item.from:(tradeWeek>0&&tw&&tw.team===item.toTeamId&&(beforeKick||tw.started))
           ?tradeWeek:tradeWeek+1;
         const lineupC2=season!=null&&Number(season)>=C2_LINEUP_FROM&&item.toTeamId!=null;
-        const pts=lineupC2?+stintPts(pid, fromWeek, Infinity, item.toTeamId).toFixed(1)
+        const got=lineupC2?c2Stint(pid, fromWeek, item.toTeamId):null;
+        const pts=got?got.pts
           :(item.pts!=null?item.pts:allPts(pid, fromWeek)), rec=tx._from&&tx._k;
         if(item.toTeamId!=null && item.toTeamId in c2){
           c2[item.toTeamId]+=pts/10;
-          detail[item.toTeamId].tradesReceived.push({pid,week:tradeWeek,from:fromWeek,pts,rec});
+          detail[item.toTeamId].tradesReceived.push({pid,week:tradeWeek,from:fromWeek,pts,rec,...(got&&got.on?{raw:got.raw,pos:got.pos,on:got.on}:{})});
         }
         if(item.fromTeamId!=null && item.fromTeamId in c2){
           const ch=lineupC2?(chargesOf(tx).get(key)||{pts:0,weeks:[]}):null;
           const cost=ch?ch.pts:pts;
           c2[item.fromTeamId]-=cost/10;
-          detail[item.fromTeamId].tradesSent.push({pid,week:tradeWeek,from:fromWeek,pts:cost,rec,...(ch?{cfw:ch.weeks}:{})});
+          detail[item.fromTeamId].tradesSent.push({pid,week:tradeWeek,from:fromWeek,pts:cost,rec,...(ch?{cfw:ch.weeks,...(ch.raw!=null?{raw:ch.raw,pos:ch.pos}:{})}:{})});
         }
       });
     }
@@ -2117,7 +2141,7 @@ async function computeCoaching(teams, transactions, weeklyData, season){
      it needs the rate, and the rate is the pickups just above */
   c2ScoreFaab(season,teams,transactions,executed,pool,c2,detail);
   c2WeighTrades(season,teams,c2,detail);
-  if(season!=null&&Number(season)>=C2_LINEUP_FROM) teams.forEach(t=>{ if(detail[t.id]) detail[t.id].c2Lineup=true; });
+  if(season!=null&&Number(season)>=C2_LINEUP_FROM) teams.forEach(t=>{ if(detail[t.id]){ detail[t.id].c2Lineup=true; if(c2Lines) detail[t.id].c2Repl=true; } });
   c4Score(season,teams,c4,detail,liqFor(season));
 
   // Z-score standardize -- from 2026 each part first, then weighed (see CM MODAL)
@@ -2498,6 +2522,7 @@ const c3RankSub=d=>{
     ?`${pts.toFixed(1)} pts · $${p.reduce((s,w)=>s+Math.max(w.margin??w.bid,1),0)} margin`
     :`${p.length} pickup${p.length===1?'':'s'} · ${pts.toFixed(1)} pts`;
 };
+const C2_LINE={QB:18,RB:24,WR:36,TE:18,K:12,DST:12};      // the ranks type=repl draws the line at
 function renderC2Breakdown(){
   const el=document.getElementById('stats-c2'); if(!el) return;
   if(_cmMode==='none'){el.innerHTML=`<div class="tab-loading">No trade data for this season.</div>`;return;}
@@ -2506,8 +2531,8 @@ function renderC2Breakdown(){
   if(_c2Team==null||!_teams.some(t=>t.id===Number(_c2Team))) _c2Team=roiDefaultTeam();
   const opts=_teams.map(t=>`<option value="${t.id}" ${Number(_c2Team)===t.id?'selected':''}>${t.name}</option>`).join('');
   const fr=Number(((rows[0]||{}).bd.detail||{}).faabRate)||0, W0=((rows[0]||{}).bd.detail||{}).c2Weigh;
-  const L0=((rows[0]||{}).bd.detail||{}).c2Lineup;
-  el.innerHTML=`<div style="font-size:12px;color:var(--text3);margin:0 2px 12px;line-height:1.6"><b>C2</b> = ${L0?'the points the players you traded for scored in your starting lineup, minus what the players you traded away would have scored in it: every week to the end of the season that ESPN projected him above the weakest starter you used at a spot he could fill (a starter who came in the same trade does not count against him). FAAB at the league rate; a plain sum, ÷ 10.':'points gained from players traded for minus those traded away, counted from the first week each one played for his new team.'}${W0?` Each trade then counts by its size: every ${L0?'lineup ':''}point it moved, both sides, against the season's biggest trade (<b>${W0.max.toFixed(1)}</b> points), which counts in full.`:''}${fr?` FAAB in a trade counts at what the league's FAAB buys: <b>${fr.toFixed(2)}</b> lineup points per $1 this season.`:''}</div>
+  const L0=((rows[0]||{}).bd.detail||{}).c2Lineup, R0=((rows[0]||{}).bd.detail||{}).c2Repl;
+  el.innerHTML=`<div style="font-size:12px;color:var(--text3);margin:0 2px 12px;line-height:1.6"><b>C2</b> = ${R0?`every week a player you traded for started for you, his points minus a replacement at his position that week: the <b>18th</b>-best QB, <b>24th</b> RB, <b>36th</b> WR, <b>18th</b> TE, <b>12th</b> K or <b>12th</b> D/ST across the NFL. Minus the same for each player you traded away, every week ESPN projected him to start for you, so a bad start you gave up counts for you. ÷ 10. A week counts once it is final.`:L0?'the points the players you traded for scored in your starting lineup, minus what the players you traded away would have scored in it: every week to the end of the season that ESPN projected him above the weakest starter you used at a spot he could fill (a starter who came in the same trade does not count against him). FAAB at the league rate; a plain sum, ÷ 10.':'points gained from players traded for minus those traded away, counted from the first week each one played for his new team.'}${W0?` Each trade then counts by its size: every ${L0?'lineup ':''}point it moved, both sides, against the season's biggest trade (<b>${W0.max.toFixed(1)}</b> points), which counts in full.`:''}${fr?` FAAB in a trade counts at what the league's FAAB buys: <b>${fr.toFixed(2)}</b> lineup points per $1 this season.`:''}</div>
     ${roiRankHTML('c2',_c2Team,c2RankSub,'c2Pick')}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c2-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
@@ -2522,9 +2547,13 @@ function renderC2Breakdown(){
        +1.0 to the team that let him go, which used to print as "−-1.0" */
     const sg=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1);
     const nm=v=>v<0?`(−${Math.abs(v).toFixed(1)})`:v.toFixed(1);
+    /* against a replacement, either side can help or hurt, so the colour follows the number */
+    const vs=(r,sign)=>{ const n=(r.on||r.cfw||[]).length;
+      return `wk ${r.week} trade · ${n?`${n} start${n===1?'':'s'}${sign==='−'?' if kept':''}, ${r.raw.toFixed(1)} pts vs ${r.pos==='DST'?'D/ST':r.pos}${C2_LINE[r.pos]||''}`:sign==='−'?'would not have started':'never started'}`; };
+    const R=!!d.c2Repl, tone=(v,col)=>R?cc(+v.toFixed(1)):col;
     const line=(r,sign,col)=>`<div class="brk-row"><span class="brk-p">${r.faab!=null
         ?`<i class="fa fa-sack-dollar" style="color:var(--green)"></i> FAAB $${r.faab} <span class="brk-wk">at ${(r.pts/r.faab).toFixed(2)} pts/$</span>`
-        :`${pName(r.pid)} <span class="brk-wk">${r.rec?`wk ${r.week} trade`:`wk ${r.from??(r.week+1)}+`}${Array.isArray(r.cfw)?` · ${r.cfw.length} wk${r.cfw.length===1?'':'s'} he'd start`:''}</span>`}</span><span style="color:${col};font-weight:600">${sg(sign==='−'?-r.pts:r.pts)}</span></div>`;
+        :`${pName(r.pid)} <span class="brk-wk">${r.raw!=null?vs(r,sign):r.rec?`wk ${r.week} trade`:`wk ${r.from??(r.week+1)}+`}${r.raw==null&&Array.isArray(r.cfw)?` · ${r.cfw.length} wk${r.cfw.length===1?'':'s'} he'd start`:''}</span>`}</span><span style="color:${tone(sign==='−'?-r.pts:r.pts,col)};font-weight:600">${sg(sign==='−'?-r.pts:r.pts)}</span></div>`;
     /* 2026 on: each trade's net at its size against the season's biggest */
     const W=d.c2Weigh;
     const byTrade=W?[...new Set(recv.concat(sent).map(r=>r.rec).filter(Boolean))].map(k=>{
@@ -2540,8 +2569,8 @@ function renderC2Breakdown(){
     return `<div class="hist-item">
       <div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${t.name}</span><span class="brk-val" style="color:${cc(bd.c2)}">C2 ${bd.c2>=0?'+':''}${(bd.c2||0).toFixed(2)}</span></div>
       ${(recv.length||sent.length)?`<div class="brk-cols">
-        <div><div class="brk-col-h" style="color:var(--green)">Received (${sg(gained)})</div>${recv.length?recv.map(r=>line(r,'+','var(--green)')).join(''):'<div class="brk-empty">none</div>'}</div>
-        <div><div class="brk-col-h" style="color:var(--red)">Sent (${sg(-lost)})</div>${sent.length?sent.map(r=>line(r,'−','var(--red)')).join(''):'<div class="brk-empty">none</div>'}</div>
+        <div><div class="brk-col-h" style="color:${tone(gained,'var(--green)')}">Received (${sg(gained)})</div>${recv.length?recv.map(r=>line(r,'+','var(--green)')).join(''):'<div class="brk-empty">none</div>'}</div>
+        <div><div class="brk-col-h" style="color:${tone(-lost,'var(--red)')}">Sent (${sg(-lost)})</div>${sent.length?sent.map(r=>line(r,'−','var(--red)')).join(''):'<div class="brk-empty">none</div>'}</div>
       </div>
       ${byTrade.length?`<div class="c2w"><div class="brk-col-h">By trade</div>${byTrade.map(tradeRow).join('')}</div>
       <div class="brk-formula">(${sum}) ÷ 10 = <b style="color:${cc(bd.c2)}">${(bd.c2||0).toFixed(2)}</b></div>`
