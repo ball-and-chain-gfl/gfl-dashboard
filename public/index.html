@@ -6940,6 +6940,11 @@
     .lc-chd>span.r{text-align:right;}
     .lc-chd{padding:6px 0 2px;}
     .lc-row.lc-x{grid-template-columns:46px minmax(0,1fr) 22px minmax(0,1fr) 52px;}
+    /* a week opens onto two parts: its gain, then its calls */
+    .lc-gh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 0 2px;font-size:13px;font-weight:700;color:var(--text);}
+    .lc-gh~.lc-gh{margin-top:10px;border-top:1px solid var(--border);}
+    .lc-gh b{font-variant-numeric:tabular-nums;}
+    .lc-same{font-size:12.5px;color:var(--text3);padding:2px 0 4px;}
     .lc-cr{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;}
     .lc-cr b{font-size:12.5px;font-variant-numeric:tabular-nums;}
     .lc-cr i{font-style:normal;font-size:10px;color:var(--text3);}

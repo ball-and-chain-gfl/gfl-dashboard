@@ -2792,7 +2792,7 @@ const LIQ_SLOT={0:'QB',1:'QB',2:'RB',3:'RB/WR',4:'WR',5:'WR/TE',6:'TE',7:'OP',16
 function liqCallsLoad(season,team){
   const k=season+':'+team; if(_liqCalls[k]) return;
   _liqCalls[k]='loading';
-  fetch(`${BASE}?type=lineupiq&seasonId=${season}&v=3&calls=${team}`).then(r=>r.ok?r.json():null).catch(()=>null)
+  fetch(`${BASE}?type=lineupiq&seasonId=${season}&v=4&calls=${team}`).then(r=>r.ok?r.json():null).catch(()=>null)
     .then(d=>{ _liqCalls[k]=d&&Array.isArray(d.weeks)?d:'error';
       if(getSeason()===season&&String(_liqTeam)===String(team)&&document.getElementById('stats-liq')) renderLineupIQ(); });
 }
@@ -2849,6 +2849,15 @@ function liqCallsHTML(season,lg){
       /* ── ONE TABLE, THE FORMULA ONCE (user 11-28) ──────────────────────────────
          The key names every column the way the table does; the season row and
          each week's row fill it in, and a week opens onto its calls. */
+      /* the week's gain, man for man: who he started that ESPN would have sat */
+      const gainRows=w=>{ if(!Array.isArray(w.sw)) return '';
+        const hd=(a,v,c)=>`<div class="lc-gh"><span>${a}</span><b style="color:${c}">${v}</b></div>`, gw=w.esp-w.missed;
+        return hd('Gain vs ESPN\'s lineup',s1(+gw.toFixed(1)),col(+gw.toFixed(1)))+(w.sw.length
+          ?`<div class="lc-row lc-x lc-chd"><span>Spot</span><span>Started</span><span></span><span>ESPN</span><span class="r">Gain</span></div>`
+            +w.sw.map(([sl,h,e])=>{ const v=h?h[1]-(e?e[1]:0):Math.min(0,-(e?e[1]:0)), up=h&&v>=0;   // an empty spot is never a gain
+              return `<div class="lc-row lc-x ${up?'lc-ok':'lc-no'}"><span class="lc-sl">${LIQ_SLOT[sl]||'—'}</span>${man(h,up?'':'lc-bad')}<span class="lc-ic"><i class="fa ${up?'fa-check':'fa-xmark'}"></i></span>${man(e,up?'lc-alt':'lc-good')}<span class="lc-cr"><b style="color:${col(+v.toFixed(1))}">${s1(+v.toFixed(1))}</b></span></div>`; }).join('')
+          :'<div class="lc-same">Same lineup as ESPN</div>'); };
+      const iqHead=(r,n)=>`<div class="lc-gh"><span>Lineup IQ</span><b>${r}<span class="lc-of">/${n}</span></b></div>`;
       const open=_liqOpen[k]||(_liqOpen[k]=new Set(wks.length?[wks[0].w]:[]));
       const n2=v=>Math.abs(v).toFixed(2);
       const s1=v=>(v<0?'−':v>0.04?'+':'')+Math.abs(v).toFixed(1);
@@ -2869,7 +2878,7 @@ function liqCallsHTML(season,lg){
             ${wks.map(w=>{ const n=w.calls.length, r=w.calls.filter(c=>c.ok).length;
               const e=w.calls.reduce((s,c)=>s+exp(c),0), cw=(r-e)*cost/10, gw=w.esp-w.missed, pw=(gw-avgW)/10, c4w=(cw+pw)/2, on=open.has(w.w);
               return `<tr class="lc-wkrow${on?' open':''}" onclick="liqWk(this,'${k}',${w.w})"><td class="l"><i class="fa fa-chevron-right lc-chev"></i>${w.w}</td><td>${r}<span class="lc-of">/${n}</span></td><td>${n2(e)}</td>${cell(cw)}<td class="lc-dk">${u1(w.esp)}</td><td class="lc-dk">${u1(w.missed)}</td>${cell(gw,1)}${cell(pw)}${cell(c4w,2,'lc-c4')}</tr>
-                <tr class="lc-callrow"${on?'':' hidden'}><td colspan="9">${callRows(w)}</td></tr>`; }).join('')}
+                <tr class="lc-callrow"${on?'':' hidden'}><td colspan="9">${gainRows(w)}${n&&Array.isArray(w.sw)?iqHead(r,n):''}${callRows(w)}</td></tr>`; }).join('')}
           </tbody>
         </table>`;
     }else{

@@ -84,6 +84,14 @@ ok('a right call is set against the bench man who rightly sat, not one the best 
 ok('an empty spot is a wrong call with nobody started',
   S.liqWeek([e(QB, 0, 20, 18), e(K, BN, 9, 7)], W, [0, 17], true).calls, [{ sl: 17, s: null, b: [id, 9, 7], ok: 0, g: 7 }]);
 ok('each call carries the same difficulty the week\'s gaps do', FC.calls.map(c => c.g), F.gaps.map(g => g[0]));
+/* his week against ESPN's: TE 2.4 (proj 7.2) over TE 12.3 (7.5), WR 7.9 (10.6) over RB 6.1 (11.5) */
+const gw = S.liqWeek([e(RB, 2, 20, 15), e(TE, 6, 2.4, 7.2), e(WR, 23, 7.9, 10.6), e(TE, BN, 12.3, 7.5), e(RB, BN, 6.1, 11.5)], W, [2, 6, 23], true);
+ok('the week\'s gain, man for man: same position first, the rest across the flex, biggest swing first',
+  gw.sw.map(x => [x[0], x[1][1], x[2][1]]), [[6, 2.4, 12.3], [23, 7.9, 6.1]]);
+ok('the swaps add up to the gain', +gw.sw.reduce((a, x) => a + x[1][1] - x[2][1], 0).toFixed(1), +(gw.projMissed - gw.missed).toFixed(1));
+ok('ESPN\'s own lineup is no swaps at all', S.liqWeek([e(RB, 2, 3, 12), e(RB, BN, 30, 9)], W, [2], true).sw, []);
+ok('an empty spot: nobody beside the man ESPN would have started', S.liqWeek([e(QB, 0, 20, 18), e(K, BN, 9, 7)], W, [0, 17], true).sw, [[17, null, [id, 9, 7]]]);
+ok('the week everyone loads carries no swaps', 'sw' in F, false);
 ok('the server answers ?calls=<team> with that team\'s weeks and names only',
   API.includes("const callsTeam = rules26 && req.query.calls ? Number(req.query.calls) : null;")
   && API.includes('return res.status(200).json({ season, team: callsTeam, weeks: callWeeks, names: callNames });'), true);
@@ -166,8 +174,11 @@ ok('2026 rows read as abbreviations, every number on the league\'s A+-to-F scale
   && APP.includes('grade(c4Vals,c4Of(r.t),true)') && APP.includes('c4lg?grade(pctVals,r.pct,true):liqColor(r.pct)'), true);
 
 ok('2026 on, the list is followed by a team dropdown and that team\'s calls, read on demand',
-  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''") && APP.includes('cw=(r-e)*cost/10, gw=w.esp-w.missed, pw=(gw-avgW)/10, c4w=(cw+pw)/2') && APP.includes('type=lineupiq&seasonId=${season}&v=3&calls=${team}')
+  APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''") && APP.includes('cw=(r-e)*cost/10, gw=w.esp-w.missed, pw=(gw-avgW)/10, c4w=(cw+pw)/2') && APP.includes('type=lineupiq&seasonId=${season}&v=4&calls=${team}')
   && APP.includes('<select id="liq-team-select" onchange="_liqTeam=this.value;renderLineupIQ()">'), true);
+
+ok('a week opens onto its gain, then its calls; an empty spot is never a gain',
+  APP.includes('${gainRows(w)}${n&&Array.isArray(w.sw)?iqHead(r,n):\'\'}${callRows(w)}') && APP.includes('Math.min(0,-(e?e[1]:0))') && APP.includes('Same lineup as ESPN'), true);
 
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

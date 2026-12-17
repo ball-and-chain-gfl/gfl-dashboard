@@ -1350,8 +1350,9 @@ export default async function handler(req, res) {
             b.projMissed += r.projMissed; b.gaps.push(...r.gaps);
             if (dbgTeam === team.id) detail.push({ week: wr.week, ...r });
             if (r.calls) {
-              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, esp: r.projMissed, calls: r.calls });
-              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b[0]]).filter(x => x != null));
+              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, esp: r.projMissed, calls: r.calls, sw: r.sw });
+              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b[0]])
+                .concat(r.sw.flatMap(x => [x[1] && x[1][0], x[2] && x[2][0]])).filter(x => x != null));
               entries.forEach(en => { if (want.has(en.playerId)) callNames[en.playerId] = en.playerPoolEntry?.player?.fullName || ''; });
             }
             return;
@@ -2767,6 +2768,24 @@ function liqWeek(entries, w, template, withCalls) {
       calls.push({ sl, s: s ? [s.pid, s.pts, s.proj] : null, b: [o.pid, o.pts, o.proj], ok: right ? 1 : 0, g: gap });
     }
   });
+  /* ── WHERE THE WEEK'S GAIN CAME FROM (user 12-17) ──────────────────────────────
+     Gain is his lineup's points minus the lineup ESPN's projections would have
+     set, so it is nothing but the men he changed: each one he started that ESPN
+     would have sat, beside the one ESPN would have started for him. Same position
+     first, whoever is left across the flex. [spot, him, ESPN's man], each
+     [pid, pts, proj] or null when one side had nobody; biggest swing first. */
+  let sw;
+  if (withCalls) {
+    const row = p => (p ? [p.pid, p.pts, p.proj] : null);
+    const his = starters.filter(p => !byProj.has(p.pid)), esp = ps.filter(p => byProj.has(p.pid) && !p.started), pairs = [];
+    his.slice().forEach(h => { const k = esp.findIndex(e => e.pos === h.pos);
+      if (k >= 0) { pairs.push([h.slot, h, esp.splice(k, 1)[0]]); his.splice(his.indexOf(h), 1); } });
+    while (his.length || esp.length) { const h = his.shift(), e = esp.shift(), fl = p => !p || SLOT_POS[23].includes(p.pos);
+      const own = h ? h.slot : slots.find(x => (SLOT_POS[x] || []).includes(e.pos));
+      pairs.push([h && e && fl(h) && fl(e) ? 23 : own, h, e]); }
+    const d = p => (p[1] ? p[1].pts : 0) - (p[2] ? p[2].pts : 0);
+    sw = pairs.sort((a, b) => Math.abs(d(b)) - Math.abs(d(a))).map(p => [p[0], row(p[1]), row(p[2])]);
+  }
   return { decisions, correct, opt: +opt.toFixed(2), act: +act.toFixed(2), missed: +Math.max(opt - act, 0).toFixed(2),
-    projMissed: +Math.max(opt - projAct, 0).toFixed(2), gaps, ...(withCalls ? { calls } : {}) };
+    projMissed: +Math.max(opt - projAct, 0).toFixed(2), gaps, ...(withCalls ? { calls, sw } : {}) };
 }
