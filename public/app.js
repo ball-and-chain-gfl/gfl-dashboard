@@ -2212,7 +2212,7 @@ async function computeCoaching(teams, transactions, weeklyData, season){
 const _playerSpot={};                     // pid -> QB, RB, WR, TE, K or DST, off the weekly rosters
 function pName(pid){return _playerNames[pid]||`Player #${pid}`;}
 // ESPN player headshot (routed through the logo proxy). Falls back to a person
-// icon (or shield for D/ST) if ESPN has no image for that id.
+// icon if ESPN has no image for that id. A D/ST is its team's logo, or a shield.
 /* ── HEADSHOTS COME BACK SIZED ───────────────────────────────────────────────
    The full-resolution PNG is about 285KB and was being fetched to be drawn in a
    sixteen-pixel circle. One page carried 28 of them: 7MB of images for a
@@ -2231,15 +2231,20 @@ const headshotURL=(pid,size)=>{
   const w=Math.min(350,Math.max(48,Math.round((size||24)*2)));
   return `https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/${pid}.png&w=${w}`;
 };
+/* ESPN numbers a defense -16000 less its team, so the id alone says whose logo it is. The set drawn for dark pages */
+const defenseLogoURL=(pid,size)=>{ const ab=NFL_TEAMS[-16000-Number(pid)];
+  return ab?`https://a.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500-dark/${ab.toLowerCase()}.png&w=${Math.min(350,Math.max(48,Math.round((size||24)*2)))}`:null; };
 function playerImg(pid,size,name){
   size=size||24;
-  const isDef=/d\/st|dst|defense/i.test(String(name||''));
-  const url=(pid!=null&&!isDef)?proxyLogo(headshotURL(pid,size)):null;
+  const logo=pid!=null?defenseLogoURL(pid,size):null, isDef=!!logo||/d\/st|dst|defense/i.test(String(name||''));
+  const url=logo?proxyLogo(logo):(pid!=null&&!isDef)?proxyLogo(headshotURL(pid,size)):null;
   /* No disc behind the photo. The headshot is already round and cropped to
      this box, so the fill only ever showed as a ring around the player. It
      stays for the fallback, where the icon does need a ground to sit on. */
   const box=`position:relative;width:${size}px;height:${size}px;border-radius:50%;flex:0 0 ${size}px;display:inline-flex;align-items:center;justify-content:center;background:${url?'transparent':'rgba(255,255,255,0.08)'};overflow:hidden;vertical-align:middle;`;
-  const icon=`<i class="fa ${isDef?'fa-shield-halved':'fa-user'}" style="font-size:${Math.round(size*0.42)}px;color:var(--text3);opacity:.55"></i>`;
+  const icon=`<i class="fa ${isDef?'fa-shield-halved':'fa-user'}" style="font-size:${Math.round(size*0.42)}px;color:var(--text3);opacity:.55${logo?';display:none':''}"></i>`;
+  /* a logo is shown whole, and has gaps the shield would show through, so the shield waits for it to fail */
+  if(logo) return `<span class="phs" style="${box}"><img src="${url}" alt="" loading="lazy" decoding="async" style="width:90%;height:90%;object-fit:contain" onerror="this.nextElementSibling.style.display='';this.remove()"/>${icon}</span>`;
   const img=url?`<img src="${url}" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top" onerror="this.remove()"/>`:'';
   return `<span class="phs" style="${box}">${icon}${img}</span>`;
 }
@@ -3896,7 +3901,7 @@ function tradeTeamAvatar(season,teamId,size){
   const meta=_seasonMeta[season];
   const o=meta?.owners?.[teamId];
   if(o){const fr=_franchises.find(f=>f.owner===o)||{name:meta.names?.[o]?.name,logo:meta.names?.[o]?.logo,teamId};
-    return franchiseAvatar(fr,size||28,size?12:8);}
+    return franchiseAvatar(fr,size||28,size>40?12:size?5:8);}
   return logoImg(teamId);
 }
 /* ── 2026 ON, A TRADE IS GRADED THE WAY TRADE ROI GRADES IT (user 12-17) ────────
@@ -3918,8 +3923,8 @@ function tradeNeedSide(season,rec,teamId){
 const tradeSg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
 /* ── THE CARD: TWO SIDES, AND EVERYTHING SITS ON ITS OWN (user 12-17) ────────────
    Left is the side that came out ahead, right is the other. The crests of who
-   voted for a side are under that side, a man is against the edge of the team that
-   got him, and neither needs a label: near is the label.
+   voted for a side are under that side with no label: near is the label. The men a
+   team got are under its own crest and "got", against its edge.
 
    TWO COLOUR SCALES, both the green, amber, red ramp of the cards before 2026. A
    side's is how lopsided the trade was: a rout is green against red, a near miss
@@ -3948,12 +3953,12 @@ const tradeVal=(x,gave)=>x?(gave?-x.pts:x.pts):0;
 function tradeCell(x,gave,top){
   if(!x) return '<span class="tk-c"><b>—</b></span>';
   const v=tradeVal(x,gave), n=((gave?x.cfw:x.on)||[]).length;
-  return `<span class="tk-c"><b style="color:${tradeValColor(v,top)}">${tradeSg(v)}</b>${x.faab!=null?'':`<small>${n}${gave?' if kept':n===1?' start':' starts'}</small>`}</span>`;
+  return `<span class="tk-c"><b style="color:${tradeValColor(v,top)}">${tradeSg(v)}</b>${x.faab!=null?'':`<small>${n} start${n===1?'':'s'}${gave?' if kept':''}</small>`}</span>`;
 }
 function tradeWhy(name,x,gave){
   if(!x) return '';
   const n=((gave?x.cfw:x.on)||[]).length, avg=v=>(v/n).toFixed(1).replace('-','−');
-  return `<div><b>${name}</b><span>${n?`${n}${gave?' if kept':n===1?' start':' starts'} · ${avg(x.raw)} a game · next man up ${avg(x.nx)}`:gave?'Wouldn’t have started':'Never started'}</span></div>`;
+  return `<div><b>${name}</b><span>${n?`${avg(x.raw)} a game${gave?' if kept':''} · next man up ${avg(x.nx)}`:gave?'Wouldn’t have started':'Never started'}</span></div>`;
 }
 function tradeCardNeed(tr){
   const aWin=tr.na.net>=tr.nb.net, [W,wn,L,ln]=aWin?[tr.a,tr.na,tr.b,tr.nb]:[tr.b,tr.nb,tr.a,tr.na];
@@ -3972,7 +3977,7 @@ function tradeCardNeed(tr){
       return `<details class="tk-p"><summary class="tk-r${cls}">${row(man(playerImg(x.pid,38,nm),`<span class="tk-full">${nm}</span><span class="tk-short">${scShort(nm)}</span>`,`${pos==='DST'?'Defense ':pos?pos+' ':''}<i class="fa fa-chevron-down"></i>`))}</summary>
         <div class="tk-d">${lead?got+gave:gave+got}</div></details>`; }).join('');
     const bare=mid=>`<div class="tk-r${cls}"><span class="tk-c"></span>${mid}<span class="tk-c"></span></div>`;
-    return rows+(owed?bare(man(bag,'FAAB','not reported yet')):'')+(!rows&&!owed?bare(man('','Nothing','')):''); };
+    return `<div class="tk-g${cls}">${tradeTeamAvatar(tr.season,to.teamId,22)}<b>${ab(to)} got</b></div>`+rows+(owed?bare(man(bag,'FAAB','not reported yet')):'')+(!rows&&!owed?bare(man('','Nothing','')):''); };
   const team=(sd,n,cls)=>`<div class="tk-t${cls}">${tradeTeamAvatar(tr.season,sd.teamId,52)}<span><small>${ab(sd)}</small><b>${tradeSg(n.net)}</b></span></div>`;
   const both=wn.net>0&&ln.net>0?'Good for both':wn.net<0&&ln.net<0?'Bad for both':'';
   const when=`${_tradeScope==='alltime'?tr.season+' · ':''}Week ${tr.week}${tr.upheldAt?' · '+tradeWhen(tr).replace('upheld ',''):''}`;
@@ -4083,7 +4088,7 @@ async function renderTradesTab(){
     if(a+b<=0) return mx;
     return Math.max(mx,Math.abs(Math.max(a,b)/(a+b)-0.5));
   },0);
-  body.innerHTML=(list.some(t=>t.na&&t.nb)?scKey([['+ / −','Points against the next man up'],['Next man up','Best bench player for the spot'],['If kept','Starts if he’d stayed']]):'')
+  body.innerHTML=(list.some(t=>t.na&&t.nb)?scKey([['+ / −','Points against the next man up'],['Next man up','Best bench player for the spot'],['If kept','If he was never traded']]):'')
     +list.map(tr=>tr.na&&tr.nb?tradeCardNeed(tr):tradeCardPoints(tr)).join('');
   body.dataset.loading='';
 }

@@ -32,7 +32,9 @@ ok('each man and the money is on the card once, on the side that got him', rows(
 ok('filed the other way round, it is the same card', rows(flip), rows(card));
 const num = s => s === '—' ? 0 : Number(s.replace('−', '-'));
 ok('a side adds up to the number at its head', [2, 3].map(j => +rows(card).reduce((s, r) => s + num(r[j]), 0).toFixed(1)), [A.net, B.net]);
-ok('a tap shows the average and the next man\'s', [/T1 2 starts · 15\.1 a game · next man up 9\.0/.test(txt(card)), /T2 1 if kept · 17\.0 a game · next man up 10\.0/.test(txt(card))], [true, true]);
+ok('a tap shows the average and the next man\'s', [/T1 15\.1 a game · next man up 9\.0/.test(txt(card)), /T2 17\.0 a game if kept · next man up 10\.0/.test(txt(card))], [true, true]);
+ok('starts are spelled out, and say so when they are only what he would have had', [...card.matchAll(/<small>(\d+ start[^<]*)<\/small>/g)].map(m => m[1]), ['2 starts', '1 start if kept', '1 start if kept', '1 start']);
+ok('each side\'s players are under that team\'s name', [...card.matchAll(/class="tk-g( l)?"><b>(\w+ got)<\/b>|class="tk-n">.*?<b>(?:<span class="tk-full">)?([^<]+)/g)].map(m => m[2] || m[3]), ['T1 got', 'P11', '$10', 'T2 got', 'P21']);
 ok('a man one side has no row for still shows', P.tradePairs([{ pid: 1, pts: 2 }], [{ pid: 3, pts: 1 }]).map(p => p.map(x => x && x.pid)), [[1, null], [null, 3]]);
 ok('a plus is signed, money is a row, and the gap is named', [/\+12\.1/.test(card), /\$10/.test(card), /T1 by 17\.0/.test(txt(card))], [true, true, true]);
 const votes = h => [...h.matchAll(/<div class="tv-side (tv-w|tv-l)">(\**)<\/div>/g)].map(m => m[2].length);
@@ -58,6 +60,11 @@ ok('no wash behind the card', /\.tk(-[a-z]+)?(\.l)?\{[^}]*gradient/.test(fs.read
 const both = P.tradeCardNeed(row(1, 2, { ...A, net: 5 }, { ...B, net: 2 })), none = P.tradeCardNeed(row(1, 2, { ...A, net: -1 }, { ...B, net: -2 }));
 ok('both ahead, both behind', [/Good for both/.test(both), /Bad for both/.test(none), /for both/.test(card)], [true, true, false]);
 const APP = fs.readFileSync(url, 'utf8');
+/* a defense is its team's logo, off the id ESPN gives it; the shield is only for one that will not load */
+const I = assemble(grab, ['const headshotURL=', 'const NFL_TEAMS=', 'const defenseLogoURL=', 'function playerImg(pid,size,name){'], ['playerImg', 'defenseLogoURL', 'NFL_TEAMS'], ['const proxyLogo=u=>u;']);
+ok('every NFL team\'s defense has a logo address, and nobody else does', [Object.keys(I.NFL_TEAMS).every(t => I.defenseLogoURL(-16000 - t, 38).includes('/nfl/500-dark/' + I.NFL_TEAMS[t].toLowerCase() + '.png')), I.defenseLogoURL(4241389, 38), I.defenseLogoURL(-16099, 38)], [true, null, null]);
+const eagles = I.playerImg(-16021, 38, 'Eagles D/ST'), man1 = I.playerImg(4241389, 38, 'CeeDee Lamb'), lost = I.playerImg(null, 38, 'Eagles D/ST');
+ok('the logo shows with the shield held back; a player keeps his photo; no id, the shield', [/phi\.png/.test(eagles) && /fa-shield-halved"[^>]*display:none/.test(eagles), /headshots/.test(man1), /fa-shield-halved/.test(lost) && !/<img|display:none/.test(lost)], [true, true, true]);
 ok('the colours are set before the team filter, so a trade never changes colour', APP.indexOf('t.edge=') > 0 && APP.indexOf('t.edge=') < APP.indexOf('const _f=tradeFilterPair();', APP.indexOf('async function renderTradesTab')), true);
 ok('a vote is filed by the trade, never by the score', /voteId:ntTradeVoteId\(season,tr\)/.test(APP) && !/ntTradeVoteId\([^)]*net/.test(APP), true);
 ok('the page redraws when the score behind it lands', /_tradeNeed\[season\]=r\.breakdown;[\s\S]{0,160}_activeTab==='trades'\) try\{ renderTradesTab/.test(APP), true);
