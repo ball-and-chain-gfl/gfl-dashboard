@@ -2843,7 +2843,7 @@ function renderLineupIQ(){
   /* the season's C4, when the Coaching Metric on screen is this season's and has one */
   const c4lg=String(_cmBreakdownSeason)===String(season)?(Object.values(_cmBreakdown||{}).find(b=>b&&b.detail&&b.detail.c4League)||{detail:{}}).detail.c4League:null;
   if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();   // the row the table picks out
-  const key=scKey(c4lg?[['Right','Start/sit calls you got right'],['Usual','League’s loss on similar calls'],['Cost','Points missed × the chance he’d outscore your starter'],
+  const key=scKey(c4lg?[['Right','Start/sit calls you got right'],['Usual','Points an average team would lose on your calls'],['Cost','Points missed × the chance he’d outscore your starter'],
       ['C4','Usual minus Cost, ÷ 10'],['Out, bye, empty','Always a wrong call, at full cost']]
     :[['Lineup IQ','Start/sit calls you got right'],['Missed pts','Points left on your bench']]);
   el.innerHTML=key+(c4lg?liqTableHTML(rows):liqListHTML(rows))+(Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):'');
