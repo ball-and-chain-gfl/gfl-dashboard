@@ -133,6 +133,20 @@ const TW = { 3: { 801: { team: 2, pts: 9, started: true, slot: 4, pos: 3, pj: 15
 const TB = (await M.computeCoaching(two, M.tradesFillTx([], TT), TW, 2026)).breakdown;
 ok('both would have started: the WR in the WR spot, the RB in the flex', TB[1].detail.tradesSent.map(r => [r.pid, r.pts]).sort((x, y) => x[0] - y[0]), [[801, 9], [802, 7]]);
 
+head('two men sent in DIFFERENT trades share the spots too: one spot, one charge a week');
+/* team 1 sends defence 901 in one trade and defence 902 in another, and starts 903 (projected 6).
+   Week 4: 901 projected 6.3, 902 6.7 -- only 902 could have started. Week 5: 902 projected 5, sits; 901 starts.
+   Week 6: a second D/ST spot is open, so both would have started. */
+const deal = (id, pid) => ({ week: 3, date: id, espnId: 'one' + id, upheldAt: id, teams: [{ teamId: 1, players: [] }, { teamId: 2, players: [{ pid, pts: 0, from: 4 }] }] });
+const dst = (team, pts, pj, on) => ({ team, pts, started: on, slot: on ? 16 : 20, pos: 16, pj });
+const OW = { 4: { 901: dst(2, 14, 6.3, true), 902: dst(2, 2, 6.7, false), 903: dst(1, 8, 6, true) },
+  5: { 901: dst(2, 9, 7, true), 902: dst(2, 4, 5, false), 903: dst(1, 8, 6, true) },
+  6: { 901: dst(2, 3, 7, true), 902: dst(2, 1, 8, false), 903: dst(1, 8, 6, true), 904: dst(1, 8, 6, true) } };
+const sentBy = async trades => (await M.computeCoaching(two, M.tradesFillTx([], trades), OW, 2026)).breakdown[1].detail.tradesSent.map(r => [r.pid, r.pts, r.cfw]).sort((x, y) => x[0] - y[0]);
+ok('the higher projection takes the spot, week by week; with room for both, both count', await sentBy([deal(1, 901), deal(2, 902)]), [[901, 12, [5, 6]], [902, 3, [4, 6]]]);
+ok('either trade on its own is charged in full', [await sentBy([deal(1, 901)]), await sentBy([deal(2, 902)])], [[[901, 26, [4, 5, 6]]], [[902, 3, [4, 6]]]]);
+ok('the order the trades come in does not matter', await sentBy([deal(2, 902), deal(1, 901)]), [[901, 12, [5, 6]], [902, 3, [4, 6]]]);
+
 head('each start against a replacement, once the lines are in');
 /* the same weeks: weeks 6 and 7 are final, week 8 is still being played. RB line 8, WR line 10. */
 const LN = { QB: 15, RB: 8, WR: 10, TE: 7, K: 9, DST: 6 };
