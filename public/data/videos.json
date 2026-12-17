@@ -1,6 +1,13 @@
 {
- "updated": "2026-12-13T02:57:55.369Z",
+ "updated": "2026-12-17T09:55:05.108Z",
  "videos": [
+  {
+   "videoId": "UaGukhbGMuQ",
+   "title": "Ball and Chain: NFL Brand Investigation",
+   "published": "2026-12-17T05:43:59+00:00",
+   "thumb": "https://i.ytimg.com/vi/UaGukhbGMuQ/hqdefault.jpg",
+   "description": "Join our special guest speaker for a deep dive into the NFL's most confusing and conflicting brands. Gain insights on the history of the teams and the inner workings of the nfl, and even see a few new branding ideas along the way."
+  },
   {
    "videoId": "Ki7qujFfeE0",
    "title": "Ball and Chain 14 2026",
@@ -98,13 +105,6 @@
    "published": "2026-09-27T02:04:44+00:00",
    "thumb": "https://i.ytimg.com/vi/dq65MsxwosQ/hqdefault.jpg",
    "description": "here"
-  },
-  {
-   "videoId": "HVrLkiRC7YM",
-   "title": "Ball and Chain 2 2026",
-   "published": "2026-09-20T05:01:16+00:00",
-   "thumb": "https://i.ytimg.com/vi/HVrLkiRC7YM/hqdefault.jpg",
-   "description": "We are back after an exciting week 1 slate of games in the GFL. Tune in to the Ball & Chain this week for our first headline segment and more of the usual Ball & Chain antics that follow."
   }
  ]
 }
