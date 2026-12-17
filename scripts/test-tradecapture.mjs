@@ -109,7 +109,7 @@ ok('the poller sweeps during games, the settlement run every week',
 
 head('FAAB is worth what the league\'s FAAB buys');
 const F = assemble(grab, ['const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function faabRate(season){',
-  'function tradeFaabPts(season,tr,tid){', 'function tradesFillTx(txns,trades){'], ['faabRateFrom', 'tradeFaabPts', 'tradesFillTx', 'setBd'], [
+  'function tradeFaabPts(season,tr,tid){', 'const tradeRec=', 'function tradesFillTx(txns,trades){'], ['faabRateFrom', 'tradeFaabPts', 'tradesFillTx', 'setBd'], [
   'let _cmBreakdown={}, _cmBreakdownSeason=null;',
   'const setBd=(b,s)=>{ _cmBreakdown=b; _cmBreakdownSeason=s; };'].join(NL));
 ok('every lineup point the pickups scored over every dollar spent ($1 floor)',

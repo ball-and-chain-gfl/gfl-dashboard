@@ -632,6 +632,24 @@
     .trade-bar{display:flex;height:10px;margin:2px 16px 5px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,0.06);}
     .trade-bar span{display:block;height:100%;}
     .trade-bar-labels{display:flex;justify-content:space-between;padding:0 16px 12px;font-size:12px;color:var(--text3);}
+    /* 2026 on: what each side got and gave, against its next man up. The three rows are shared, so GAVE lines up across the two */
+    .tn .trade-grid{grid-template-rows:auto auto auto;}
+    .tn :is(.trade-side,.trade-wl){display:grid;grid-row:span 3;grid-template-rows:subgrid;}
+    .tn .tn-net{margin-left:auto;font-family:'Inter',sans-serif;font-size:17px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
+    .tn-b{min-width:0;padding-bottom:8px;}
+    .tn-h{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:2px;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text2);}
+    .tn-h em{font-style:normal;font-weight:600;color:var(--text3);white-space:nowrap;}
+    .tn-p{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;padding:4px 0;}
+    .tn-p>.tp-bag{grid-column:1;grid-row:1;}
+    .tn-p>.tp-bag+.tn-n{grid-column:1;grid-row:1;padding-left:26px;}
+    .tn-n{min-width:0;font-size:14px;font-weight:600;color:var(--text);}
+    .tn-p b{font-family:'Inter',sans-serif;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;}
+    .tn-p small{grid-column:1/-1;font-size:11px;line-height:1.35;color:var(--text2);}
+    @media(min-width:400px){ .tn-p b+small{padding-left:26px;} }
+    @media(max-width:768px){ .tn .trade-wl{padding-left:11px;padding-right:11px;} .tn-n,.tn-p b{font-size:12.5px;} .tn-n{line-height:1.25;gap:5px;} .tn-p{column-gap:4px;} .tn-p{padding:3px 0;} .tn .tn-net{font-size:16px;} }
+    /* the smallest phones: the faces go, so a long name and its number still fit on one line */
+    @media(max-width:374px){ .tn .trade-wl{padding-left:9px;padding-right:9px;} .tn-n,.tn-p b{font-size:12px;} .tn-n .phs{display:none!important;} .tn-h{font-size:9px;letter-spacing:.2px;} .tn-p small{font-size:10.5px;} }
+    .tn .trade-bar-labels b{color:var(--text);}
 
     .trade-verdict{margin-left:auto;font-size:13px;font-weight:800;padding:5px 14px;border-radius:999px;letter-spacing:0.4px;display:inline-flex;align-items:center;gap:6px;}
     .trade-verdict.fair{background:rgba(96,165,250,0.14);color:var(--blue);border:1px solid rgba(96,165,250,0.4);}

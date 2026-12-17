@@ -27,7 +27,7 @@ const head = t => console.log(NL + t);
 const grab = lifter(new URL('../public/app.js', import.meta.url));
 
 const M = assemble(grab, ['function ntTradeVoteId(', 'const TRADE_VOTE_DRIFT=', 'function tradeAdoptVotes(',
-  'function tradesFillTx('], ['ntTradeVoteId', 'tradeAdoptVotes', 'tradesFillTx']);
+  'const tradeRec=', 'function tradesFillTx('], ['ntTradeVoteId', 'tradeAdoptVotes', 'tradesFillTx']);
 const field = (tr) => 'tv_' + M.ntTradeVoteId('2026', tr).replace(/[^a-zA-Z0-9_]/g, '_');
 const H = 3600000;
 

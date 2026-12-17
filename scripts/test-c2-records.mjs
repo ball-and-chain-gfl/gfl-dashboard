@@ -40,9 +40,9 @@ const grab = lifter(new URL('../public/app.js', import.meta.url));
 const M = assemble(grab, [
   'function nflWeekKickoffMs(season,w){', 'const nflSeasonOfMs=', 'const C3_SHARE_FROM=', 'const C4_FROM=', 'function liqFor(season){', 'const liqGonePts=', 'const liqMissed=', 'function c4Score(', 'let _liq=', 'const C3_REPL_FROM=', 'const C3_POS=', 'let _c3Lines=', 'function c3LinesFor(season){', 'function c3Score(', 'function c3ScoreRepl(',
   'const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function c2ScoreFaab(',
-  'const C2_TRADES_FROM=', 'const C2_WEIGHT_FROM=', 'function c2WeighTrades(season,teams,c2,detail){', 'function tradesFillTx(txns,trades){', 'function c2Txns(season,transactions){',
+  'const C2_TRADES_FROM=', 'const C2_WEIGHT_FROM=', 'function c2WeighTrades(season,teams,c2,detail){', 'const tradeRec=', 'function tradesFillTx(txns,trades){', 'function c2Txns(season,transactions){',
   'async function computeCoaching(teams, transactions, weeklyData, season){',
-], ['computeCoaching', 'tradesFillTx', 'c2Txns', 'setLines'], 'const TOTAL_WEEKS=17;' + NL + 'const setLines=(s,d)=>{ _c3Lines[s]=d; };');
+], ['computeCoaching', 'tradesFillTx', 'tradeRec', 'c2Txns', 'setLines'], 'const TOTAL_WEEKS=17;' + NL + 'const setLines=(s,d)=>{ _c3Lines[s]=d; };');
 
 const COLE = 4635008, WASH = 4686658, HOCK = 4036133, PATS = -16017, ZAY = 4697815, PICK = 901;
 const TEAMS = [3, 8, 9, 10, 12].map(id => ({ id, pf: 600 }));
@@ -147,19 +147,39 @@ ok('the higher projection takes the spot, week by week; with room for both, both
 ok('either trade on its own is charged in full', [await sentBy([deal(1, 901)]), await sentBy([deal(2, 902)])], [[[901, 26, [4, 5, 6]]], [[902, 3, [4, 6]]]]);
 ok('the order the trades come in does not matter', await sentBy([deal(2, 902), deal(1, 901)]), [[901, 12, [5, 6]], [902, 3, [4, 6]]]);
 
-head('each start against a replacement, once the lines are in');
+head('each start against that team\'s next man up, once the lines are in');
 /* the same weeks: weeks 6 and 7 are final, week 8 is still being played. RB line 8, WR line 10. */
 const LN = { QB: 15, RB: 8, WR: 10, TE: 7, K: 9, DST: 6 };
 M.setLines('2026', { weeks: { 5: LN, 6: LN, 7: LN } });
 const RP = (await M.computeCoaching(TEAMS, M.tradesFillTx(LOG, LIST), WK, 2026)).breakdown;
 const row = (t, side, pid) => RP[t].detail[side].filter(x => x.pid === pid);
-ok('got: Coleman\'s 15.9 against a WR line of 10', row(10, 'tradesReceived', COLE).map(x => [x.pts, x.raw, x.pos, x.on]), [[5.9, 15.9, 'WR', [6]]]);
-ok('gave: Washington\'s 6 is under the RB line, so sending him away HELPS BFT', row(10, 'tradesSent', WASH).map(x => [x.pts, x.raw, x.pos, x.cfw]), [[-2, 6, 'RB', [6]]]);
-ok('a week that is not final counts for nobody: week 8 is off the Tinglers\' bill', row(8, 'tradesSent', COLE).map(x => [x.pts, x.cfw]), [[5.9, [6]]]);
+ok('got: BFT had nobody else at WR, so Coleman\'s 15.9 is against the WR line of 10', row(10, 'tradesReceived', COLE).map(x => [x.pts, x.raw, x.pos, x.on]), [[5.9, 15.9, 'WR', [6]]]);
+ok('gave: Washington\'s 6 is under the 8 BFT\'s own back was projected, so sending him away HELPS', row(10, 'tradesSent', WASH).map(x => [x.pts, x.raw, x.pos, x.cfw]), [[-2, 6, 'RB', [6]]]);
+ok('gave: Coleman\'s 15.9 against Zay, projected 9, not the line -- and week 8, not final, is off the bill', row(8, 'tradesSent', COLE).map(x => [x.pts, x.nx, x.cfw]), [[6.9, 9, [6]]]);
 const FR = RP[10].detail.faabRate;
 ok('BFT: (5.9 + 2) ÷ 10, plus the $5', r1(RP[10].c2), r1((5.9 + 2 + 5 * FR) / 10));
-ok('the Tinglers: (−2 − 5.9) ÷ 10, less the $5', r1(RP[8].c2), r1((-2 - 5.9 - 5 * FR) / 10));
+ok('the Tinglers: (−2 − 6.9) ÷ 10, less the $5', r1(RP[8].c2), r1((-2 - 6.9 - 5 * FR) / 10));
 ok('the breakdown says so', [RP[10].detail.c2Repl, B[10].detail.c2Repl], [true, undefined]);
+head('the same trade is worth more to the team that needed it');
+/* a WR who scores 14 for an RB who scores 14, between teams that have 12 or 6 waiting at each spot.
+   901 is the RB that comes to team 1, 902 the WR it gives. Team 1 starts an RB and a WR. */
+const needy = async (rb, wr, over = {}) => { const P = (team, pos, pts, pj, on) => ({ team, pts, started: on, slot: on ? (pos === 2 ? 2 : 4) : 20, pos, pj });
+  const W1 = { 6: { 901: P(1, 2, 14, 14, true), 902: P(2, 3, 14, 14, true), ...(rb == null ? {} : { 911: P(1, 2, 30, rb, false) }), 912: P(1, 3, 0, wr, true), ...over } };
+  const D = [{ week: 5, date: 5, espnId: 'n', upheldAt: 5, teams: [{ teamId: 1, players: [{ pid: 901, pts: 0, from: 6 }] }, { teamId: 2, players: [{ pid: 902, pts: 0, from: 6 }] }] }];
+  const d = (await M.computeCoaching(two, M.tradesFillTx([], D), W1, 2026)).breakdown[1]; return [r1(d.c2 * 10), d.detail.tradesReceived[0].nx, d.detail.tradesSent[0].nx]; };
+ok('thin at RB and deep at WR: +6', await needy(6, 12), [6, 6, 12]);
+ok('thin at both: it fixed one hole and opened another, 0', await needy(6, 6), [0, 6, 6]);
+ok('deep at both: 0', await needy(12, 12), [0, 12, 12]);
+ok('deep at RB and thin at WR: −6', await needy(12, 6), [-6, 12, 6]);
+ok('what the next man went on to score (30 and 0 here) decides nothing: only what he was projected', (await needy(6, 12))[0], 6);
+ok('nobody on the bench at RB: the RB line, 8', await needy(null, 12), [4, 8, 12]);
+ok('a bench man projected 0 is out, and out is nobody', await needy(0, 12), [4, 8, 12]);
+ok('a man on injured reserve is no next man either', await needy(null, 12, { 913: { team: 1, pts: 0, started: false, slot: 21, pos: 2, pj: 11 } }), [4, 8, 12]);
+/* two men come in one trade: one bench man cannot stand in for both */
+const PR = { 6: { 921: { team: 1, pts: 20, started: true, slot: 2, pos: 2, pj: 15 }, 922: { team: 1, pts: 10, started: true, slot: 2, pos: 2, pj: 13 }, 923: { team: 1, pts: 3, started: false, slot: 20, pos: 2, pj: 11 } } };
+const PT = [{ week: 5, date: 6, espnId: 'p', upheldAt: 6, teams: [{ teamId: 1, players: [{ pid: 921, pts: 0, from: 6 }, { pid: 922, pts: 0, from: 6 }] }, { teamId: 2, players: [] }] }];
+ok('two came in: the one bench man stands in for one of them, the line for the other',
+  (await M.computeCoaching(two, M.tradesFillTx([], PT), PR, 2026)).breakdown[1].detail.tradesReceived.map(x => x.nx).sort((a, b) => a - b), [8, 11]);
 M.setLines('2025', { weeks: { 5: LN, 6: LN, 7: LN } });
 ok('2025 keeps its own rule, lines or no lines', r1((await M.computeCoaching(TEAMS, M.tradesFillTx([], [BIG, ...LIST]), WK, 2025)).breakdown[10].c2), 0.99);
 M.setLines('2026', undefined);
@@ -170,6 +190,7 @@ ok('2026 with no list yet: the log, as it always was', early[12].detail.tradesRe
 ok('...and nothing is weighed', early[12].detail.c2Weigh, undefined);
 const mixed = M.tradesFillTx(LOG, LIST);
 ok('2025 reads the log whatever else is in the list', M.c2Txns('2025', mixed), mixed);
+ok('a trade\'s rows carry the name the Trades page looks them up by', [M.tradeRec(BIG), M.tradeRec(LIST[0]), RP[10].detail.tradesReceived[0].rec], ['big', '5:8-10:' + UPHELD, '5:8-10:' + UPHELD]);
 ok('2026 drops the log\'s trades once the list is in, and keeps everything else',
   M.c2Txns('2026', mixed).map(t => t._from || t.type), ['WAIVER', 'trades']);
 
