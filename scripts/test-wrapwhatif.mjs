@@ -28,7 +28,8 @@ const near=(a,b,e=.5)=>Math.abs(a-b)<=e, sum=l=>l.reduce((a,q)=>a+q.v,0), cash=(
 const net=x=>sum(x.gv)-sum(x.sv)+cash(x.cg)-cash(x.cs)+(x.via||[]).reduce((a,q)=>a+Math.max(0,q.v),0);
 ok('a trade is what came back less what was given up, linked trades as one',mv.filter(x=>x.k==='trade'&&!near(x.d,net(x.full||x))).map(x=>[x.t,x.w,x.who,x.d]),[]);
 ok('a pickup is his starts less the overbid, and what he was traded for next',mv.filter(x=>x.k==='pick'&&!near(x.d,x.vs-x.oc+then(x))).map(x=>[x.t,x.w,x.who,x.d]),[]);
-ok('the overbid costs the league rate on every dollar',mv.filter(x=>x.k==='pick'&&!near(x.oc,x.om*W.R,.06)).map(x=>[x.t,x.who]),[]);
+ok('the overbid costs the waiver rate on every dollar',mv.filter(x=>x.k==='pick'&&!near(x.oc,x.om*W.O,.06)).map(x=>[x.t,x.who]),[]);
+ok('a dollar in a trade is on the players\' scale, well under what an overbid costs',W.R>0&&W.R<W.O/3&&mv.filter(x=>x.k==='trade').every(x=>x.rate===W.R),true);
 const wat=mv.find(x=>x.t==='1'&&x.k==='trade'&&x.who[0]==='Christian Watson'); ok('the Marathon Men get credit for turning Christian Watson into Chuba Hubbard',wat&&[wat.side,wat.full.gv.map(q=>q.who),wat.full.sv.map(q=>q.who),wat.full.via.map(q=>q.who)],['good',['Chuba Hubbard'],['Josh Allen','DK Metcalf','Derrick Henry'],['Christian Watson']]);
 ok('his one week there does not count against them',near(wat.d,wat.full.gv[0].v-sum(wat.full.sv)-50*W.R),true);
 ok('a linked trade is one card: its later step is on its own only when it went the other way',mv.filter(x=>x.full).flatMap(x=>mv.filter(y=>y.k==='trade'&&y.t===x.t&&y!==x&&y.x.some(n=>x.full.via.some(q=>q.who===n))&&!!y.in!==(y.side===x.side)).map(y=>[x.t,y.who])),[]);

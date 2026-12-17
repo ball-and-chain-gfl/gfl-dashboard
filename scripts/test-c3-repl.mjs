@@ -40,7 +40,7 @@ const grab = lifter(new URL('../public/app.js', import.meta.url));
 const M = assemble(grab, [
   'function nflWeekKickoffMs(season,w){', 'const nflSeasonOfMs=', 'const C3_SHARE_FROM=', 'const C4_FROM=', 'function liqFor(season){', 'const liqGonePts=', 'const liqMissed=', 'function c4Score(', 'let _liq=',
   'const C3_REPL_FROM=', 'const C3_POS=', 'let _c3Lines=', 'function c3LinesFor(season){', 'function c3Score(', 'function c3ScoreRepl(',
-  'const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function c2ScoreFaab(', 'const C2_TRADES_FROM=', 'function c2Txns(season,transactions){',
+  'const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function faabTradeRate(pool,next){', 'function c2ScoreFaab(', 'const C2_TRADES_FROM=', 'function c2Txns(season,transactions){',
   'const C2_WEIGHT_FROM=', 'function c2WeighTrades(season,teams,c2,detail){', 'async function computeCoaching(teams, transactions, weeklyData, season){',
 ], ['computeCoaching', 'setLines'], 'const TOTAL_WEEKS=17;' + NL + 'const setLines=(s,d)=>{ _c3Lines[s]=d; };');
 
@@ -71,7 +71,7 @@ ok('week 4 is not final: his 20 is not scored yet', pk(1, K).byWeek.some(x => x.
 ok('each pickup knows its position', [pk(1, K).pos, pk(1, DST).pos, pk(2, RB).pos], ['K', 'DST', 'RB']);
 
 head('the money at what the league\'s FAAB buys');
-ok('the rate is lineup points over dollars bid, the FAAB-in-a-trade rate', r2(B[1].detail.c3League.rate), r2(RATE));
+ok('the rate is lineup points over dollars bid, not the trade price', r2(B[1].detail.c3League.rate), r2(RATE));
 ok('never started, $60 over the next bid: all cost', [pk(2, RB).vs, r2(pk(2, RB).cost), r2(pk(2, RB).c3)], [0, r2(60 * RATE), r2(-60 * RATE / 10)]);
 ok('a $1 claim still costs its dollar', r2(pk(1, K).cost), r2(RATE));
 ok('team 1: (−3 − 6 − $2 × rate) ÷ 10', r2(B[1].c3), r2((-9 - 2 * RATE) / 10));

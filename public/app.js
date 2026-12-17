@@ -1277,17 +1277,32 @@ document.getElementById('pin-input').addEventListener('keydown',e=>{if(e.key==='
    A trade is graded on the points each side's players scored afterwards, and
    money scores none -- so a side that took $125 for a player read as having
    given him away for nothing. The league's own waivers say what a FAAB dollar
-   buys: every point the season's pickups have put into lineups, divided by
-   every dollar spent on them (C3's pickups, $1 floor). FAAB in a trade is
-   scored at that rate, on the Trades page and in Trade ROI alike, and it
-   moves week to week the way the players' points do. 2026 on. */
+   buys, and it moves week to week the way the players' points do. 2026 on.
+
+   TWO PRICES, ON PURPOSE (user 12-17, "Trades only"). faabRateFrom is every
+   point the pickups scored per dollar, and it is the waiver penalty: what an
+   overbid is charged in C3. faabTradeRate is the trade price. A player in a
+   trade counts only what he did above the next man up, so a dollar has to be
+   on that scale too or money outweighs the players -- $125 read as 48 points.
+   It is the points the pickups scored above their own team's next man up, from
+   the ones that beat him, over every dollar spent: about 0.07 against 0.39.
+   It is what the Trades page, Trade ROI and What If's trades use. */
 const FAAB_VALUE_FROM=2026;
 function faabRateFrom(pool){
   const pts=(pool||[]).reduce((s,r)=>s+(Number(r.pts)||0),0);
   const usd=(pool||[]).reduce((s,r)=>s+Math.max(1,Number(r.bid)||0),0);
   return usd>0?pts/usd:0;
 }
-/* the rate for a season, off the breakdown the Coaching Metric already built */
+/* next(pid,tid,week,line) is the next man up that week, as projected, or the line when there is nobody */
+function faabTradeRate(pool,next){
+  let pts=0, usd=0;
+  (pool||[]).forEach(({tid,row})=>{
+    usd+=Math.max(1,Number(row.bid)||0);
+    pts+=Math.max(0,(row.byWeek||[]).reduce((s,b)=>s+b.pts-next(Number(row.pid),tid,b.w,b.line),0));
+  });
+  return usd>0?pts/usd:0;
+}
+/* the trade price for a season, off the breakdown the Coaching Metric already built */
 function faabRate(season){
   if(Number(season)<FAAB_VALUE_FROM||String(_cmBreakdownSeason)!==String(season)) return 0;
   const d=Object.values(_cmBreakdown||{}).map(b=>b&&b.detail).find(x=>x&&x.faabRate!=null);
@@ -1302,9 +1317,9 @@ function tradeFaabPts(season,tr,tid){
    scored at the season's rate, added to the side that got it and taken off
    the side that paid it. Its own function so computeCoaching stays the size
    the lifting harness can walk. 2026 on. */
-function c2ScoreFaab(season,teams,transactions,executed,pool,c2,detail){
+function c2ScoreFaab(season,teams,transactions,executed,pool,c2,detail,price){
   if(!(season==null||Number(season)>=FAAB_VALUE_FROM)) return;
-  const fr=faabRateFrom((pool||[]).map(p=>p.row));
+  const fr=price!=null?price:faabRateFrom((pool||[]).map(p=>p.row));
   teams.forEach(t=>{ if(detail[t.id]) detail[t.id].faabRate=fr; });
   const seenFaab=new Set();
   c2Txns(season,transactions).forEach(tx=>{
@@ -1616,8 +1631,8 @@ const C3_SHARE_FROM=2026;
    week counts nothing either way.
 
    The money stays: every dollar bid over the next-highest bid ($1 minimum) is
-   charged at what the league's FAAB buys -- the same rate FAAB in a trade is
-   worth -- so a $291 overbid on a man never started is not free. With the
+   charged at what the league's FAAB buys (faabRateFrom, not the lower trade
+   price) -- so a $291 overbid on a man never started is not free. With the
    league's pickups landing right on replacement as a whole, the old
    league-relative rate would have priced a dollar at nothing.
 
@@ -2152,7 +2167,8 @@ async function computeCoaching(teams, transactions, weeklyData, season){
   c3Score(season,teams,pool,c3,detail,weeklyData,c3LinesFor(season));
   /* and the money in a trade, at what the league's FAAB buys -- here because
      it needs the rate, and the rate is the pickups just above */
-  c2ScoreFaab(season,teams,transactions,executed,pool,c2,detail);
+  c2ScoreFaab(season,teams,transactions,executed,pool,c2,detail,c2Lines?faabTradeRate(pool,(pid,tid,w,ln)=>
+    (c2Spots(weeklyData[w],tid,new Set([pid])).find(s=>s.inc===pid)||{}).val||ln):null);
   c2WeighTrades(season,teams,c2,detail);
   if(season!=null&&Number(season)>=C2_LINEUP_FROM) teams.forEach(t=>{ if(detail[t.id]){ detail[t.id].c2Lineup=true; if(c2Lines) detail[t.id].c2Repl=true; } });
   c4Score(season,teams,c4,detail,liqFor(season),c3LinesFor(season));
@@ -2592,7 +2608,7 @@ function c2CardNeed(t,bd){
     .sort((a,b)=>b.wk-a.wk||b.i-a.i);
   const k='c2:'+getSeason()+':'+t.id, open=_liqOpen[k]||(_liqOpen[k]=new Set(list.slice(0,1).map(x=>String(x.rec))));
   const man=(r,sent)=>{ const n=(r.on||r.cfw||[]).length, v=sent?-r.pts:r.pts;
-    if(r.faab!=null) return `<tr class="lc-call"><td class="l"><span class="sc-p"><i class="fa fa-sack-dollar"></i>$${r.faab}</span><i>${(r.pts/r.faab).toFixed(2)} pts a dollar</i></td>${scTd(null)}${scTd(null)}${scTd(v)}${scEnd(v/10)}</tr>`;
+    if(r.faab!=null) return `<tr class="lc-call"><td class="l"><span class="sc-p"><i class="fa fa-sack-dollar"></i>$${r.faab}</span><i>${(r.pts/r.faab).toFixed(3)} pts a dollar</i></td>${scTd(null)}${scTd(null)}${scTd(v)}${scEnd(v/10)}</tr>`;
     return `<tr class="lc-call"><td class="l">${scMan(r.pid)}<i>${n?`${n} start${n===1?'':'s'}${sent?' if kept':''} · ${(r.raw/n).toFixed(1)} vs ${(r.nx/n).toFixed(1)} next man up`:sent?'wouldn’t have started':'never started'}</i></td>${sent?scTd(null):scTd(v)}${sent?scTd(v):scTd(null)}${scTd(null)}${scEnd(v/10)}</tr>`; };
   return `<div class="hist-item">
       <div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${t.name}</span><span class="brk-val" style="color:${scC(bd.c2,2)}">C2 ${scN(bd.c2,2)}</span></div>
@@ -2617,7 +2633,7 @@ function renderC2Breakdown(){
   const need=!!((rows[0]||{}).bd.detail||{}).c2Repl;
   const fr=Number(((rows[0]||{}).bd.detail||{}).faabRate)||0;
   const key=scKey(need?[['Got','Points above your next man up'],['Gave','What players you gave up cost you'],
-      ['FAAB',`Money moved${fr?`, $1 = ${fr.toFixed(2)} points`:''}`],['C2','The three added up, ÷ 10'],['Next man up','Best bench player for the spot']]
+      ['FAAB',`Money moved${fr?`, $1 = ${fr.toFixed(need?3:2)} points`:''}`],['C2','The three added up, ÷ 10'],['Next man up','Best bench player for the spot']]
     :[['C2','Points from players you got, minus players you gave up, ÷ 10']]);
   el.innerHTML=`${key}${need?scTable('c2',C2_COLS,rows.map(({t,bd})=>c2TableRow(t,bd)),_c2Team,'c2Pick'):roiRankHTML('c2',_c2Team,c2RankSub,'c2Pick')}
     <div class="picker-bar" style="padding:0 2px 14px">

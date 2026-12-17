@@ -49,7 +49,7 @@ const c = M.c2CardNeed(T[0], one), body = c.split('<tbody').slice(1).map(txt);
 ok('the season, then a trade a row, newest first, with who it was', [body.length, /Season \+9\.0 0\.0 \+3\.9 \+1\.29/.test(body[0]), /Wk 9 with Gamma/.test(body[1]), /Wk 5 with Beta/.test(body[2])], [3, true, true, true]);
 ok('the newest is open, the rest wait for a tap', (c.match(/<tbody class="lc-w open"/g) || []).length === 1 && c.indexOf('lc-w open') < c.indexOf('Wk 9'), true);
 ok('a man reads starts and his average against the next man\'s', [/2 starts · 15\.0 vs 9\.0 next man up/.test(txt(c)), /1 start if kept · 14\.0 vs 10\.0/.test(txt(c)), /wouldn’t have started/.test(c)], [true, true, true]);
-ok('a man given up who would have helped is a minus in Gave; money is in FAAB', [/1 start if kept[^−]*— −4\.0 — −0\.40/.test(txt(c)), /\$10 0\.39 pts a dollar — — \+3\.9 \+0\.39/.test(txt(c))], [true, true]);
+ok('a man given up who would have helped is a minus in Gave; money is in FAAB', [/1 start if kept[^−]*— −4\.0 — −0\.40/.test(txt(c)), /\$10 0\.390 pts a dollar — — \+3\.9 \+0\.39/.test(txt(c))], [true, true]);
 ok('no trades says so', /No trades this season/.test(M.c2CardNeed(T[2], { c2: 0, detail: {} })), true);
 
 head('Waiver ROI');

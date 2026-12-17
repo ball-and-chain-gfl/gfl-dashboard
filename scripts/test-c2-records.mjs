@@ -39,7 +39,7 @@ const r1 = v => Math.round(v * 100) / 100;
 const grab = lifter(new URL('../public/app.js', import.meta.url));
 const M = assemble(grab, [
   'function nflWeekKickoffMs(season,w){', 'const nflSeasonOfMs=', 'const C3_SHARE_FROM=', 'const C4_FROM=', 'function liqFor(season){', 'const liqGonePts=', 'const liqMissed=', 'function c4Score(', 'let _liq=', 'const C3_REPL_FROM=', 'const C3_POS=', 'let _c3Lines=', 'function c3LinesFor(season){', 'function c3Score(', 'function c3ScoreRepl(',
-  'const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function c2ScoreFaab(',
+  'const FAAB_VALUE_FROM=', 'function faabRateFrom(pool){', 'function faabTradeRate(pool,next){', 'function c2ScoreFaab(',
   'const C2_TRADES_FROM=', 'const C2_WEIGHT_FROM=', 'function c2WeighTrades(season,teams,c2,detail){', 'const tradeRec=', 'function tradesFillTx(txns,trades){', 'function c2Txns(season,transactions){',
   'async function computeCoaching(teams, transactions, weeklyData, season){',
 ], ['computeCoaching', 'tradesFillTx', 'tradeRec', 'c2Txns', 'setLines'], 'const TOTAL_WEEKS=17;' + NL + 'const setLines=(s,d)=>{ _c3Lines[s]=d; };');
@@ -160,6 +160,19 @@ const FR = RP[10].detail.faabRate;
 ok('BFT: (5.9 + 2) ÷ 10, plus the $5', r1(RP[10].c2), r1((5.9 + 2 + 5 * FR) / 10));
 ok('the Tinglers: (−2 − 6.9) ÷ 10, less the $5', r1(RP[8].c2), r1((-2 - 6.9 - 5 * FR) / 10));
 ok('the breakdown says so', [RP[10].detail.c2Repl, B[10].detail.c2Repl], [true, undefined]);
+head('a dollar in a trade is on the scale the players are on, and an overbid is not');
+/* team 1 paid $20 for an RB who scored 14 with a 6 on the bench: +8. Its $30 WR scored 5 with a 12 behind him: -7, which
+   buys nothing and takes nothing away. So $50 bought 8 points above the next man up, and 19 points in all. */
+{ const E = (team, pos, pts, pj, on) => ({ team, pts, started: on, slot: on ? (pos === 2 ? 2 : 4) : 20, pos, pj });
+  const W = { 6: { 931: E(1, 2, 14, 9, true), 932: E(1, 3, 5, 13, true), 933: E(1, 2, 0, 6, false), 934: E(1, 3, 0, 12, false) } };
+  const add = (pid, bid) => ({ id: 'a' + pid, type: 'WAIVER', teamId: 1, bidAmount: bid, status: 'EXECUTED', scoringPeriodId: 6, processDate: Date.UTC(2026, 9, 14), items: [{ type: 'ADD', playerId: pid, toTeamId: 1 }] });
+  const D = [{ week: 5, date: 7, espnId: 'm', upheldAt: 7, faab: [{ from: 2, to: 1, amount: 100 }], teams: [{ teamId: 1, players: [] }, { teamId: 2, players: [] }] }];
+  const d = (await M.computeCoaching(two, M.tradesFillTx([add(931, 20), add(932, 30)], D), W, 2026)).breakdown;
+  ok('a trade dollar is 8 ÷ $50', r1(d[1].detail.faabRate), 0.16);
+  ok('an overbid dollar is still 19 ÷ $50', r1(d[1].detail.c3League.rate), 0.38);
+  ok('$100 moves 16 points, up on one side and down on the other', [r1(d[1].c2), r1(d[2].c2)], [1.6, -1.6]);
+  ok('the waiver penalty did not move: $50 over the next bids at 0.38', r1(d[1].detail.waiverPickups.reduce((s, p) => s + p.cost, 0)), 19);
+}
 head('the same trade is worth more to the team that needed it');
 /* a WR who scores 14 for an RB who scores 14, between teams that have 12 or 6 waiting at each spot.
    901 is the RB that comes to team 1, 902 the WR it gives. Team 1 starts an RB and a WR. */
