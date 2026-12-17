@@ -1379,9 +1379,8 @@ export default async function handler(req, res) {
             b.projMissed += r.projMissed; b.gaps.push(...r.gaps); b.gone.push(...r.gone); b.two.push(...r.two);
             if (dbgTeam === team.id) detail.push({ week: wr.week, ...r });
             if (r.calls) {
-              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, esp: r.projMissed, calls: r.calls, sw: r.sw });
-              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b && c.b[0]])
-                .concat(r.sw.flatMap(x => [x[1] && x[1][0], x[2] && x[2][0]])).filter(x => x != null));
+              callWeeks.push({ w: wr.week, opt: r.opt, act: r.act, missed: r.missed, calls: r.calls });
+              const want = new Set(r.calls.flatMap(c => [c.s && c.s[0], c.b && c.b[0]]).filter(x => x != null));
               entries.forEach(en => { if (want.has(en.playerId)) callNames[en.playerId] = en.playerPoolEntry?.player?.fullName || ''; });
             }
             return;
@@ -2849,30 +2848,9 @@ function liqWeek(entries, w, template, withCalls, o = {}) {
       calls.push({ sl, s: row(s), b: row(rival), ok: right ? 1 : 0, g: gap, c: cost });
     }
   });
-  /* ── WHERE THE WEEK'S GAIN CAME FROM (user 12-17) ──────────────────────────────
-     Gain is his lineup's points minus the lineup ESPN's projections would have
-     set, so it is nothing but the men he changed: each one he started that ESPN
-     would have sat, beside the one ESPN would have started for him. Same position
-     first, whoever is left across the flex. [spot, him, ESPN's man], each
-     [pid, pts, proj] or null when one side had nobody; biggest swing first. */
-  let sw;
-  if (withCalls) {
-    const his = starters.filter(p => !byProj.has(p.pid)), esp = ps.filter(p => byProj.has(p.pid) && !p.started), pairs = [];
-    /* a spot he left empty goes beside the man ESPN had for that spot */
-    const taken = starters.map(p => p.slot);
-    slots.forEach(x => { const i = taken.indexOf(x); if (i >= 0) { taken.splice(i, 1); return; }
-      const k = esp.findIndex(e => (SLOT_POS[x] || []).includes(e.pos)); if (k >= 0) pairs.push([x, null, esp.splice(k, 1)[0]]); });
-    his.slice().forEach(h => { const k = esp.findIndex(e => e.pos === h.pos);
-      if (k >= 0) { pairs.push([h.slot, h, esp.splice(k, 1)[0]]); his.splice(his.indexOf(h), 1); } });
-    while (his.length || esp.length) { const h = his.shift(), e = esp.shift(), fl = p => !p || SLOT_POS[23].includes(p.pos);
-      const own = h ? h.slot : slots.find(x => (SLOT_POS[x] || []).includes(e.pos));
-      pairs.push([h && e && fl(h) && fl(e) ? 23 : own, h, e]); }
-    const d = p => (p[1] ? p[1].pts : 0) - (p[2] ? p[2].pts : 0);
-    sw = pairs.sort((a, b) => Math.abs(d(b)) - Math.abs(d(a))).map(p => [p[0], row(p[1]), row(p[2])]);
-  }
   /* excused points leave both sides: not his miss, and his gain is what it was */
   return { decisions, correct, opt: +opt.toFixed(2), act: +act.toFixed(2), missed: +(Math.max(opt - act, 0) - exc).toFixed(2),
-    projMissed: +(Math.max(opt - projAct, 0) - exc).toFixed(2), gaps, gone, two, ...(withCalls ? { calls, sw } : {}) };
+    projMissed: +(Math.max(opt - projAct, 0) - exc).toFixed(2), gaps, gone, two, ...(withCalls ? { calls } : {}) };
 }
 /* ── HOW OFTEN THE HIGHER PROJECTED MAN REALLY WINS (user 12-17) ─────────────────
    One curve through every pair of rostered men at the same position in the same

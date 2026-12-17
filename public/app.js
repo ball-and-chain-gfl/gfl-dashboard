@@ -2782,14 +2782,15 @@ function renderLineupIQ(){
    Under the list, a dropdown like Trade ROI's and Waiver ROI's, and the picked
    team's every call: the spot, the man started and the bench option he was up
    against, newest week first. A right call shows the best bench option he beat;
-   a wrong one the bench man the best lineup started instead. Read on demand
+   a wrong one the bench man the best lineup started instead. The calls sit in the
+   table's own columns (user 12-17: only what C4 uses), so a call reads the way its
+   week does: usual, cost, and what it did to C4. Read on demand
    (type=lineupiq&calls=<team>), once a session per team. 2026 on only: older
    seasons were graded by other rules and have no calls to show. */
 let _liqTeam=null, _liqCalls={}, _liqOpen={};
 /* a week's row opens onto its calls in place: no redraw, so nothing jumps */
 function liqWk(tr,k,w){
-  const on=!tr.classList.contains('open'); tr.classList.toggle('open',on);
-  const nx=tr.nextElementSibling; if(nx) nx.hidden=!on;
+  const on=tr.parentNode.classList.toggle('open');
   const s=_liqOpen[k]||(_liqOpen[k]=new Set()); on?s.add(w):s.delete(w);
 }
 const LIQ_SLOT={0:'QB',1:'QB',2:'RB',3:'RB/WR',4:'WR',5:'WR/TE',6:'TE',7:'OP',16:'D/ST',17:'K',23:'FLEX'};
@@ -2810,87 +2811,57 @@ function liqCallsHTML(season,lg){
   const nm=pid=>esc((d&&d.names&&d.names[pid])||pName(pid));
   /* a phone shows "C. Keenum": the full name left room for three letters of it */
   const short=n=>{ const w=n.split(' '); return w.length<2||/D\/ST$/.test(n)?n:w[0][0]+'. '+w.slice(1).join(' '); };
-  const p1=v=>(Number(v)||0).toFixed(1);
-  const man=(x,cls)=>x
-    ?`<span class="lc-p ${cls||''}">${playerImg(x[0],20,nm(x[0]))}<span class="lc-n"><span class="lc-full">${nm(x[0])}</span><span class="lc-short">${short(nm(x[0]))}</span></span><b class="lc-pts">${p1(x[1])}</b></span>`
-    :`<span class="lc-p lc-empty"><span class="lc-n">Empty</span><b class="lc-pts">0.0</b></span>`;
+  const p1=v=>(v<0?'−':'')+Math.abs(Number(v)||0).toFixed(1), s2=v=>(v<0?'−':'+')+Math.abs(v).toFixed(2);
+  const col=v=>v>0.004?'var(--green)':v<-0.004?'var(--red)':'var(--text3)';
+  const man=(x,cls,word)=>`<span class="lc-p ${cls}">${word?`<em>${word}</em>`:''}${x?playerImg(x[0],20,nm(x[0])):''}<span class="lc-n">${x
+    ?`<span class="lc-full">${nm(x[0])}</span><span class="lc-short">${short(nm(x[0]))}</span>`:'Empty'}</span><b class="lc-pts">${p1(x?x[1]:0)}</b></span>`;
   let body;
   if(!d||d==='loading') body=`<div class="tab-loading"><i class="fa fa-circle-notch"></i>Loading ${esc(t.name)}'s calls…</div>`;
   else if(d==='error'){ body='<div class="brk-empty">Couldn\'t load the calls.</div>'; delete _liqCalls[k]; } // the next draw asks again
+  else if(!d.weeks.length) body='<div class="brk-empty">No finished weeks yet.</div>';
   else{
     const wks=d.weeks.slice().sort((a,b)=>b.w-a.w);
-    const all=wks.reduce((s,w)=>s+w.calls.filter(c=>!c.ex&&!c.two).length,0), right=wks.reduce((s,w)=>s+w.calls.filter(c=>c.ok).length,0);
     /* ── EVERY WEEK IN THE FORMULA (user 11-28, 12-17) ─────────────────────────
-       C4 = (usual − cost) ÷ 10, and both are sums over the calls, so each week
-       gets its own share and a call shows both of its numbers: what it cost, and
-       what the league usually loses on one that close (c4Score's groups). The
-       rows add up to their week and the weeks to the season. */
+       C4 = (usual − cost) ÷ 10, and both are sums over the calls, so a call has
+       its own share of C4: the calls add up to their week and the weeks to the
+       season. Usual is what the league loses on one that close (c4Score's groups). */
     const G=lg&&lg.groups&&Array.isArray(lg.groups.usual)?lg.groups:null, lines=c3LinesFor(season);
     const cd=((_cmBreakdown[t.id]||{}).detail||{}).c4Detail||null, c4v=(_cmBreakdown[t.id]||{}).c4;
-    const tot=(_liq[season]||{})[t.id]||null, ok=!!(G&&cd&&tot);
+    const tot=(_liq[season]||{})[t.id]||null, ok=!!(G&&cd);
     const usual=c=>c.gone||c.two||c.ex||!G?0:G.usual[G.edges.filter(e=>-Math.abs(Number(c.g))>=e).length];
-    const goneOf=(w,c)=>liqGonePts([w.w,c.gone,c.b?c.b[1]:null],lines);
-    const costOf=(w,c)=>c.ex?0:c.gone?goneOf(w,c):Number(c.c)||0;
-    const s2=v=>(v<0?'−':'+')+Math.abs(v).toFixed(2), u1=v=>(v<0?'−':'')+Math.abs(v).toFixed(1);
-    const col=v=>v>0.004?'var(--green)':v<-0.004?'var(--red)':'var(--text3)';
-    const EX={hurt:'Hurt late',late:'Out late',won:'Game won'};
+    const costOf=(w,c)=>c.ex?0:c.gone?liqGonePts([w.w,c.gone,c.b?c.b[1]:null],lines):Number(c.c)||0;
+    const net=(w,c)=>(usual(c)-costOf(w,c))/10;
+    const EX={hurt:'hurt after lineups locked',late:'ruled out too late to swap',won:'game already won'};
+    const c4c=v=>`<td class="lc-c4" style="color:${ok?col(v):'var(--text3)'}">${ok?s2(v):'—'}</td>`, none='<span class="lc-of">—</span>';
     const callRow=(w,c)=>{ const cost=costOf(w,c), miss=c.b&&c.s?c.b[1]-c.s[1]:0;
+      const lead=(i,m)=>`<div class="lc-row"><span class="lc-sl">${LIQ_SLOT[c.sl]||'—'}</span><span class="lc-ic"><i class="fa ${i}"></i></span>${m}`;
+      if(c.ex) return `<tr class="lc-call lc-ex"><td colspan="5">${lead('fa-minus',man(c.s,''))}<span class="lc-p"><span class="lc-n">Not counted: ${EX[c.ex]||''}</span></span></div></td></tr>`;
       /* nobody better on the bench: set beside what a waiver pickup scored */
-      const line=c.gone&&!(c.b&&c.b[1]>=cost)?`<span class="lc-p lc-good"><span class="lc-n">Waiver<span class="lc-full"> ${c.s?String(C3_POS[c.gone[0]]||'').replace('DST','D/ST'):LIQ_SLOT[c.sl]||''}</span></span><b class="lc-pts">${p1(cost)}</b></span>`:null;
-      const right=c.b?man(c.b,c.ok||c.ex?'lc-alt':'lc-good'):'<span></span>';
-      return `<div class="lc-row ${c.ex?'lc-ex':c.ok?'lc-ok':'lc-no'}${ok?' lc-x':''}">
-          <span class="lc-sl">${LIQ_SLOT[c.sl]||'—'}</span>
-          ${man(c.s,c.ok||c.ex?'':'lc-bad')}
-          <span class="lc-ic"><i class="fa ${c.ex?'fa-minus':c.ok?'fa-check':'fa-xmark'}"></i></span>
-          ${line||right}
-          ${!ok?'':c.ex?`<span class="lc-cr"><b>—</b><i>${EX[c.ex]||''}</i></span>`
-            :`<span class="lc-cr"><b style="color:${cost>0.04?'var(--red)':'var(--text3)'}">${p1(cost)}</b><i>${c.gone?(c.s?'out':'empty'):c.two?'two moves':'usual '+p1(usual(c))}</i>${!c.ok&&!c.gone&&miss>0?`<i class="lc-full">${p1(miss)} × ${Math.round(cost/miss*100)}%</i>`:''}</span>`}
-        </div>`; };
-    const callRows=w=>w.calls.length
-      ?(ok?`<div class="lc-row lc-x lc-chd"><span>Spot</span><span>Started</span><span></span><span>Bench</span><span class="r">Cost</span></div>`:'')
-        +w.calls.map(c=>callRow(w,c)).join('')
-      :'<div class="brk-empty">No calls this week</div>';
-    const isCall=c=>!c.ex&&!c.two;
-    const head=`<div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${esc(t.name)}</span>${ok?`<span class="brk-val" style="color:${col(c4v)}">C4 ${s2(c4v)}</span>`:`<span class="brk-val" style="color:${all&&right/all>=.5?'var(--green)':'var(--red)'}">${right} / ${all}</span>`}</div>`;
-    if(ok){
-      /* ── ONE TABLE, THE FORMULA ONCE (user 11-28) ──────────────────────────────
-         The key names every column the way the table does; the season row and
-         each week's row fill it in, and a week opens onto its calls. */
-      /* the week's gain, man for man: who he started that ESPN would have sat */
-      const gainRows=w=>{ if(!Array.isArray(w.sw)) return '';
-        const hd=(a,v,c)=>`<div class="lc-gh"><span>${a}</span><b style="color:${c}">${v}</b></div>`, gw=w.esp-w.missed;
-        return hd('Gain vs ESPN\'s lineup <i>not in C4</i>',s1(+gw.toFixed(1)),col(+gw.toFixed(1)))+(w.sw.length
-          ?`<div class="lc-row lc-x lc-chd"><span>Spot</span><span>Started</span><span></span><span>ESPN</span><span class="r">Gain</span></div>`
-            +w.sw.filter(([,h,e])=>e||h&&h[1]).map(([sl,h,e])=>{ const v=h?h[1]-(e?e[1]:0):Math.min(0,-(e?e[1]:0)), up=h&&v>=0;   // an empty spot is never a gain
-              return `<div class="lc-row lc-x ${up?'lc-ok':'lc-no'}"><span class="lc-sl">${LIQ_SLOT[sl]||'—'}</span>${man(h,up?'':'lc-bad')}<span class="lc-ic"><i class="fa ${up?'fa-check':'fa-xmark'}"></i></span>${man(e,up?'lc-alt':'lc-good')}<span class="lc-cr"><b style="color:${col(+v.toFixed(1))}">${s1(+v.toFixed(1))}</b></span></div>`; }).join('')
-          :'<div class="lc-same">Same lineup as ESPN</div>'); };
-      const iqHead=(r,n)=>`<div class="lc-gh"><span>Lineup IQ</span><b>${r}<span class="lc-of">/${n}</span></b></div>`;
-      const open=_liqOpen[k]||(_liqOpen[k]=new Set(wks.length?[wks[0].w]:[]));
-      const s1=v=>(v<0?'−':v>0.04?'+':'')+Math.abs(v).toFixed(1);
-      const sh2=(f,sh)=>`<span class="lc-full">${f}</span><span class="lc-short">${sh}</span>`;   // a phone gets the short label
-      const c4c=v=>`<td class="lc-c4" style="color:${col(v)}">${s2(v)}</td>`;
-      body=`${head}
-        <div class="lc-key">
-          <div><b>Cost</b> = points missed × the chance he'd outscore your starter</div>
-          <div><b>Usual</b> = what the league loses on calls that close</div>
-          <div><b>Out, bye or empty</b> = full cost, no usual</div>
-          <div><b>C4</b> = (Usual − Cost) ÷ 10</div>
-        </div>
-        <table class="lc-tab">
-          <thead><tr><th class="l">${sh2('Week','Wk')}</th><th>Right</th><th>${sh2('Missed','Miss')}</th><th>Usual</th><th>Cost</th><th>C4</th></tr></thead>
-          <tbody>
-            <tr class="lc-tot"><td class="l">Season</td><td>${tot.correct}<span class="lc-of">/${tot.decisions}</span></td><td>${u1(liqMissed(tot,lines))}</td><td>${u1(cd.usual)}</td><td>${u1(cd.cost)}</td>${c4c(c4v)}</tr>
-            ${wks.map(w=>{ const l=w.calls.filter(isCall), n=l.length, r=l.filter(c=>c.ok).length, on=open.has(w.w);
-              const us=w.calls.reduce((s,c)=>s+usual(c),0), co=w.calls.reduce((s,c)=>s+costOf(w,c),0);
-              const ms=w.missed+w.calls.reduce((s,c)=>s+(c.gone?goneOf(w,c)-(c.b?c.b[1]:0):0),0);
-              return `<tr class="lc-wkrow${on?' open':''}" onclick="liqWk(this,'${k}',${w.w})"><td class="l"><i class="fa fa-chevron-right lc-chev"></i>${w.w}</td><td>${r}<span class="lc-of">/${n}</span></td><td>${u1(ms)}</td><td>${u1(us)}</td><td>${u1(co)}</td>${c4c((us-co)/10)}</tr>
-                <tr class="lc-callrow"${on?'':' hidden'}><td colspan="6">${iqHead(r,n)}${callRows(w)}${gainRows(w)}</td></tr>`; }).join('')}
-          </tbody>
-        </table>`;
-    }else{
-      body=`${head}${wks.length?wks.map(w=>{ const n=w.calls.filter(isCall).length, r=w.calls.filter(c=>c.ok).length;
-        return `<div class="lc-wk"><div class="lc-wh"><span class="lc-wn">Week ${w.w}</span><span class="lc-wr" style="color:${!n?'var(--text3)':r===n?'var(--green)':r?'#E0B67B':'var(--red)'}">${r} / ${n}</span><span class="lc-wm" style="color:${w.missed>0?'var(--red)':'var(--text3)'}">${w.missed>0?'−':''}${p1(w.missed)}</span></div>${callRows(w)}</div>`; }).join(''):'<div class="brk-empty">No finished weeks yet.</div>'}`;
-    }
+      const line=c.gone&&!(c.b&&c.b[1]>=cost), pos=c.s?String(C3_POS[c.gone&&c.gone[0]]||'').replace('DST','D/ST'):LIQ_SLOT[c.sl]||'';
+      const other=line?`<span class="lc-p lc-good"><em>vs</em><span class="lc-n">Waiver ${pos}</span><b class="lc-pts">${p1(cost)}</b></span>`:c.b?man(c.b,c.ok?'lc-alt':'lc-good',c.ok?'over':'sat'):'';
+      const why=c.gone?(c.s?'out':'empty'):c.two?'two moves':miss>0?`${p1(miss)} × ${Math.round(cost/miss*100)}%`:'';
+      return `<tr class="lc-call ${c.ok?'lc-ok':'lc-no'}"><td colspan="2">${lead(c.ok?'fa-check':'fa-xmark',man(c.s,c.ok?'':'lc-bad'))}${other}</div></td>
+        <td>${ok&&!c.gone&&!c.two?p1(usual(c)):none}</td><td>${c.ok?none:`${p1(cost)}${why?`<i>${why}</i>`:''}`}</td>${c4c(net(w,c))}</tr>`; };
+    /* what cost him most first, then the ones he got right, then what never counted */
+    const rank=c=>c.ex?2:c.ok?1:0;
+    const inOrder=w=>w.calls.map((c,i)=>({c,i})).sort((a,b)=>rank(a.c)-rank(b.c)||(rank(a.c)?0:net(w,a.c)-net(w,b.c))||a.i-b.i).map(x=>x.c);
+    const open=_liqOpen[k]||(_liqOpen[k]=new Set([wks[0].w]));
+    const sum=(w,f)=>w.calls.reduce((s,c)=>s+f(c),0);
+    body=`<div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${esc(t.name)}</span>${ok?`<span class="brk-val" style="color:${col(c4v)}">C4 ${s2(c4v)}</span>`:''}</div>
+      <div class="lc-key">
+        <div><b>Usual</b> = what the league loses on calls that close</div>
+        <div><b>Cost</b> = points missed × the chance he'd outscore your starter</div>
+        <div><b>C4</b> = (Usual − Cost) ÷ 10</div>
+        <div><b>Out, bye or empty</b> = full cost, no usual</div>
+      </div>
+      <table class="lc-tab nostick">
+        <thead><tr><th class="l"><span class="lc-full">Week</span><span class="lc-short">Wk</span></th><th>Right</th><th>Usual</th><th>Cost</th><th>C4</th></tr></thead>
+        <tbody><tr class="lc-tot"><td class="l">Season</td><td>${tot?`${tot.correct}<span class="lc-of">/${tot.decisions}</span>`:'—'}</td><td>${ok?p1(cd.usual):'—'}</td><td>${ok?p1(cd.cost):'—'}</td>${c4c(c4v)}</tr></tbody>
+        ${wks.map(w=>{ const l=w.calls.filter(c=>!c.ex&&!c.two), us=sum(w,usual), co=sum(w,c=>costOf(w,c));
+          return `<tbody class="lc-w${open.has(w.w)?' open':''}">
+            <tr class="lc-wkrow" onclick="liqWk(this,'${k}',${w.w})"><td class="l"><i class="fa fa-chevron-right lc-chev"></i>${w.w}</td><td>${l.filter(c=>c.ok).length}<span class="lc-of">/${l.length}</span></td><td>${ok?p1(us):'—'}</td><td>${p1(co)}</td>${c4c((us-co)/10)}</tr>
+            ${w.calls.length?inOrder(w).map(c=>callRow(w,c)).join(''):'<tr class="lc-call"><td colspan="5"><div class="brk-empty">No calls this week</div></td></tr>'}</tbody>`; }).join('')}
+      </table>`;
   }
   return `<div class="picker-bar liq-pick" style="padding:18px 2px 14px">
       <label for="liq-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
