@@ -3892,11 +3892,11 @@ function tradeTeamAb(season,teamId){
   const o=_seasonMeta[season]?.owners?.[teamId];
   return drAbbr(o,tradeTeamName(season,teamId));
 }
-function tradeTeamAvatar(season,teamId){
+function tradeTeamAvatar(season,teamId,size){
   const meta=_seasonMeta[season];
   const o=meta?.owners?.[teamId];
   if(o){const fr=_franchises.find(f=>f.owner===o)||{name:meta.names?.[o]?.name,logo:meta.names?.[o]?.logo,teamId};
-    return franchiseAvatar(fr,28,8);}
+    return franchiseAvatar(fr,size||28,size?12:8);}
   return logoImg(teamId);
 }
 /* ── 2026 ON, A TRADE IS GRADED THE WAY TRADE ROI GRADES IT (user 12-17) ────────
@@ -3915,24 +3915,40 @@ function tradeNeedSide(season,rec,teamId){
   const sum=l=>l.reduce((s,x)=>s+(Number(x.pts)||0),0);
   return {got,gave,net:+(sum(got)-sum(gave)).toFixed(1)};
 }
-const tradeSg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1), tradeSc=v=>v>0?TRADE_GREEN:v<0?TRADE_RED:'var(--text2)';
-/* ── THE CARD: ONE LINE A PLAYER, ONE COLUMN A TEAM (user 12-17) ─────────────────
-   The first try kept the old card's two halves, so every player was on it twice,
-   in small print, once as got and once as given. Each man is named once now, under
-   the team that got him, and what he did to each side sits in that side's column:
-   the starts he made for the one, the starts the other would have had. A column
-   adds up to the number at its head. The averages behind a number are a tap away.
-   The side that came out ahead is the first column, whoever filed the trade. */
+const tradeSg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
+/* ── THE CARD: TWO SIDES, AND EVERYTHING SITS ON ITS OWN (user 12-17) ────────────
+   Left is the side that came out ahead, right is the other. The crests of who
+   voted for a side are under that side, a man is against the edge of the team that
+   got him, and neither needs a label: near is the label.
+
+   TWO COLOUR SCALES, both the green, amber, red ramp of the cards before 2026. A
+   side's is how lopsided the trade was: a rout is green against red, a near miss
+   is two ambers. A player's number has its own: plus is green, minus is red, and
+   the further from nothing the stronger, against the biggest in the season. The
+   bar under it is the same colour, from its own edge, sized within the card. The
+   ground stays plain (user 12-17: better without a wash behind it).
+
+   Each man is named once. His two numbers are what he did for the team that got
+   him and what he'd have done for the one that gave him up, and a side's numbers
+   add up to the one at its head. The averages are a tap away. */
 function tradePairs(got,gave){
   const left=gave.slice(), same=(a,b)=>a.faab!=null?b.faab===a.faab:b.faab==null&&b.pid===a.pid;
   const out=got.map(x=>{ const i=left.findIndex(y=>same(x,y)); return [x,i<0?null:left.splice(i,1)[0]]; });
   const money=p=>(p[0]||p[1]).faab!=null?1:0;
   return out.concat(left.map(y=>[null,y])).sort((a,b)=>money(a)-money(b));      // money last
 }
-function tradeCell(x,gave,win){
-  if(!x) return `<span class="tk-c${win?' win':''}"><b>—</b></span>`;
-  const v=gave?-x.pts:x.pts, n=((gave?x.cfw:x.on)||[]).length;
-  return `<span class="tk-c${win?' win':''}"><b style="color:${tradeSc(v)}">${tradeSg(v)}</b>${x.faab!=null?'':`<small>${n}${gave?' if kept':n===1?' start':' starts'}</small>`}</span>`;
+/* 0 is even, 1 the most lopsided 2026 trade. The root keeps a close one readable: the ramp's middle is all one amber */
+function tradeSideColors(edge){
+  const f=Math.sqrt(Math.min(1,Math.max(0,edge)));
+  return [mixHex(TRADE_AMBER,TRADE_GREEN,f),mixHex(TRADE_AMBER,TRADE_RED,f)];
+}
+/* a player's own number: plus green, minus red, nothing grey. It starts a third of the way off amber, so a small plus still reads as a plus */
+const tradeValColor=(v,top)=>!v?'var(--text2)':mixHex(TRADE_AMBER,v>0?TRADE_GREEN:TRADE_RED,0.35+0.65*Math.sqrt(Math.min(1,Math.abs(v)/(top||Math.abs(v)))));
+const tradeVal=(x,gave)=>x?(gave?-x.pts:x.pts):0;
+function tradeCell(x,gave,top){
+  if(!x) return '<span class="tk-c"><b>—</b></span>';
+  const v=tradeVal(x,gave), n=((gave?x.cfw:x.on)||[]).length;
+  return `<span class="tk-c"><b style="color:${tradeValColor(v,top)}">${tradeSg(v)}</b>${x.faab!=null?'':`<small>${n}${gave?' if kept':n===1?' start':' starts'}</small>`}</span>`;
 }
 function tradeWhy(name,x,gave){
   if(!x) return '';
@@ -3941,39 +3957,43 @@ function tradeWhy(name,x,gave){
 }
 function tradeCardNeed(tr){
   const aWin=tr.na.net>=tr.nb.net, [W,wn,L,ln]=aWin?[tr.a,tr.na,tr.b,tr.nb]:[tr.b,tr.nb,tr.a,tr.na];
-  const gap=+(wn.net-ln.net).toFixed(1), ab=sd=>tradeTeamAb(tr.season,sd.teamId);
-  const bag='<span class="tk-m"><i class="fa fa-sack-dollar"></i></span>', none='<span class="tk-c win"></span><span class="tk-c"></span>';
-  const group=(to,n,from,m,first)=>{
-    const owed=!n.got.some(x=>x.faab!=null)&&(tr.faabSeen||[]).some(f=>Number(f.to)===Number(to.teamId));
+  const gap=+(wn.net-ln.net).toFixed(1), ab=sd=>tradeTeamAb(tr.season,sd.teamId), [cW,cL]=tradeSideColors(tr.edge||0);
+  const bag='<span class="tk-m"><i class="fa fa-sack-dollar"></i></span>';
+  const big=Math.max(1,...[...wn.got,...wn.gave,...ln.got,...ln.gave].map(x=>Math.abs(x.pts)||0));
+  const bars=(...l)=>`<span class="tk-b">${l.map(v=>`<i style="width:${(Math.abs(v)/big*100).toFixed(1)}%;background:${tradeValColor(v,tr.top)}"></i>`).join('')}</span>`;
+  const group=(to,n,from,m,lead)=>{
+    const cls=lead?'':' l', owed=!n.got.some(x=>x.faab!=null)&&(tr.faabSeen||[]).some(f=>Number(f.to)===Number(to.teamId));
+    const man=(pic,nm,sub)=>`<span class="tk-n">${pic}<span><b>${nm}</b>${sub?`<small>${sub}</small>`:''}</span></span>`;
     const rows=tradePairs(n.got,m.gave).map(([g,s])=>{
-      const x=g||s, cells=first?tradeCell(g,false,true)+tradeCell(s,true):tradeCell(s,true,true)+tradeCell(g,false);
-      if(x.faab!=null) return `<div class="tk-r"><span class="tk-n">${bag}<span><b>$${x.faab} FAAB</b></span></span>${cells}</div>`;
+      const x=g||s, wv=lead?tradeVal(g,false):tradeVal(s,true), lv=lead?tradeVal(s,true):tradeVal(g,false);
+      const row=mid=>(lead?tradeCell(g,false,tr.top):tradeCell(s,true,tr.top))+mid+(lead?tradeCell(s,true,tr.top):tradeCell(g,false,tr.top))+bars(wv,lv);
+      if(x.faab!=null) return `<div class="tk-r${cls}">${row(man(bag,`$${x.faab}`,'FAAB'))}</div>`;
       const pos=(g&&g.pos)||(s&&s.pos)||_playerSpot[x.pid]||'', nm=pName(x.pid), got=tradeWhy(ab(to),g,false), gave=tradeWhy(ab(from),s,true);
-      return `<details class="tk-p"><summary class="tk-r"><span class="tk-n">${playerImg(x.pid,28,nm)}<span><b><span class="tk-full">${nm}</span><span class="tk-short">${scShort(nm)}</span></b><small>${pos==='DST'?'Defense ':pos?pos+' ':''}<i class="fa fa-chevron-down"></i></small></span></span>${cells}</summary>
-        <div class="tk-d">${first?got+gave:gave+got}</div></details>`; }).join('');
-    return `<div class="tk-g"><span>${ab(to)} got</span><i class="win"></i><i></i></div>${rows}
-      ${owed?`<div class="tk-r"><span class="tk-n">${bag}<span><b>FAAB</b><small>not reported yet</small></span></span>${none}</div>`:''}
-      ${!rows&&!owed?`<div class="tk-r"><span class="tk-n"><span><b>Nothing</b></span></span>${none}</div>`:''}`; };
-  const head=(sd,n,win)=>`<div class="tk-t${win?' win':''}">${tradeTeamAvatar(tr.season,sd.teamId)}<span class="tk-ab">${ab(sd)}</span><b style="color:${tradeSc(n.net)}">${tradeSg(n.net)}</b></div>`;
+      return `<details class="tk-p"><summary class="tk-r${cls}">${row(man(playerImg(x.pid,38,nm),`<span class="tk-full">${nm}</span><span class="tk-short">${scShort(nm)}</span>`,`${pos==='DST'?'Defense ':pos?pos+' ':''}<i class="fa fa-chevron-down"></i>`))}</summary>
+        <div class="tk-d">${lead?got+gave:gave+got}</div></details>`; }).join('');
+    const bare=mid=>`<div class="tk-r${cls}"><span class="tk-c"></span>${mid}<span class="tk-c"></span></div>`;
+    return rows+(owed?bare(man(bag,'FAAB','not reported yet')):'')+(!rows&&!owed?bare(man('','Nothing','')):''); };
+  const team=(sd,n,cls)=>`<div class="tk-t${cls}">${tradeTeamAvatar(tr.season,sd.teamId,52)}<span><small>${ab(sd)}</small><b>${tradeSg(n.net)}</b></span></div>`;
   const both=wn.net>0&&ln.net>0?'Good for both':wn.net<0&&ln.net<0?'Bad for both':'';
   const when=`${_tradeScope==='alltime'?tr.season+' · ':''}Week ${tr.week}${tr.upheldAt?' · '+tradeWhen(tr).replace('upheld ',''):''}`;
-  return `<div class="trade-card tk">
-    <div class="tk-h"><div class="tk-v"><small>${when}</small><b>${gap<0.05?'Even':`${ab(W)} by ${gap.toFixed(1)}`}</b>${both?`<em>${both}</em>`:''}</div>${head(W,wn,true)}${head(L,ln,false)}</div>
-    ${group(W,wn,L,ln,true)}${group(L,ln,W,wn,false)}
-    <div class="tk-g tk-f"><i></i><i class="win"></i><i></i></div>
-    ${tradeVoteLines(tr,W,L)}
+  return `<div class="trade-card tk" style="--w:${cW};--l:${cL}">
+    <div class="tk-top"><div class="tk-h"><b>${gap<0.05?'Even':`${ab(W)} by ${gap.toFixed(1)}`}</b>${both?`<em>${both}</em>`:''}<small>${when}</small></div>
+    <div class="tk-vs">${team(W,wn,'')}${team(L,ln,' l')}</div>
+    ${tradeFans(tr,W,L)}</div>
+    <div class="tk-bar"><i style="width:${(50+46*Math.min(1,tr.edge||0)).toFixed(1)}%"></i><i></i></div>
+    <div class="tk-rows">${group(W,wn,L,ln,true)}${group(L,ln,W,wn,false)}</div>
   </div>`;
 }
-/* who voted for which side, off the same union the tally counts: a line a team, as long as its votes */
-function tradeVoteLines(tr,W,L){
+/* who voted for which side, off the same union the tally counts. Their crests stand under the side they picked */
+function tradeFans(tr,W,L){
   if(!tr.voteId) return '';
   const f=String(tr.voteId).replace(/[^a-zA-Z0-9_]/g,'_');
   let tally={}; try{ tally=ntVoteTally(f)||{}; }catch(e){ return ''; }
   if(!Object.values(tally).reduce((a,b)=>a+b,0)) return '';
   const sides=ntVoteSides(f);
-  const line=sd=>{ const l=Object.keys(sides).filter(v=>String(sides[v])===String(sd.teamId));
-    return `<div class="tk-vl"><b>${tradeTeamAb(tr.season,sd.teamId)}</b><span>${l.map(v=>ntCrest(_ownerMap[Number(voterTeamId(v)||0)],20)).join('')}</span><em>${l.length}</em></div>`; };
-  return `<div class="tk-vt"><div class="tk-vh">Who the league thought won</div>${line(W)}${line(L)}</div>`;
+  const stand=(sd,cls)=>{ const l=Object.keys(sides).filter(v=>String(sides[v])===String(sd.teamId));
+    return `<div class="tk-f${cls}" role="img" aria-label="${l.length} voted for ${tradeTeamAb(tr.season,sd.teamId)}">${l.map(v=>ntCrest(_ownerMap[Number(voterTeamId(v)||0)],24)).join('')}</div>`; };
+  return `<div class="tk-fans">${stand(W,'')}${stand(L,' l')}</div>`;
 }
 function tradeHeadHTML(tr){
   const seasonBadge=_tradeScope==='alltime'?`<span class="badge-info" style="margin-left:0">${tr.season}</span>`:'';
@@ -4015,6 +4035,12 @@ async function renderTradesTab(){
         na:tradeNeedSide(season,tradeRec(tr),a.teamId), nb:tradeNeedSide(season,tradeRec(tr),b.teamId)});
     });
   });
+  /* the new cards are sized against each other: the biggest gap is the most unbalanced trade there is. Before the team
+     filter, so a trade is the same colour whoever is picked */
+  const need=list.filter(t=>t.na&&t.nb), widest=Math.max(0,...need.map(t=>Math.abs(t.na.net-t.nb.net)));
+  const top=Math.max(0,...need.flatMap(t=>[...t.na.got,...t.na.gave,...t.nb.got,...t.nb.gave].map(x=>Math.abs(x.pts)||0)));
+  need.forEach(t=>{ t.edge=Math.abs(t.na.net-t.nb.net)/(widest||1); t.share=0.5+0.5*t.edge; t.top=top; });
+
   // optional team filter (by franchise owner, works across seasons)
   const _f=tradeFilterPair();
   if(_f.a){
@@ -4035,10 +4061,6 @@ async function renderTradesTab(){
     _cnt.innerHTML=`<span class="tc-num">${list.length}</span><span class="tc-lbl">${list.length===1?'trade':'trades'} · ${_sc}${_who?' · '+_who:''}</span>`;
   }
   if(!list.length){body.innerHTML=`<div class="tab-loading">No trades found${_f.both?' between these two teams':_f.a?' for this team':''}${_tradeScope==='alltime'?'':` in the ${getSeason()} season`}.</div>`;return;}
-
-  /* the new cards are sized against each other: the biggest gap is the most unbalanced trade there is */
-  const need=list.filter(t=>t.na&&t.nb), widest=Math.max(0,...need.map(t=>Math.abs(t.na.net-t.nb.net)));
-  need.forEach(t=>{ t.share=0.5+0.5*Math.abs(t.na.net-t.nb.net)/(widest||1); });
 
   if(_tradeSort==='balanced') list.sort((x,y)=>Math.abs(x.share-0.5)-Math.abs(y.share-0.5));
   else if(_tradeSort==='week') list.sort((x,y)=>(y.season-x.season)||(x.week-y.week));
@@ -4061,7 +4083,7 @@ async function renderTradesTab(){
     if(a+b<=0) return mx;
     return Math.max(mx,Math.abs(Math.max(a,b)/(a+b)-0.5));
   },0);
-  body.innerHTML=(need.length?scKey([['+ / −','Points against the next man up'],['Next man up','Best bench player for the spot'],['If kept','Starts if he’d stayed']]):'')
+  body.innerHTML=(list.some(t=>t.na&&t.nb)?scKey([['+ / −','Points against the next man up'],['Next man up','Best bench player for the spot'],['If kept','Starts if he’d stayed']]):'')
     +list.map(tr=>tr.na&&tr.nb?tradeCardNeed(tr):tradeCardPoints(tr)).join('');
   body.dataset.loading='';
 }
