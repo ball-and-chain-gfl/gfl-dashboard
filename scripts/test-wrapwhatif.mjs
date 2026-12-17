@@ -25,10 +25,13 @@ const six=ids.slice().sort((a,b)=>R.T[b].w-R.T[a].w||R.T[b].pf-R.T[a].pf).slice(
 ok('Wrapped\'s wrong call is one of What If\'s',ids.filter(t=>{ const b=R.WR[t].bench; return b&&!W.M[t].bad.some(x=>x.k==='bench'&&x.w===b.w&&x.who===b.who&&x.x===b.x&&x.flip===b.flip); }),[]);
 /* ALL MOVES is scored the way the app scores (12-16): "arent using the principles that we use on the app", "where are the other categories" */
 const near=(a,b,e=.5)=>Math.abs(a-b)<=e, sum=l=>l.reduce((a,q)=>a+q.v,0), cash=(n)=>(n||0)*W.R, then=x=>(x.nx||[]).reduce((a,q)=>a+sum(q.gv)-sum(q.sv)+cash(q.cg)-cash(q.cs),0);
-ok('a trade is what he got less what he gave, and what the player was traded for next',mv.filter(x=>x.k==='trade'&&!near(x.d,sum(x.gv)-sum(x.sv)+cash(x.cg)-cash(x.cs)+then(x))).map(x=>[x.t,x.w,x.who,x.d]),[]);
+const net=x=>sum(x.gv)-sum(x.sv)+cash(x.cg)-cash(x.cs)+(x.via||[]).reduce((a,q)=>a+Math.max(0,q.v),0);
+ok('a trade is what came back less what was given up, linked trades as one',mv.filter(x=>x.k==='trade'&&!near(x.d,net(x.full||x))).map(x=>[x.t,x.w,x.who,x.d]),[]);
 ok('a pickup is his starts less the overbid, and what he was traded for next',mv.filter(x=>x.k==='pick'&&!near(x.d,x.vs-x.oc+then(x))).map(x=>[x.t,x.w,x.who,x.d]),[]);
 ok('the overbid costs the league rate on every dollar',mv.filter(x=>x.k==='pick'&&!near(x.oc,x.om*W.R,.06)).map(x=>[x.t,x.who]),[]);
-const wat=mv.find(x=>x.t==='1'&&x.k==='trade'&&x.who[0]==='Christian Watson'); ok('the Marathon Men get credit for turning Christian Watson into Chuba Hubbard',wat&&[wat.side,wat.nx[0].f,wat.nx[0].gv[0].who,wat.nx[0].sv[0].who],['good','Christian Watson','Chuba Hubbard','Derrick Henry']);
+const wat=mv.find(x=>x.t==='1'&&x.k==='trade'&&x.who[0]==='Christian Watson'); ok('the Marathon Men get credit for turning Christian Watson into Chuba Hubbard',wat&&[wat.side,wat.full.gv.map(q=>q.who),wat.full.sv.map(q=>q.who),wat.full.via.map(q=>q.who)],['good',['Chuba Hubbard'],['Josh Allen','DK Metcalf','Derrick Henry'],['Christian Watson']]);
+ok('his one week there does not count against them',near(wat.d,wat.full.gv[0].v-sum(wat.full.sv)-50*W.R),true);
+ok('a linked trade is one card: its later step is on its own only when it went the other way',mv.filter(x=>x.full).flatMap(x=>mv.filter(y=>y.k==='trade'&&y.t===x.t&&y!==x&&y.x.some(n=>x.full.via.some(q=>q.who===n))&&!!y.in!==(y.side===x.side)).map(y=>[x.t,y.who])),[]);
 ok('a traded player who went on to be the main piece of another trade is followed there',mv.filter(x=>x.k==='trade').flatMap(x=>mv.filter(y=>y.k==='trade'&&y.t===x.t&&y!==x&&y.w>=x.w&&y.x.length===1&&x.who.includes(y.x[0])).filter(y=>!(x.nx||[]).some(q=>q.f===y.x[0])).map(y=>[x.t,y.x[0]])),[]);
 ok('every kind of move is on both sides of the league',['bench','trade','pick','drop','draft'].filter(k=>!['good','bad'].every(sd=>mv.some(x=>x.side===sd&&x.k===k&&!x.lg))),[]);
 ok('paid off is a plus and cost you is a minus',mv.filter(x=>x.k!=='bench'&&!x.flip&&((x.k==='drop'?-x.vs:x.k==='draft'?x.sc:x.d)>0)!==(x.side==='good')).map(x=>[x.t,x.k,x.who]),[]);
