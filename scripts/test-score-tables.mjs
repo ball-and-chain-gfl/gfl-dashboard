@@ -10,7 +10,7 @@ const ok = (name, got, want) => { const g = JSON.stringify(got), w = JSON.string
   fail++; console.log('  FAIL  ' + name + NL + '          got  ' + g + NL + '          want ' + w); };
 const head = t => console.log(NL + t);
 const url = new URL('../public/app.js', import.meta.url), grab = lifter(url);
-const M = assemble(grab, ['const scN=', 'const scC=', 'const scTd=', 'const scEnd=', 'const scShort=', 'const scMan=', 'const _scSort=', 'function scSortOf(k,end){', 'function scSort(k,col,end){',
+const M = assemble(grab, ['const scN=', 'const scC=', 'const scTd=', 'const scEnd=', 'const scShort=', 'const scMan=', 'const scKey=', 'const _scSort=', 'function scSortOf(k,end){', 'function scSort(k,col,end){',
   'const scInOrder=', 'const scHead=', 'function scTable(k,cols,rows,cur,pick){', 'const C2_COLS=', 'function c2Parts(d,rec){', 'function c2TableRow(t,bd){', 'function c2CardNeed(t,bd){',
   'const C3_COLS=', 'const C3_RANK=', 'const c3Mar=', 'function c3Parts(list){', 'function c3TableRow(t,bd){', 'function renderC3Repl(el,t,bd,opts){'],
 ['scN', 'scShort', 'scSort', 'scTable', 'C2_COLS', 'c2Parts', 'c2TableRow', 'c2CardNeed', 'C3_COLS', 'c3TableRow', 'renderC3Repl', 'set', 'drew'], [
@@ -63,6 +63,11 @@ head('no paragraphs');
 const APP = fs.readFileSync(url, 'utf8'), cut = APP.slice(APP.indexOf('function renderC2Breakdown(){'), APP.indexOf("ONE TEAM'S CALLS, WEEK BY WEEK"));
 ok('none of the three opens with a description, any season', /line-height:1\.6"><b>/.test(cut), false);
 ok('Lineup IQ has no column the score leaves out', /vs Proj|liq-vp/.test(cut), false);
+/* a key above every table, and it names every column the table has */
+const APPJS = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const fn = (a, b) => APPJS.slice(APPJS.indexOf(a), APPJS.indexOf(b, APPJS.indexOf(a)));
+for (const [what, from, to, cols] of [['Trade ROI', 'function renderC2Breakdown(){', 'function c2Pick', 'Got|Gave|FAAB|C2'], ['Waiver ROI', 'function renderC3Repl(', 'function renderC3Ratio', 'vs Line|Overbid|Cost|C3'], ['Lineup IQ', 'function renderLineupIQ(){', 'function liqTableHTML', 'Right|Usual|Cost|C4'], ['the overall list', 'function renderStatsCM(){', 'function cmSourceNote', 'Score|C1|C2|C3|C4']])
+  ok(what + ': the key names every column', cols.split('|').filter(c => !fn(from, to).includes("['" + c + "',")), []);
 /* What If's round faces were once called .pf, which is every points column in the app: they came out as 46px circles */
 const CSS = ['whatif', 'playoffs', 'rootfor'].map(f => fs.readFileSync(new URL('../public/' + f + '.css', import.meta.url), 'utf8')).join(NL);
 ok('no page\'s own stylesheet restyles the points columns', /\.pf(?![\w-])/.test(CSS), false);

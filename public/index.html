@@ -632,24 +632,48 @@
     .trade-bar{display:flex;height:10px;margin:2px 16px 5px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,0.06);}
     .trade-bar span{display:block;height:100%;}
     .trade-bar-labels{display:flex;justify-content:space-between;padding:0 16px 12px;font-size:12px;color:var(--text3);}
-    /* 2026 on: what each side got and gave, against its next man up. The three rows are shared, so GAVE lines up across the two */
-    .tn .trade-grid{grid-template-rows:auto auto auto;}
-    .tn :is(.trade-side,.trade-wl){display:grid;grid-row:span 3;grid-template-rows:subgrid;}
-    .tn .tn-net{margin-left:auto;font-family:'Inter',sans-serif;font-size:17px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
-    .tn-b{min-width:0;padding-bottom:8px;}
-    .tn-h{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:2px;font-family:'Inter',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text2);}
-    .tn-h em{font-style:normal;font-weight:600;color:var(--text3);white-space:nowrap;}
-    .tn-p{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px;padding:4px 0;}
-    .tn-p>.tp-bag{grid-column:1;grid-row:1;}
-    .tn-p>.tp-bag+.tn-n{grid-column:1;grid-row:1;padding-left:26px;}
-    .tn-n{min-width:0;font-size:14px;font-weight:600;color:var(--text);}
-    .tn-p b{font-family:'Inter',sans-serif;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;}
-    .tn-p small{grid-column:1/-1;font-size:11px;line-height:1.35;color:var(--text2);}
-    @media(min-width:400px){ .tn-p b+small{padding-left:26px;} }
-    @media(max-width:768px){ .tn .trade-wl{padding-left:11px;padding-right:11px;} .tn-n,.tn-p b{font-size:12.5px;} .tn-n{line-height:1.25;gap:5px;} .tn-p{column-gap:4px;} .tn-p{padding:3px 0;} .tn .tn-net{font-size:16px;} }
-    /* the smallest phones: the faces go, so a long name and its number still fit on one line */
-    @media(max-width:374px){ .tn .trade-wl{padding-left:9px;padding-right:9px;} .tn-n,.tn-p b{font-size:12px;} .tn-n .phs{display:none!important;} .tn-h{font-size:9px;letter-spacing:.2px;} .tn-p small{font-size:10.5px;} }
-    .tn .trade-bar-labels b{color:var(--text);}
+    /* 2026 on: a line a player, a column a team, and each column adds up to its head */
+    .tk{display:flex;flex-direction:column;--tc:66px;font-variant-numeric:tabular-nums;}
+    @media(min-width:1100px){ #trades-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;} #trades-body>:is(.sc-key,.tab-loading){grid-column:1/-1;margin:0;} #app #page-trades #trades-body .trade-card{margin:0!important;} }
+    .tk-h,.tk-g,.tk-r{display:grid;grid-template-columns:minmax(0,1fr) var(--tc) var(--tc);padding-right:6px;}
+    .tk-h{border-bottom:1px solid var(--border);}
+    .tk-v{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;padding:14px 8px 13px 14px;}
+    .tk-v small{font-size:11.5px;color:var(--text2);white-space:nowrap;}
+    .tk-v b{font-family:'Inter',sans-serif;font-size:20px;line-height:1.15;font-weight:700;letter-spacing:-.01em;color:var(--text);}
+    .tk-v em{font-style:normal;font-size:12px;color:var(--text2);}
+    .tk-t{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;padding:13px 2px 12px;}
+    .tk-ab{font-size:12px;font-weight:600;color:var(--text);}
+    .tk-t>b{font-family:'Inter',sans-serif;font-size:16px;font-weight:700;line-height:1;}
+    .tk .win{background:rgba(255,255,255,.045);}
+    .tk-g>span{padding:13px 8px 5px 14px;font-family:'Inter',sans-serif;font-size:11px;font-weight:600;color:var(--text2);}
+    .tk-r{align-items:stretch;}
+    .tk-n{display:flex;align-items:center;gap:9px;min-width:0;padding:6px 8px 6px 14px;}
+    .tk-n>span:last-child{min-width:0;display:flex;flex-direction:column;}
+    .tk-n b{font-size:14px;line-height:1.3;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .tk-n small,.tk-c small{font-size:11px;line-height:1.35;color:var(--text2);white-space:nowrap;}
+    .tk-n small i{font-size:8px;margin-left:2px;color:var(--text3);transition:transform .15s;}
+    .tk-m{flex:0 0 28px;height:28px;display:grid;place-items:center;border-radius:50%;background:rgba(74,222,128,.12);color:var(--green);font-size:12px;}
+    .tk-c{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 0;}
+    .tk-c b{font-family:'Inter',sans-serif;font-size:14px;line-height:1.3;font-weight:700;}
+    .tk-p>summary{list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+    .tk-p>summary::-webkit-details-marker{display:none;}
+    .tk-p>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+    .tk-p[open] .tk-n small i{transform:rotate(180deg);}
+    .tk-d{display:grid;gap:4px;padding:9px 14px 10px;background:rgba(255,255,255,.045);font-size:12px;line-height:1.4;color:var(--text2);}
+    .tk-d>div{display:grid;grid-template-columns:44px minmax(0,1fr);gap:6px;}
+    .tk-d b{color:var(--text);font-weight:600;}
+    .tk-f{flex:1 0 8px;}
+    .tk-vt{border-top:1px solid var(--border);padding:11px 14px 13px;}
+    .tk-vh{font-size:11.5px;color:var(--text2);margin-bottom:7px;}
+    .tk-vl{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:24px;}
+    .tk-vl+.tk-vl{margin-top:4px;}
+    .tk-vl>b{font-size:12px;font-weight:600;color:var(--text);}
+    .tk-vl>em{font-style:normal;font-family:'Inter',sans-serif;font-size:13px;font-weight:700;color:var(--text);}
+    .tk-vl>span{display:flex;flex-wrap:wrap;gap:3px;}
+    .tk-short{display:none;}
+    @media(max-width:400px){ .tk{--tc:59px;} .tk-n{gap:8px;padding-left:12px;padding-right:5px;} .tk-n b{font-size:13.5px;} .tk-v,.tk-g>span{padding-left:12px;} }
+    @media(max-width:374px){ .tk-n b{font-size:12.5px;} .tk-c small{font-size:10.5px;} }
+    @media(max-width:350px){ .tk{--tc:55px;} .tk-full{display:none;} .tk-short{display:inline;} .tk-v b{font-size:17px;} .tk-t>b{font-size:14.5px;} .tk-d{padding-left:12px;padding-right:8px;font-size:11.5px;} }
 
     .trade-verdict{margin-left:auto;font-size:13px;font-weight:800;padding:5px 14px;border-radius:999px;letter-spacing:0.4px;display:inline-flex;align-items:center;gap:6px;}
     .trade-verdict.fair{background:rgba(96,165,250,0.14);color:var(--blue);border:1px solid rgba(96,165,250,0.4);}
@@ -6924,8 +6948,6 @@
     .lc-good .lc-pts{color:var(--green);}
     .lc-short{display:none;}
     /* the formula once, then a row a week, each opening onto its calls in the same columns */
-    .lc-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;padding:10px 12px;margin:0 0 12px;border:1px solid var(--border);border-radius:4px;font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
-    .lc-key b{color:var(--text);font-weight:700;}
     .lc-tab{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;}
     .lc-tab th{font-family:'Inter',sans-serif;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text3);text-align:right;padding:0 6px 8px;white-space:nowrap;width:12%;}
     .lc-tab th:nth-child(1){width:14%;} .lc-tab th:nth-child(2){width:50%;}
@@ -6947,7 +6969,6 @@
     @media(max-width:768px){
       .lc-full{display:none;}
       .lc-short{display:inline;}
-      .lc-key{grid-template-columns:1fr;font-size:11.5px;padding:9px 10px;}
       /* the two men one above the other, so the numbers keep their columns; the
          bench man's line runs on under Usual, which has only the one line */
       .lc-row{grid-template-columns:27px minmax(0,1fr);gap:2px 5px;line-height:16px;}
@@ -6978,6 +6999,11 @@
       #app #page-cm#page-cm .lc-tab :is(th,td):not(:first-child){padding-left:1px!important;padding-right:3px!important;}
     }
     /* ── Trade ROI, Waiver ROI and Lineup IQ, 2026 on: every team, the parts of its score, the score ── */
+    .sc-key{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0 0 16px;padding:12px 14px;border:1px solid var(--border);border-radius:4px;background:rgba(255,255,255,.025);font-size:12.5px;line-height:1.4;}
+    .sc-key>div{display:contents;}
+    .sc-key dt{font-weight:700;color:var(--text);}
+    .sc-key dd{margin:0;color:var(--text2);}
+    @media(min-width:900px){ .sc-key{grid-template-columns:max-content minmax(0,1fr) max-content minmax(0,1fr);} }
     .sc-list{display:flex;flex-direction:column;margin:0 0 14px;}
     .sc-row{display:grid;grid-template-columns:24px minmax(0,1.7fr) repeat(4,minmax(0,1fr));align-items:center;gap:12px;padding:9px 8px;border-bottom:1px solid rgba(255,255,255,0.06);}
     .sc-row:last-child{border-bottom:none;}

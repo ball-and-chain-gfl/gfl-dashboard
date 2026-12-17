@@ -2193,6 +2193,7 @@ async function computeCoaching(teams, transactions, weeklyData, season){
    weights are the user's, not the data's. Seasons before 2026 keep the plain
    sum. */
 // ── CM MODAL ───────────────────────────────────────────────────────────────────
+const _playerSpot={};                     // pid -> QB, RB, WR, TE, K or DST, off the weekly rosters
 function pName(pid){return _playerNames[pid]||`Player #${pid}`;}
 // ESPN player headshot (routed through the logo proxy). Falls back to a person
 // icon (or shield for D/ST) if ESPN has no image for that id.
@@ -2458,7 +2459,10 @@ function renderStatsCM(){
   const mx=Math.max(1,...Object.values(_scores).map(v=>Math.abs(v||0)));
   const bar=v=>Math.min(100,Math.max(0,((v/mx)+1)/2*100)).toFixed(1);
   const col=v=>v>mx*0.15?'var(--green)':v<-mx*0.15?'var(--red)':'var(--text2)';
-  el.innerHTML=ranked.map((t,i)=>{
+  const b0=_breakdown[(ranked[0]||{}).id]||{}, w=b0.weights||null;
+  const key=scKey(b0.official&&b0.c1==null?[['Score','The official score, by that season’s own formula']]
+    :[['Score',w?'C1 to C4 combined, 0 is average':b0.official?'C1 + C2 + C3':'C1 to C3 combined, 0 is average'],['C1',`Scoring vs the league${w?', counts half':''}`],['C2','Trades (Trade ROI)'],['C3','Waivers (Waiver ROI)'],...(w?[['C4','Lineups (Lineup IQ), counts ¾']]:[])]);
+  el.innerHTML=key+ranked.map((t,i)=>{
     const s=_scores[t.id]||0;
     return `<div class="coaching-row" onclick="openCMModal(${t.id})">
       <div class="coaching-rank">${i===0?'🥇':i+1}</div>
@@ -2545,6 +2549,8 @@ const scEnd=v=>`<td class="lc-c4" style="color:${scC(v,2)}">${scN(v,2)}</td>`;
 /* a phone shows "C. Keenum": the full name left room for three letters of it */
 const scShort=n=>{ const w=n.split(' '); return w.length<2||/D\/ST$/.test(n)?n:w[0][0]+'. '+w.slice(1).join(' '); };
 const scMan=pid=>`<span class="sc-p">${playerImg(pid,20,pName(pid))}<span class="lc-full">${pName(pid)}</span><span class="lc-short">${(n=>/D\/ST$/.test(n)&&n.length>13?n.slice(0,-5):n)(scShort(pName(pid)))}</span></span>`;   // "Commanders D/ST" is too long for a phone
+/* what each column means, above the table it is for (user 12-17): a line each, no paragraph */
+const scKey=items=>`<dl class="sc-key">${items.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
 const _scSort={};
 function scSortOf(k,end){ return _scSort[k]||{col:end,asc:false}; }
 function scSort(k,col,end){
@@ -2609,7 +2615,11 @@ function renderC2Breakdown(){
   if(_c2Team==null||!_teams.some(t=>t.id===Number(_c2Team))) _c2Team=roiDefaultTeam();
   const opts=_teams.map(t=>`<option value="${t.id}" ${Number(_c2Team)===t.id?'selected':''}>${t.name}</option>`).join('');
   const need=!!((rows[0]||{}).bd.detail||{}).c2Repl;
-  el.innerHTML=`${need?scTable('c2',C2_COLS,rows.map(({t,bd})=>c2TableRow(t,bd)),_c2Team,'c2Pick'):roiRankHTML('c2',_c2Team,c2RankSub,'c2Pick')}
+  const fr=Number(((rows[0]||{}).bd.detail||{}).faabRate)||0;
+  const key=scKey(need?[['Got','Points above your next man up'],['Gave','What players you gave up cost you'],
+      ['FAAB',`Money moved${fr?`, $1 = ${fr.toFixed(2)} points`:''}`],['C2','The three added up, ÷ 10'],['Next man up','Best bench player for the spot']]
+    :[['C2','Points from players you got, minus players you gave up, ÷ 10']]);
+  el.innerHTML=`${key}${need?scTable('c2',C2_COLS,rows.map(({t,bd})=>c2TableRow(t,bd)),_c2Team,'c2Pick'):roiRankHTML('c2',_c2Team,c2RankSub,'c2Pick')}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c2-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
       <select id="c2-team-select" onchange="_c2Team=this.value;renderC2Breakdown()">${opts}</select>
@@ -2664,7 +2674,9 @@ function renderC3Breakdown(){
   /* a season before 2026 was scored by the ratio, and shows the table it was
      scored by */
   if(d.c3Mode==='repl'){ renderC3Repl(el,t,bd,opts); return; }
-  const rank=roiRankHTML('c3',_c3Team,c3RankSub,'c3Pick');
+  const rank=scKey(d.c3Mode==='share'?[['C3','Points from your pickups, minus what the league gets for the same overbid, ÷ 10']]
+      :[['C3','Every pickup’s Ratio added up, ÷ 10'],['Ratio','Points in your lineup per dollar over the next-highest bid'],['Next','The next-highest bid']])
+    +roiRankHTML('c3',_c3Team,c3RankSub,'c3Pick');
   if(d.c3Mode!=='share'){ renderC3Ratio(el,t,bd,opts,rank); return; }
   /* the league's rate, and each pickup's par off it -- the breakdown carries
      both, and anything older than that is worked out from the same totals */
@@ -2728,6 +2740,7 @@ function renderC3Repl(el,t,bd,opts){
           <tr class="lc-call"><td class="l">Bid $${w.bid} <span class="sc-w">next $${w.next>0?w.next:0}</span></td>${none}<td>$${v.mar}</td>${cost(v.cost)}${scEnd(v.cost/10)}</tr>
           ${(w.byWeek||[]).map(x=>`<tr class="lc-call"><td class="l">Wk ${x.w} <span class="sc-w">${x.pts.toFixed(1)} vs ${Number(x.line).toFixed(1)}</span></td>${scTd(x.pts-x.line)}${none}${none}${scEnd((x.pts-x.line)/10)}</tr>`).join('')}</tbody>`; };
   el.innerHTML=`
+    ${scKey([['vs Line','Points above a replacement'],['Overbid','$ over the next bid, $1 minimum'],['Cost',`Overbid, $1 = ${fr.toFixed(2)} points`],['C3','vs Line minus Cost, ÷ 10'],['Replacement','QB18, RB24, WR36, TE18, K12 or D/ST12 that week']])}
     ${scTable('c3',C3_COLS,_teams.map(x=>({t:x,bd:_cmBreakdown[x.id]||{}})).filter(x=>x.bd.detail).map(x=>c3TableRow(x.t,x.bd)),_c3Team,'c3Pick')}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c3-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
@@ -2809,7 +2822,10 @@ function renderLineupIQ(){
   /* the season's C4, when the Coaching Metric on screen is this season's and has one */
   const c4lg=String(_cmBreakdownSeason)===String(season)?(Object.values(_cmBreakdown||{}).find(b=>b&&b.detail&&b.detail.c4League)||{detail:{}}).detail.c4League:null;
   if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();   // the row the table picks out
-  el.innerHTML=(c4lg?liqTableHTML(rows):liqListHTML(rows))+(Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):'');
+  const key=scKey(c4lg?[['Right','Start/sit calls you got right'],['Usual','League’s loss on similar calls'],['Cost','Points missed × the chance he’d outscore your starter'],
+      ['C4','Usual minus Cost, ÷ 10'],['Out, bye, empty','Always a wrong call, at full cost']]
+    :[['Lineup IQ','Start/sit calls you got right'],['Missed pts','Points left on your bench']]);
+  el.innerHTML=key+(c4lg?liqTableHTML(rows):liqListHTML(rows))+(Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):'');
 }
 /* 2026 on: calls right, then C4's two parts. Colours grade a team against the
    rest of the league the way the draft page and the team profiles grade theirs:
@@ -2916,12 +2932,6 @@ function liqCallsHTML(season,lg){
     const open=_liqOpen[k]||(_liqOpen[k]=new Set([wks[0].w]));
     const sum=(w,f)=>w.calls.reduce((s,c)=>s+f(c),0);
     body=`<div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${esc(t.name)}</span>${ok?`<span class="brk-val" style="color:${col(c4v)}">C4 ${s2(c4v)}</span>`:''}</div>
-      <div class="lc-key">
-        <div><b>Usual</b> = what the league loses on calls that close</div>
-        <div><b>Cost</b> = points missed × the chance he'd outscore your starter</div>
-        <div><b>C4</b> = (Usual − Cost) ÷ 10</div>
-        <div><b>Out, bye or empty</b> = full cost, no usual</div>
-      </div>
       <table class="lc-tab nostick">
         <thead><tr><th class="l"><span class="lc-full">Week</span><span class="lc-short">Wk</span></th><th>Right</th><th>Usual</th><th>Cost</th><th>C4</th></tr></thead>
         <tbody><tr class="lc-tot"><td class="l">Season</td><td>${tot?`${tot.correct}<span class="lc-of">/${tot.decisions}</span>`:'—'}</td><td>${ok?p1(cd.usual):'—'}</td><td>${ok?p1(cd.cost):'—'}</td>${c4c(c4v)}</tr></tbody>
@@ -3890,32 +3900,64 @@ function tradeNeedSide(season,rec,teamId){
   return {got,gave,net:+(sum(got)-sum(gave)).toFixed(1)};
 }
 const tradeSg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1), tradeSc=v=>v>0?TRADE_GREEN:v<0?TRADE_RED:'var(--text2)';
-/* green through amber to red, by how far from nothing against the biggest swing on screen */
-function tradeNetColor(v,max){ const t=Math.min(1,Math.max(0,0.5+v/(2*(max||1))));
-  return t>=0.5?mixHex(TRADE_AMBER,TRADE_GREEN,(t-0.5)/0.5):mixHex(TRADE_RED,TRADE_AMBER,t/0.5); }
-function tradeCardNeed(tr,top){
+/* ── THE CARD: ONE LINE A PLAYER, ONE COLUMN A TEAM (user 12-17) ─────────────────
+   The first try kept the old card's two halves, so every player was on it twice,
+   in small print, once as got and once as given. Each man is named once now, under
+   the team that got him, and what he did to each side sits in that side's column:
+   the starts he made for the one, the starts the other would have had. A column
+   adds up to the number at its head. The averages behind a number are a tap away.
+   The side that came out ahead is the first column, whoever filed the trade. */
+function tradePairs(got,gave){
+  const left=gave.slice(), same=(a,b)=>a.faab!=null?b.faab===a.faab:b.faab==null&&b.pid===a.pid;
+  const out=got.map(x=>{ const i=left.findIndex(y=>same(x,y)); return [x,i<0?null:left.splice(i,1)[0]]; });
+  const money=p=>(p[0]||p[1]).faab!=null?1:0;
+  return out.concat(left.map(y=>[null,y])).sort((a,b)=>money(a)-money(b));      // money last
+}
+function tradeCell(x,gave,win){
+  if(!x) return `<span class="tk-c${win?' win':''}"><b>—</b></span>`;
+  const v=gave?-x.pts:x.pts, n=((gave?x.cfw:x.on)||[]).length;
+  return `<span class="tk-c${win?' win':''}"><b style="color:${tradeSc(v)}">${tradeSg(v)}</b>${x.faab!=null?'':`<small>${n}${gave?' if kept':n===1?' start':' starts'}</small>`}</span>`;
+}
+function tradeWhy(name,x,gave){
+  if(!x) return '';
+  const n=((gave?x.cfw:x.on)||[]).length, avg=v=>(v/n).toFixed(1).replace('-','−');
+  return `<div><b>${name}</b><span>${n?`${n}${gave?' if kept':n===1?' start':' starts'} · ${avg(x.raw)} a game · next man up ${avg(x.nx)}`:gave?'Wouldn’t have started':'Never started'}</span></div>`;
+}
+function tradeCardNeed(tr){
   const aWin=tr.na.net>=tr.nb.net, [W,wn,L,ln]=aWin?[tr.a,tr.na,tr.b,tr.nb]:[tr.b,tr.nb,tr.a,tr.na];
-  const gap=+(wn.net-ln.net).toFixed(1), cW=tradeNetColor(wn.net,top.net), cL=tradeNetColor(ln.net,top.net);
-  const wPct=Math.min(0.96,0.5+0.46*gap/(top.gap||1));
-  const money=`<span class="tp-bag" aria-hidden="true"><i class="fa fa-sack-dollar"></i></span>`;
-  const row=(x,gave)=>{ const v=gave?-x.pts:x.pts, n=(gave?x.cfw:x.on)||[];
-    if(x.faab!=null) return `<div class="tn-p">${money}<span class="tn-n"><span>$${x.faab}</span></span><b style="color:${tradeSc(v)}">${tradeSg(v)}</b></div>`;
-    const nm=pName(x.pid);
-    return `<div class="tn-p"><span class="tn-n pname">${playerImg(x.pid,18,nm)}<span>${nm}</span></span><b style="color:${tradeSc(v)}">${tradeSg(v)}</b>
-      <small>${n.length?`${n.length} start${n.length===1?'':'s'} · ${(x.raw/n.length).toFixed(1)} vs ${(x.nx/n.length).toFixed(1)}`:gave?'wouldn’t have started':'never started'}</small></div>`; };
-  const side=(sd,n,state,col)=>{
-    const owed=!n.got.some(x=>x.faab!=null)&&(tr.faabSeen||[]).some(f=>Number(f.to)===Number(sd.teamId));
-    return `<div class="trade-side ${state}"><div class="trade-wl ${state}" style="background:${col.replace('rgb(','rgba(').replace(')',',0.11)')}">
-      <div class="trade-team">${tradeTeamAvatar(tr.season,sd.teamId)}<div class="trade-team-name">${tradeTeamAb(tr.season,sd.teamId)}</div><b class="tn-net" style="color:${col}">${tradeSg(n.net)}</b></div>
-      <div class="tn-b"><div class="tn-h"><span>Got</span><em>vs next man up</em></div>${n.got.map(x=>row(x)).join('')}${owed?`<div class="tn-p">${money}<span class="tn-n"><span>FAAB</span></span><span class="tp-faab-tbc">not reported yet</span></div>`:''}${!n.got.length&&!owed?'<div class="tn-p"><small>nothing</small></div>':''}</div>
-      <div class="tn-b"><div class="tn-h"><span>Gave</span><em>if kept</em></div>${n.gave.map(x=>row(x,1)).join('')||'<div class="tn-p"><small>nothing</small></div>'}</div>
-    </div></div>`; };
-  return `<div class="trade-card tn">${tradeHeadHTML(tr)}
-    <div class="trade-grid">${side(W,wn,'won',cW)}${side(L,ln,'lost',cL)}</div>
-    <div class="trade-bar"><span style="width:${(wPct*100).toFixed(1)}%;background:${cW}"></span><span style="flex:1;background:${cL}"></span></div>
-    <div class="trade-bar-labels"><span>${gap<0.05?'Even':`${tradeTeamAb(tr.season,W.teamId)} by <b>${gap.toFixed(1)}</b>`}</span><span>${wn.net>0&&ln.net>0?'Good for both':wn.net<0&&ln.net<0?'Bad for both':''}</span></div>
-    ${tradeVoteHTML(tr,W,L)}
+  const gap=+(wn.net-ln.net).toFixed(1), ab=sd=>tradeTeamAb(tr.season,sd.teamId);
+  const bag='<span class="tk-m"><i class="fa fa-sack-dollar"></i></span>', none='<span class="tk-c win"></span><span class="tk-c"></span>';
+  const group=(to,n,from,m,first)=>{
+    const owed=!n.got.some(x=>x.faab!=null)&&(tr.faabSeen||[]).some(f=>Number(f.to)===Number(to.teamId));
+    const rows=tradePairs(n.got,m.gave).map(([g,s])=>{
+      const x=g||s, cells=first?tradeCell(g,false,true)+tradeCell(s,true):tradeCell(s,true,true)+tradeCell(g,false);
+      if(x.faab!=null) return `<div class="tk-r"><span class="tk-n">${bag}<span><b>$${x.faab} FAAB</b></span></span>${cells}</div>`;
+      const pos=(g&&g.pos)||(s&&s.pos)||_playerSpot[x.pid]||'', nm=pName(x.pid), got=tradeWhy(ab(to),g,false), gave=tradeWhy(ab(from),s,true);
+      return `<details class="tk-p"><summary class="tk-r"><span class="tk-n">${playerImg(x.pid,28,nm)}<span><b><span class="tk-full">${nm}</span><span class="tk-short">${scShort(nm)}</span></b><small>${pos==='DST'?'Defense ':pos?pos+' ':''}<i class="fa fa-chevron-down"></i></small></span></span>${cells}</summary>
+        <div class="tk-d">${first?got+gave:gave+got}</div></details>`; }).join('');
+    return `<div class="tk-g"><span>${ab(to)} got</span><i class="win"></i><i></i></div>${rows}
+      ${owed?`<div class="tk-r"><span class="tk-n">${bag}<span><b>FAAB</b><small>not reported yet</small></span></span>${none}</div>`:''}
+      ${!rows&&!owed?`<div class="tk-r"><span class="tk-n"><span><b>Nothing</b></span></span>${none}</div>`:''}`; };
+  const head=(sd,n,win)=>`<div class="tk-t${win?' win':''}">${tradeTeamAvatar(tr.season,sd.teamId)}<span class="tk-ab">${ab(sd)}</span><b style="color:${tradeSc(n.net)}">${tradeSg(n.net)}</b></div>`;
+  const both=wn.net>0&&ln.net>0?'Good for both':wn.net<0&&ln.net<0?'Bad for both':'';
+  const when=`${_tradeScope==='alltime'?tr.season+' · ':''}Week ${tr.week}${tr.upheldAt?' · '+tradeWhen(tr).replace('upheld ',''):''}`;
+  return `<div class="trade-card tk">
+    <div class="tk-h"><div class="tk-v"><small>${when}</small><b>${gap<0.05?'Even':`${ab(W)} by ${gap.toFixed(1)}`}</b>${both?`<em>${both}</em>`:''}</div>${head(W,wn,true)}${head(L,ln,false)}</div>
+    ${group(W,wn,L,ln,true)}${group(L,ln,W,wn,false)}
+    <div class="tk-g tk-f"><i></i><i class="win"></i><i></i></div>
+    ${tradeVoteLines(tr,W,L)}
   </div>`;
+}
+/* who voted for which side, off the same union the tally counts: a line a team, as long as its votes */
+function tradeVoteLines(tr,W,L){
+  if(!tr.voteId) return '';
+  const f=String(tr.voteId).replace(/[^a-zA-Z0-9_]/g,'_');
+  let tally={}; try{ tally=ntVoteTally(f)||{}; }catch(e){ return ''; }
+  if(!Object.values(tally).reduce((a,b)=>a+b,0)) return '';
+  const sides=ntVoteSides(f);
+  const line=sd=>{ const l=Object.keys(sides).filter(v=>String(sides[v])===String(sd.teamId));
+    return `<div class="tk-vl"><b>${tradeTeamAb(tr.season,sd.teamId)}</b><span>${l.map(v=>ntCrest(_ownerMap[Number(voterTeamId(v)||0)],20)).join('')}</span><em>${l.length}</em></div>`; };
+  return `<div class="tk-vt"><div class="tk-vh">Who the league thought won</div>${line(W)}${line(L)}</div>`;
 }
 function tradeHeadHTML(tr){
   const seasonBadge=_tradeScope==='alltime'?`<span class="badge-info" style="margin-left:0">${tr.season}</span>`:'';
@@ -3979,8 +4021,8 @@ async function renderTradesTab(){
   if(!list.length){body.innerHTML=`<div class="tab-loading">No trades found${_f.both?' between these two teams':_f.a?' for this team':''}${_tradeScope==='alltime'?'':` in the ${getSeason()} season`}.</div>`;return;}
 
   /* the new cards are sized against each other: the biggest gap is the most unbalanced trade there is */
-  const need=list.filter(t=>t.na&&t.nb), top={net:Math.max(0,...need.flatMap(t=>[Math.abs(t.na.net),Math.abs(t.nb.net)])),gap:Math.max(0,...need.map(t=>Math.abs(t.na.net-t.nb.net)))};
-  need.forEach(t=>{ t.share=0.5+0.5*Math.abs(t.na.net-t.nb.net)/(top.gap||1); });
+  const need=list.filter(t=>t.na&&t.nb), widest=Math.max(0,...need.map(t=>Math.abs(t.na.net-t.nb.net)));
+  need.forEach(t=>{ t.share=0.5+0.5*Math.abs(t.na.net-t.nb.net)/(widest||1); });
 
   if(_tradeSort==='balanced') list.sort((x,y)=>Math.abs(x.share-0.5)-Math.abs(y.share-0.5));
   else if(_tradeSort==='week') list.sort((x,y)=>(y.season-x.season)||(x.week-y.week));
@@ -4003,7 +4045,8 @@ async function renderTradesTab(){
     if(a+b<=0) return mx;
     return Math.max(mx,Math.abs(Math.max(a,b)/(a+b)-0.5));
   },0);
-  body.innerHTML=list.map(tr=>tr.na&&tr.nb?tradeCardNeed(tr,top):tradeCardPoints(tr)).join('');
+  body.innerHTML=(need.length?scKey([['+ / −','Points against the next man up'],['Next man up','Best bench player for the spot'],['If kept','Starts if he’d stayed']]):'')
+    +list.map(tr=>tr.na&&tr.nb?tradeCardNeed(tr):tradeCardPoints(tr)).join('');
   body.dataset.loading='';
 }
 /* the card for a season before 2026, graded on every point scored since the trade */
@@ -30962,7 +31005,7 @@ async function loadDashboard(){
     await Promise.all([...weekFetches, h2hFetch]);
     byeBenched(season,weeklyData);
     _weeklyData=weeklyData;
-    Object.values(weeklyData).forEach(wk=>{for(const pid in wk){if(wk[pid].n)_playerNames[pid]=wk[pid].n;}});
+    Object.values(weeklyData).forEach(wk=>{for(const pid in wk){if(wk[pid].n)_playerNames[pid]=wk[pid].n; if(C3_POS[wk[pid].pos])_playerSpot[pid]=C3_POS[wk[pid].pos];}});
     /* No played weeks means no names from them, and the Waiver ROI table for a
        season in progress is exactly where that shows. The pool covers it —
        cached and de-duplicated, so asking here costs nothing when something
