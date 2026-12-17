@@ -89,7 +89,7 @@ ok('2025 is the ratio, lines or no lines', O[1].detail.c3Mode, 'ratio');
 head('the table');
 const APP = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 ok('a repl season draws its own table, its weeks under each name',
-  /if\(d\.c3Mode==='repl'\)\{ renderC3Repl\(/.test(APP) && APP.includes('class="c3w"') && APP.includes("'never started'"), true);
+  /if\(d\.c3Mode==='repl'\)\{ renderC3Repl\(/.test(APP) && APP.includes('(w.byWeek||[]).map(x=>`<tr class="lc-call">') && APP.includes("'never started'"), true);
 ok('boot loads the lines alongside the trade list', APP.includes('Promise.all([c2TradesNow(season),c3LinesLoad(season),'), true);
 
 head('the server: the Nth-best at the position, finished weeks only');

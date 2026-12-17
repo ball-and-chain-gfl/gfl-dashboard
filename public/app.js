@@ -2526,15 +2526,81 @@ const c2RankSub=d=>{
 };
 const c3RankSub=d=>{
   const p=d.waiverPickups||[]; if(!p.length) return 'No pickups';
-  if(d.c3Mode==='repl'){
-    const st=p.reduce((s,w)=>s+(w.starts||0),0), vs=p.reduce((s,w)=>s+(w.vs||0),0);
-    return `${st} start${st===1?'':'s'} · ${vs<0?'−':'+'}${Math.abs(vs).toFixed(1)} vs line · $${p.reduce((s,w)=>s+Math.max(w.margin??w.bid,1),0)} margin`;
-  }
   const pts=p.reduce((s,w)=>s+w.pts,0);
   return d.c3Mode==='share'
     ?`${pts.toFixed(1)} pts · $${p.reduce((s,w)=>s+Math.max(w.margin??w.bid,1),0)} margin`
     :`${p.length} pickup${p.length===1?'':'s'} · ${pts.toFixed(1)} pts`;
 };
+/* ── ONE TABLE FOR TRADE ROI, WAIVER ROI AND LINEUP IQ, 2026 ON (user 12-17) ───
+   Every team, the parts its score is made of from left to right, the score last,
+   best score first. Nothing the score leaves out has a column, and no paragraph
+   above explains it ("no one reads those"). A head sorts; a row picks the team
+   whose card is under the table. The card has the same columns: the season, then
+   a row a trade, a pickup or a week, each opening onto what it is made of.
+   Seasons before 2026 were scored by other rules and keep their own tables. */
+const scN=(v,d=1)=>{ const a=Math.abs(Number(v)||0).toFixed(d); return (Number(a)?(v<0?'−':'+'):'')+a; };
+const scC=(v,d=1)=>cc(Number((Number(v)||0).toFixed(d)));
+const scTd=(v,d=1)=>v==null?'<td><span class="lc-of">—</span></td>':`<td style="color:${scC(v,d)}">${scN(v,d)}</td>`;
+const scEnd=v=>`<td class="lc-c4" style="color:${scC(v,2)}">${scN(v,2)}</td>`;
+/* a phone shows "C. Keenum": the full name left room for three letters of it */
+const scShort=n=>{ const w=n.split(' '); return w.length<2||/D\/ST$/.test(n)?n:w[0][0]+'. '+w.slice(1).join(' '); };
+const scMan=pid=>`<span class="sc-p">${playerImg(pid,20,pName(pid))}<span class="lc-full">${pName(pid)}</span><span class="lc-short">${(n=>/D\/ST$/.test(n)&&n.length>13?n.slice(0,-5):n)(scShort(pName(pid)))}</span></span>`;   // "Commanders D/ST" is too long for a phone
+const _scSort={};
+function scSortOf(k,end){ return _scSort[k]||{col:end,asc:false}; }
+function scSort(k,col,end){
+  const s=scSortOf(k,end); _scSort[k]={col,asc:s.col===col&&!s.asc};      // first tap = highest first, like every other table
+  ({c2:renderC2Breakdown,c3:renderC3Breakdown,liq:renderLineupIQ})[k.split(':')[0]]();
+}
+const scInOrder=(k,end,rows)=>{ const s=scSortOf(k,end); return rows.slice().sort((a,b)=>(s.asc?1:-1)*(a.v[s.col]-b.v[s.col])||b.v[end]-a.v[end]); };
+const scHead=(k,end,c)=>{ const s=scSortOf(k,end), on=s.col===c[0], go=`scSort('${k}','${c[0]}','${end}')`;
+  return `<span class="sc-h${on?' on':''}" role="button" tabindex="0" onclick="${go}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${go};}">${c[1]}${on?`<i>${s.asc?'↑':'↓'}</i>`:''}</span>`; };
+/* cols: [key, label]; rows: {t, v:{key:number}, h:{key:html}, c:{key:colour}} */
+function scTable(k,cols,rows,cur,pick){
+  const end=cols[cols.length-1][0];
+  return `<div class="sc-list">
+    <div class="sc-row sc-head"><span></span><span>Team</span>${cols.map(c=>scHead(k,end,c)).join('')}</div>
+    ${scInOrder(k,end,rows).map((r,i)=>{ const on=String(r.t.id)===String(cur), go=`${pick}(${r.t.id})`;
+      return `<div class="sc-row sc-team${on?' on':''}" role="button" tabindex="0" aria-pressed="${on}" onclick="${go}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${go};}">
+      <span class="sc-rk">${i+1}</span>
+      <span class="sc-nm">${logoImg(r.t.id)}<b class="lc-full">${r.t.name}</b><b class="lc-short">${sbTeamAb(_ownerMap[r.t.id],r.t.name)}</b></span>
+      ${cols.map(c=>`<span class="sc-v${c[0]===end?' sc-s':''}" style="color:${r.c[c[0]]}">${r.h[c[0]]}</span>`).join('')}
+    </div>`; }).join('')}
+  </div>`;
+}
+/* Trade ROI's parts, for the season or for one trade: C2 is the three of them ÷ 10 */
+const C2_COLS=[['got','Got'],['gave','Gave'],['faab','FAAB'],['c2','C2']];
+function c2Parts(d,rec){
+  const of=(l,money)=>(l||[]).filter(r=>(rec==null||r.rec===rec)&&(r.faab!=null)===money).reduce((s,r)=>s+r.pts,0);
+  const got=of(d.tradesReceived,false), gave=-of(d.tradesSent,false), faab=of(d.tradesReceived,true)-of(d.tradesSent,true);
+  return {got,gave,faab,c2:(got+gave+faab)/10};
+}
+function c2TableRow(t,bd){
+  const p=c2Parts(bd.detail), v={...p,c2:bd.c2||0};
+  return {t,v,h:{got:scN(v.got),gave:scN(v.gave),faab:scN(v.faab),c2:scN(v.c2,2)},c:{got:scC(v.got),gave:scC(v.gave),faab:scC(v.faab),c2:scC(v.c2,2)}};
+}
+/* one team's trades, newest first: each opens onto its players and its money */
+function c2CardNeed(t,bd){
+  const d=bd.detail||{}, got=d.tradesReceived||[], gave=d.tradesSent||[], all=got.concat(gave), tot=c2Parts(d);
+  const other=rec=>_teams.find(o=>o.id!==t.id&&(x=>x&&(x.tradesReceived||[]).concat(x.tradesSent||[]).some(r=>r.rec===rec))((_cmBreakdown[o.id]||{}).detail));
+  const list=[...new Set(all.map(r=>r.rec))].map((rec,i)=>({rec,i,p:c2Parts(d,rec),wk:Math.max(...all.filter(r=>r.rec===rec).map(r=>Number(r.week)||0)),o:other(rec)}))
+    .sort((a,b)=>b.wk-a.wk||b.i-a.i);
+  const k='c2:'+getSeason()+':'+t.id, open=_liqOpen[k]||(_liqOpen[k]=new Set(list.slice(0,1).map(x=>String(x.rec))));
+  const man=(r,sent)=>{ const n=(r.on||r.cfw||[]).length, v=sent?-r.pts:r.pts;
+    if(r.faab!=null) return `<tr class="lc-call"><td class="l"><span class="sc-p"><i class="fa fa-sack-dollar"></i>$${r.faab}</span><i>${(r.pts/r.faab).toFixed(2)} pts a dollar</i></td>${scTd(null)}${scTd(null)}${scTd(v)}${scEnd(v/10)}</tr>`;
+    return `<tr class="lc-call"><td class="l">${scMan(r.pid)}<i>${n?`${n} start${n===1?'':'s'}${sent?' if kept':''} · ${(r.raw/n).toFixed(1)} vs ${(r.nx/n).toFixed(1)} next man up`:sent?'wouldn’t have started':'never started'}</i></td>${sent?scTd(null):scTd(v)}${sent?scTd(v):scTd(null)}${scTd(null)}${scEnd(v/10)}</tr>`; };
+  return `<div class="hist-item">
+      <div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${t.name}</span><span class="brk-val" style="color:${scC(bd.c2,2)}">C2 ${scN(bd.c2,2)}</span></div>
+      ${list.length?`<table class="lc-tab sc-tab nostick">
+        <thead><tr><th class="l">Trade</th><th>Got</th><th>Gave</th><th>FAAB</th><th>C2</th></tr></thead>
+        <tbody><tr class="lc-tot"><td class="l">Season</td>${scTd(tot.got)}${scTd(tot.gave)}${scTd(tot.faab)}${scEnd(bd.c2)}</tr></tbody>
+        ${list.map(x=>`<tbody class="lc-w${open.has(String(x.rec))?' open':''}">
+          <tr class="lc-wkrow" onclick="liqWk(this,'${k}','${x.rec}')"><td class="l"><i class="fa fa-chevron-right lc-chev"></i>Wk ${x.wk}${x.o?` <span class="sc-w"><span class="lc-full">with ${x.o.name}</span><span class="lc-short">${sbTeamAb(_ownerMap[x.o.id],x.o.name)}</span></span>`:''}</td>${scTd(x.p.got)}${scTd(x.p.gave)}${scTd(x.p.faab)}${scEnd(x.p.c2)}</tr>
+          ${got.filter(r=>r.rec===x.rec).map(r=>man(r,false)).join('')}${gave.filter(r=>r.rec===x.rec).map(r=>man(r,true)).join('')}</tbody>`).join('')}
+      </table>
+      <div class="brk-formula">(${scN(tot.got)} ${scN(tot.gave)} ${scN(tot.faab)}) ÷ 10 = <b style="color:${scC(bd.c2,2)}">${scN(bd.c2,2)}</b></div>`
+      :'<div class="brk-empty">No trades this season.</div>'}
+    </div>`;
+}
 function renderC2Breakdown(){
   const el=document.getElementById('stats-c2'); if(!el) return;
   if(_cmMode==='none'){el.innerHTML=`<div class="tab-loading">No trade data for this season.</div>`;return;}
@@ -2542,15 +2608,14 @@ function renderC2Breakdown(){
   if(!rows.length){el.innerHTML=`<div class="tab-loading">No trades found for this season.</div>`;return;}
   if(_c2Team==null||!_teams.some(t=>t.id===Number(_c2Team))) _c2Team=roiDefaultTeam();
   const opts=_teams.map(t=>`<option value="${t.id}" ${Number(_c2Team)===t.id?'selected':''}>${t.name}</option>`).join('');
-  const fr=Number(((rows[0]||{}).bd.detail||{}).faabRate)||0, W0=((rows[0]||{}).bd.detail||{}).c2Weigh;
-  const L0=((rows[0]||{}).bd.detail||{}).c2Lineup, R0=((rows[0]||{}).bd.detail||{}).c2Repl;
-  el.innerHTML=`<div style="font-size:12px;color:var(--text3);margin:0 2px 12px;line-height:1.6"><b>C2</b> = ${R0?`every week a player you traded for started for you, his points minus what your <b>next man up</b> was projected for: the best player on your bench who could have had his spot. Minus the same for each player you traded away, every week ESPN projected him to start for you, against whoever had his spot. So filling a hole is worth more than adding to a strength. With nobody on the bench it is the <b>18th</b>-best QB, <b>24th</b> RB, <b>36th</b> WR, <b>18th</b> TE, <b>12th</b> K or <b>12th</b> D/ST across the NFL that week. A lineup spot is only charged once a week. ÷ 10. A week counts once it is final.`:L0?'the points the players you traded for scored in your starting lineup, minus what the players you traded away would have scored in it: every week to the end of the season that ESPN projected him above the weakest starter you used at a spot he could fill (a starter who came in the same trade does not count against him). FAAB at the league rate; a plain sum, ÷ 10.':'points gained from players traded for minus those traded away, counted from the first week each one played for his new team.'}${W0?` Each trade then counts by its size: every ${L0?'lineup ':''}point it moved, both sides, against the season's biggest trade (<b>${W0.max.toFixed(1)}</b> points), which counts in full.`:''}${fr?` FAAB in a trade counts at what the league's FAAB buys: <b>${fr.toFixed(2)}</b> lineup points per $1 this season.`:''}</div>
-    ${roiRankHTML('c2',_c2Team,c2RankSub,'c2Pick')}
+  const need=!!((rows[0]||{}).bd.detail||{}).c2Repl;
+  el.innerHTML=`${need?scTable('c2',C2_COLS,rows.map(({t,bd})=>c2TableRow(t,bd)),_c2Team,'c2Pick'):roiRankHTML('c2',_c2Team,c2RankSub,'c2Pick')}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c2-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
       <select id="c2-team-select" onchange="_c2Team=this.value;renderC2Breakdown()">${opts}</select>
     </div>`+
   rows.filter(({t})=>t.id===Number(_c2Team)).map(({t,bd})=>{
+    if(need) return c2CardNeed(t,bd);
     const d=bd.detail||{};
     const recv=(d.tradesReceived||[]);
     const sent=(d.tradesSent||[]);
@@ -2559,13 +2624,9 @@ function renderC2Breakdown(){
        +1.0 to the team that let him go, which used to print as "−-1.0" */
     const sg=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1);
     const nm=v=>v<0?`(−${Math.abs(v).toFixed(1)})`:v.toFixed(1);
-    /* against the next man up, either side can help or hurt, so the colour follows the number */
-    const vs=(r,sign)=>{ const n=(r.on||r.cfw||[]).length;
-      return `wk ${r.week} trade · ${n?`${n} start${n===1?'':'s'}${sign==='−'?' if kept':''}, ${r.raw.toFixed(1)} pts vs ${(r.nx||0).toFixed(1)} next man up`:sign==='−'?'would not have started':'never started'}`; };
-    const R=!!d.c2Repl, tone=(v,col)=>R?cc(+v.toFixed(1)):col;
     const line=(r,sign,col)=>`<div class="brk-row"><span class="brk-p">${r.faab!=null
         ?`<i class="fa fa-sack-dollar" style="color:var(--green)"></i> FAAB $${r.faab} <span class="brk-wk">at ${(r.pts/r.faab).toFixed(2)} pts/$</span>`
-        :`${pName(r.pid)} <span class="brk-wk">${r.raw!=null?vs(r,sign):r.rec?`wk ${r.week} trade`:`wk ${r.from??(r.week+1)}+`}${r.raw==null&&Array.isArray(r.cfw)?` · ${r.cfw.length} wk${r.cfw.length===1?'':'s'} he'd start`:''}</span>`}</span><span style="color:${tone(sign==='−'?-r.pts:r.pts,col)};font-weight:600">${sg(sign==='−'?-r.pts:r.pts)}</span></div>`;
+        :`${pName(r.pid)} <span class="brk-wk">${r.rec?`wk ${r.week} trade`:`wk ${r.from??(r.week+1)}+`}${Array.isArray(r.cfw)?` · ${r.cfw.length} wk${r.cfw.length===1?'':'s'} he'd start`:''}</span>`}</span><span style="color:${col};font-weight:600">${sg(sign==='−'?-r.pts:r.pts)}</span></div>`;
     /* 2026 on: each trade's net at its size against the season's biggest */
     const W=d.c2Weigh;
     const byTrade=W?[...new Set(recv.concat(sent).map(r=>r.rec).filter(Boolean))].map(k=>{
@@ -2581,8 +2642,8 @@ function renderC2Breakdown(){
     return `<div class="hist-item">
       <div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${t.name}</span><span class="brk-val" style="color:${cc(bd.c2)}">C2 ${bd.c2>=0?'+':''}${(bd.c2||0).toFixed(2)}</span></div>
       ${(recv.length||sent.length)?`<div class="brk-cols">
-        <div><div class="brk-col-h" style="color:${tone(gained,'var(--green)')}">Received (${sg(gained)})</div>${recv.length?recv.map(r=>line(r,'+','var(--green)')).join(''):'<div class="brk-empty">none</div>'}</div>
-        <div><div class="brk-col-h" style="color:${tone(-lost,'var(--red)')}">Sent (${sg(-lost)})</div>${sent.length?sent.map(r=>line(r,'−','var(--red)')).join(''):'<div class="brk-empty">none</div>'}</div>
+        <div><div class="brk-col-h" style="color:var(--green)">Received (${sg(gained)})</div>${recv.length?recv.map(r=>line(r,'+','var(--green)')).join(''):'<div class="brk-empty">none</div>'}</div>
+        <div><div class="brk-col-h" style="color:var(--red)">Sent (${sg(-lost)})</div>${sent.length?sent.map(r=>line(r,'−','var(--red)')).join(''):'<div class="brk-empty">none</div>'}</div>
       </div>
       ${byTrade.length?`<div class="c2w"><div class="brk-col-h">By trade</div>${byTrade.map(tradeRow).join('')}</div>
       <div class="brk-formula">(${sum}) ÷ 10 = <b style="color:${cc(bd.c2)}">${(bd.c2||0).toFixed(2)}</b></div>`
@@ -2596,14 +2657,14 @@ function renderC3Breakdown(){
   if(_cmMode==='none'){el.innerHTML=`<div class="tab-loading">No waiver data for this season.</div>`;return;}
   // default the team selector to Lebron's 3rd Leg (or first team)
   if(_c3Team==null||!_teams.some(t=>t.id===Number(_c3Team))) _c3Team=roiDefaultTeam();
-  const rank=roiRankHTML('c3',_c3Team,c3RankSub,'c3Pick');
   const opts=_teams.map(t=>`<option value="${t.id}" ${Number(_c3Team)===t.id?'selected':''}>${t.name}</option>`).join('');
   const t=_teams.find(x=>x.id===Number(_c3Team));
   const bd=_cmBreakdown[t?.id]||{};
   const d=bd.detail||{};
   /* a season before 2026 was scored by the ratio, and shows the table it was
      scored by */
-  if(d.c3Mode==='repl'){ renderC3Repl(el,t,bd,opts,rank); return; }
+  if(d.c3Mode==='repl'){ renderC3Repl(el,t,bd,opts); return; }
+  const rank=roiRankHTML('c3',_c3Team,c3RankSub,'c3Pick');
   if(d.c3Mode!=='share'){ renderC3Ratio(el,t,bd,opts,rank); return; }
   /* the league's rate, and each pickup's par off it -- the breakdown carries
      both, and anything older than that is worked out from the same totals */
@@ -2615,7 +2676,6 @@ function renderC3Breakdown(){
   const myPts=picks.reduce((s,w)=>s+w.pts,0), myMar=picks.reduce((s,w)=>s+marOf(w),0);
   const sgn=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2);
   el.innerHTML=`
-    <div style="font-size:12px;color:var(--text3);margin:0 2px 12px;line-height:1.6"><b>C3</b> = lineup points your waiver pickups scored, minus what the league's pickups score for the same margin, ÷ 10. Margin is the bid minus the next-highest bid ($1 minimum).${rate?` This season the league gets <b>${rate.toFixed(3)}</b> lineup points per $1 of margin, so a pickup's <b>par</b> is its margin × ${rate.toFixed(3)}.`:''}</div>
     ${rank}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c3-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
@@ -2645,41 +2705,42 @@ function renderC3Breakdown(){
       :'<div class="brk-empty">No waiver pickups for this team this season.</div>'}
     </div>`:''}`;
 }
-/* The Waiver ROI table from 2026: each pickup's starts against the line at his
-   position, week by week under his name, and what the overbid cost. */
-function renderC3Repl(el,t,bd,opts,rank){
-  const d=bd.detail||{}, fr=Number((d.c3League||{}).rate)||0;
-  const marOf=w=>Math.max(w.margin??w.bid,1);
-  const s1=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1), s2=v=>(v<0?'−':'+')+Math.abs(v).toFixed(2);
-  const picks=(d.waiverPickups||[]).slice().sort((a,b)=>(b.c3||0)-(a.c3||0));
-  const vsAll=picks.reduce((s,w)=>s+(w.vs||0),0), marAll=picks.reduce((s,w)=>s+marOf(w),0);
-  const weeks=w=>(w.byWeek||[]).length
-    ?w.byWeek.map(x=>`<span title="Wk ${x.w}: ${x.pts.toFixed(1)} vs ${x.line}" style="color:${x.pts-x.line<0?'var(--red)':'var(--green)'}">${s1(x.pts-x.line)}</span>`).join(' ')
-    :'never started';
+/* Waiver ROI from 2026: each pickup's starts against the line at his position,
+   and what the overbid cost. A pickup opens onto his bid and his weeks. */
+const C3_COLS=[['vs','vs Line'],['mar','Overbid'],['cost','Cost'],['c3','C3']];
+const C3_RANK={QB:'QB18',RB:'RB24',WR:'WR36',TE:'TE18',K:'K12',DST:'D/ST12'};   // the line at each position (api/espn.js)
+const c3Mar=w=>Math.max(w.margin??w.bid,1);
+function c3Parts(list){ const s=f=>(list||[]).reduce((a,w)=>a+(Number(f(w))||0),0); return {vs:s(w=>w.vs),mar:s(c3Mar),cost:-s(w=>w.cost)}; }
+function c3TableRow(t,bd){
+  const v={...c3Parts((bd.detail||{}).waiverPickups),c3:bd.c3||0};
+  return {t,v,h:{vs:scN(v.vs),mar:'$'+v.mar,cost:scN(v.cost),c3:scN(v.c3,2)},c:{vs:scC(v.vs),mar:'var(--text2)',cost:'var(--text2)',c3:scC(v.c3,2)}};
+}
+function renderC3Repl(el,t,bd,opts){
+  const d=bd.detail||{}, fr=Number((d.c3League||{}).rate)||0, tot=c3Parts(d.waiverPickups);
+  const id=w=>w.pid+'-'+w.week, k='c3:'+getSeason()+':'+(t||{}).id, sk='c3:picks';
+  const best=(d.waiverPickups||[]).slice().sort((a,b)=>(b.c3||0)-(a.c3||0))[0];
+  const open=_liqOpen[k]||(_liqOpen[k]=new Set(best?[id(best)]:[]));
+  const picks=scInOrder(sk,'c3',(d.waiverPickups||[]).map(w=>({w,v:{vs:w.vs||0,mar:c3Mar(w),cost:-(w.cost||0),c3:w.c3||0}})));
+  const cost=v=>`<td>${scN(v)}</td>`, none=scTd(null);
+  const row=({w,v})=>{ const n=w.starts||0;
+    return `<tbody class="lc-w${open.has(id(w))?' open':''}">
+          <tr class="lc-wkrow" onclick="liqWk(this,'${k}','${id(w)}')"><td class="l"><i class="fa fa-chevron-right lc-chev"></i>${scMan(w.pid)}<i>${n?`${n} start${n===1?'':'s'}${C3_RANK[w.pos]?` vs ${C3_RANK[w.pos]}`:''}`:'never started'} · added wk ${w.week}</i></td>${scTd(v.vs)}<td>$${v.mar}</td>${cost(v.cost)}${scEnd(v.c3)}</tr>
+          <tr class="lc-call"><td class="l">Bid $${w.bid} <span class="sc-w">next $${w.next>0?w.next:0}</span></td>${none}<td>$${v.mar}</td>${cost(v.cost)}${scEnd(v.cost/10)}</tr>
+          ${(w.byWeek||[]).map(x=>`<tr class="lc-call"><td class="l">Wk ${x.w} <span class="sc-w">${x.pts.toFixed(1)} vs ${Number(x.line).toFixed(1)}</span></td>${scTd(x.pts-x.line)}${none}${none}${scEnd((x.pts-x.line)/10)}</tr>`).join('')}</tbody>`; };
   el.innerHTML=`
-    <div style="font-size:12px;color:var(--text3);margin:0 2px 12px;line-height:1.6"><b>C3</b> = every week you started a waiver pickup, his points minus a replacement at his position that week: the <b>18th</b>-best QB, <b>24th</b> RB, <b>36th</b> WR, <b>18th</b> TE, <b>12th</b> K or <b>12th</b> D/ST across the NFL. Weeks under the line count against you. Then every dollar bid over the next-highest bid ($1 minimum) costs what the league's FAAB buys${fr?`: <b>${fr.toFixed(2)}</b> lineup points per $1`:''}. ÷ 10. A week counts once it is final.</div>
-    ${rank||''}
+    ${scTable('c3',C3_COLS,_teams.map(x=>({t:x,bd:_cmBreakdown[x.id]||{}})).filter(x=>x.bd.detail).map(x=>c3TableRow(x.t,x.bd)),_c3Team,'c3Pick')}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c3-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
       <select id="c3-team-select" onchange="_c3Team=this.value;renderC3Breakdown()">${opts}</select>
     </div>
     ${t?`<div class="hist-item">
-      <div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${t.name}</span><span class="brk-val" style="color:${cc(bd.c3)}">C3 ${bd.c3>=0?'+':''}${(bd.c3||0).toFixed(2)}</span></div>
-      ${picks.length?`<div class="tscroll"><table class="min560 srt c3-repl" style="margin-top:4px" data-mhide="Wk,Bid,Next,Starts">
-        <thead><tr><th>Pickup</th><th class="right">Wk</th><th class="right">Bid</th><th class="right">Next</th><th class="right">Margin</th><th class="right">Starts</th><th class="right">vs Line</th><th class="right">Cost</th><th class="right">C3</th></tr></thead>
-        <tbody>${picks.map(w=>`<tr>
-          <td><span class="pname">${playerImg(w.pid,20,pName(w.pid))}<span>${pName(w.pid)}</span></span><div class="c3w">${w.pos?`<b>${w.pos==='DST'?'D/ST':w.pos}</b> `:''}${weeks(w)}</div></td>
-          <td class="right">${w.week}</td>
-          <td class="right">$${w.bid}</td>
-          <td class="right" style="color:var(--text3)">${w.next>0?('$'+w.next):'$0'}</td>
-          <td class="right">$${marOf(w)}</td>
-          <td class="right">${w.starts||0}</td>
-          <td class="right" style="color:${cc(w.vs||0)}">${s1(w.vs||0)}</td>
-          <td class="right" style="color:var(--text3)">−${(w.cost||0).toFixed(1)}</td>
-          <td class="right" style="font-weight:700;color:${cc(w.c3||0)}">${s2(w.c3||0)}</td>
-        </tr>`).join('')}</tbody>
-      </table></div>
-      <div class="brk-formula">(${s1(vsAll)} vs line − $${marAll} × ${fr.toFixed(2)}) ÷ 10 = <b style="color:${cc(bd.c3)}">${(bd.c3||0).toFixed(2)}</b></div>`
+      <div class="brk-head"><span class="fr-name">${logoImg(t.id)} ${t.name}</span><span class="brk-val" style="color:${scC(bd.c3,2)}">C3 ${scN(bd.c3,2)}</span></div>
+      ${picks.length?`<table class="lc-tab sc-tab nostick">
+        <thead><tr><th class="l">Pickup</th>${C3_COLS.map(c=>`<th>${scHead(sk,'c3',c)}</th>`).join('')}</tr></thead>
+        <tbody><tr class="lc-tot"><td class="l">Season</td>${scTd(tot.vs)}<td>$${tot.mar}</td>${cost(tot.cost)}${scEnd(bd.c3)}</tr></tbody>
+        ${picks.map(row).join('')}
+      </table>
+      <div class="brk-formula">(${scN(tot.vs)} vs line − $${tot.mar} × ${fr.toFixed(2)}) ÷ 10 = <b style="color:${scC(bd.c3,2)}">${scN(bd.c3,2)}</b></div>`
       :'<div class="brk-empty">No waiver pickups for this team this season.</div>'}
     </div>`:''}`;
 }
@@ -2689,7 +2750,6 @@ function renderC3Ratio(el,t,bd,opts,rank){
   const d=bd.detail||{};
   const picks=(d.waiverPickups||[]).slice().sort((a,b)=>b.pts/Math.max(b.margin??b.bid,1)-a.pts/Math.max(a.margin??a.bid,1));
   el.innerHTML=`
-    <div style="font-size:12px;color:var(--text3);margin:0 2px 12px;line-height:1.6"><b>C3</b> = lineup points each waiver pickup scored, divided by what it cost to win the bid.</div>
     ${rank||''}
     <div class="picker-bar" style="padding:0 2px 14px">
       <label for="c3-team-select" style="font-size:13px;color:var(--text3)">Team:</label>
@@ -2745,46 +2805,48 @@ function renderLineupIQ(){
   const c4Of=t=>(_cmBreakdown[t.id]||{}).c4||0, lines=c3LinesFor(season);
   const rows=_teams.map(t=>{const d=data[t.id]; return d&&d.decisions?{t,d,pct:d.correct/d.decisions*100,miss:liqMissed(d,lines)}:null;})
     .filter(Boolean);
-  rows.sort((a,b)=>{
-    const vp=x=>(Number(x.d.projMissed)||0)-(Number(x.d.missed)||0);
-    const v=_liqSort.col==='miss'?[a.miss,b.miss]:_liqSort.col==='c4'?[c4Of(a.t),c4Of(b.t)]:_liqSort.col==='vp'?[vp(a),vp(b)]:[a.pct,b.pct];
-    return _liqSort.asc?v[0]-v[1]:v[1]-v[0];
-  });
-  const arr=c=>_liqSort.col===c?(_liqSort.asc?'\u2191':'\u2193'):'\u21C5';
-  const sh=(c,label,cls)=>`<span class="${cls||''} liq-sort${_liqSort.col===c?' sorted':''}" onclick="sortLIQ('${c}')">${label} <span class="liq-arw">${arr(c)}</span></span>`;
   if(!rows.length){ el.innerHTML=`<div class="tab-loading">No weekly roster data for the ${season} season.</div>`; return; }
-  const worst=Math.max(...rows.map(r=>r.miss))||1;
   /* the season's C4, when the Coaching Metric on screen is this season's and has one */
   const c4lg=String(_cmBreakdownSeason)===String(season)?(Object.values(_cmBreakdown||{}).find(b=>b&&b.detail&&b.detail.c4League)||{detail:{}}).detail.c4League:null;
-  /* ── 2026 ON: THE LEAGUE'S OWN SCALE, AND THE ABBREVIATION ──────────────────
-     Every number on the list graded against the rest of the league the way the
-     draft page and the team profiles grade theirs: best A+ green, worst F red,
-     evenly between. Fewer missed points is the better end. The team is its
-     abbreviation, so the row reads on one line on a phone. Seasons before keep
-     the look they had. */
+  if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();   // the row the table picks out
+  el.innerHTML=(c4lg?liqTableHTML(rows):liqListHTML(rows))+(Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):'');
+}
+/* 2026 on: calls right, then C4's two parts. Colours grade a team against the
+   rest of the league the way the draft page and the team profiles grade theirs:
+   best A+ green, worst F red, evenly between. A lower cost is the better end;
+   usual is neither good nor bad, only how close the calls were. */
+const LIQ_COLS=[['right','Right'],['usual','Usual'],['cost','Cost'],['c4','C4']];
+function liqTableHTML(rows){
   const grade=(vals,v,hiGood)=>{ const mn=Math.min(...vals), mx=Math.max(...vals);
     if(!(mx>mn)) return gradeColor('A');
     let t=(v-mn)/(mx-mn); if(!hiGood) t=1-t;
     return gradeColor(PPG_GRADES[Math.round(t*(PPG_GRADES.length-1))]); };
-  const vpOf=r=>(Number(r.d.projMissed)||0)-(Number(r.d.missed)||0);
-  const pctVals=rows.map(r=>r.pct), missVals=rows.map(r=>r.miss), c4Vals=rows.map(r=>c4Of(r.t)), vpVals=rows.map(vpOf);
-  const pctCol=r=>c4lg?grade(pctVals,r.pct,true):liqColor(r.pct);
-  const teamCell=t=>c4lg
-    ?`<div class="team-cell">${logoImg(t.id)}<div class="team-info"><div class="team-name tlink" data-tid="${t.id}">${sbTeamAb(_ownerMap[t.id],t.name)}</div></div></div>`
-    :`<div class="team-cell">${logoImg(t.id)}<div class="team-info"><div class="team-name tlink" data-tid="${t.id}">${t.name}</div><div class="team-sub">${t.abbrev}</div></div></div>`;
-  el.innerHTML=`<div style="font-size:12px;color:var(--text3);margin:0 2px 14px;line-height:1.6"><b>Lineup IQ</b> = the share of start/sit calls that matched the optimal lineup, with <b>Missed points</b> the difference in score.${c4lg?` A tie is a right call, a player out, on bye or an empty spot is always a wrong one, and only finished weeks count. <b>C4</b> = what the league usually loses on calls that close, minus what this team's misses cost, ÷ 10. <b>vs Proj</b> is the points gained over ESPN's lineup, which C4 leaves out.`:''}</div>
-  <div class="liq-list${c4lg?' liq-c4 liq-dp':''}">
-    <div class="liq-row liq-head"><span>#</span><span>Team</span>${sh('pct','Lineup IQ','right')}<span class="liq-barcell">Correct calls</span>${sh('miss','Missed pts','right')}${c4lg?sh('vp','vs Proj','right')+sh('c4','C4','right'):''}</div>
+  const list=rows.map(r=>{ const b=_cmBreakdown[r.t.id]||{}, c=(b.detail||{}).c4Detail||{};
+    return {t:r.t,d:r.d,v:{right:r.pct,usual:c.usual||0,cost:c.cost||0,c4:b.c4||0}}; });
+  const of=k=>list.map(x=>x.v[k]), right=of('right'), cost=of('cost'), c4=of('c4');
+  return scTable('liq',LIQ_COLS,list.map(x=>({...x,
+    h:{right:`${x.v.right.toFixed(1)}%<small class="lc-full">${x.d.correct}/${x.d.decisions}</small>`,usual:x.v.usual.toFixed(1),cost:x.v.cost.toFixed(1),c4:scN(x.v.c4,2)},
+    c:{right:grade(right,x.v.right,true),usual:'var(--text2)',cost:grade(cost,x.v.cost,false),c4:grade(c4,x.v.c4,true)}})),_liqTeam,'liqPick');
+}
+/* a team not read yet is a short card until its calls land, and the page cannot come down to it: go again then */
+let _liqShow=false;
+function liqPick(id){ _liqTeam=String(id); renderLineupIQ(); _liqShow=_liqCalls[getSeason()+':'+id]==='loading'; roiShow('stats-liq'); }
+/* a season before 2026: the list it always had */
+function liqListHTML(rows){
+  rows.sort((a,b)=>{ const v=_liqSort.col==='miss'?[a.miss,b.miss]:[a.pct,b.pct]; return _liqSort.asc?v[0]-v[1]:v[1]-v[0]; });
+  const arr=c=>_liqSort.col===c?(_liqSort.asc?'\u2191':'\u2193'):'\u21C5';
+  const sh=(c,label)=>`<span class="right liq-sort${_liqSort.col===c?' sorted':''}" onclick="sortLIQ('${c}')">${label} <span class="liq-arw">${arr(c)}</span></span>`;
+  const worst=Math.max(...rows.map(r=>r.miss))||1;
+  return `<div class="liq-list">
+    <div class="liq-row liq-head"><span>#</span><span>Team</span>${sh('pct','Lineup IQ')}<span class="liq-barcell">Correct calls</span>${sh('miss','Missed pts')}</div>
     ${rows.map((r,i)=>`<div class="liq-row">
       <span class="liq-rk">${i+1}</span>
-      <span class="liq-team">${teamCell(r.t)}</span>
-      <span class="right liq-pct" style="color:${pctCol(r)}">${r.pct.toFixed(1)}%</span>
-      <span class="liq-barcell"><span class="liq-bar"><span class="liq-bar-fill" style="width:${r.pct.toFixed(1)}%;background:${pctCol(r)}"></span></span><span class="liq-frac">${r.d.correct} / ${r.d.decisions}</span></span>
-      <span class="right liq-miss" style="${c4lg?`color:${grade(missVals,r.miss,false)}`:`opacity:${(0.45+0.55*r.miss/worst).toFixed(2)}`}">${r.miss.toFixed(1)}</span>
-      ${c4lg?`<span class="right liq-vp" style="color:${grade(vpVals,vpOf(r),true)}">${vpOf(r)>=0?'+':'−'}${Math.abs(vpOf(r)).toFixed(1)}</span>`:''}
-      ${c4lg?`<span class="right liq-c4v" style="color:${grade(c4Vals,c4Of(r.t),true)}">${c4Of(r.t)>=0?'+':'−'}${Math.abs(c4Of(r.t)).toFixed(2)}</span>`:''}
+      <span class="liq-team"><div class="team-cell">${logoImg(r.t.id)}<div class="team-info"><div class="team-name tlink" data-tid="${r.t.id}">${r.t.name}</div><div class="team-sub">${r.t.abbrev}</div></div></div></span>
+      <span class="right liq-pct" style="color:${liqColor(r.pct)}">${r.pct.toFixed(1)}%</span>
+      <span class="liq-barcell"><span class="liq-bar"><span class="liq-bar-fill" style="width:${r.pct.toFixed(1)}%;background:${liqColor(r.pct)}"></span></span><span class="liq-frac">${r.d.correct} / ${r.d.decisions}</span></span>
+      <span class="right liq-miss" style="opacity:${(0.45+0.55*r.miss/worst).toFixed(2)}">${r.miss.toFixed(1)}</span>
     </div>`).join('')}
-  </div>${Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''}`;
+  </div>`;
 }
 /* ── ONE TEAM'S CALLS, WEEK BY WEEK (user 11-28) ──────────────────────────────
    Under the list, a dropdown like Trade ROI's and Waiver ROI's, and the picked
@@ -2807,7 +2869,7 @@ function liqCallsLoad(season,team){
   _liqCalls[k]='loading';
   fetch(`${BASE}?type=lineupiq&seasonId=${season}&v=5&calls=${team}`).then(r=>r.ok?r.json():null).catch(()=>null)
     .then(d=>{ _liqCalls[k]=d&&Array.isArray(d.weeks)?d:'error';
-      if(getSeason()===season&&String(_liqTeam)===String(team)&&document.getElementById('stats-liq')) renderLineupIQ(); });
+      if(getSeason()===season&&String(_liqTeam)===String(team)&&document.getElementById('stats-liq')){ renderLineupIQ(); if(_liqShow){ _liqShow=false; roiShow('stats-liq'); } } });
 }
 function liqCallsHTML(season,lg){
   if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();
@@ -2817,12 +2879,10 @@ function liqCallsHTML(season,lg){
   if(!d) liqCallsLoad(season,t.id);
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
   const nm=pid=>esc((d&&d.names&&d.names[pid])||pName(pid));
-  /* a phone shows "C. Keenum": the full name left room for three letters of it */
-  const short=n=>{ const w=n.split(' '); return w.length<2||/D\/ST$/.test(n)?n:w[0][0]+'. '+w.slice(1).join(' '); };
   const p1=v=>(v<0?'−':'')+Math.abs(Number(v)||0).toFixed(1), s2=v=>(v<0?'−':'+')+Math.abs(v).toFixed(2);
   const col=v=>v>0.004?'var(--green)':v<-0.004?'var(--red)':'var(--text3)';
   const man=(x,cls,word)=>`<span class="lc-p ${cls}">${word?`<em>${word}</em>`:''}${x?playerImg(x[0],20,nm(x[0])):''}<span class="lc-n">${x
-    ?`<span class="lc-full">${nm(x[0])}</span><span class="lc-short">${short(nm(x[0]))}</span>`:'Empty'}</span><b class="lc-pts">${p1(x?x[1]:0)}</b></span>`;
+    ?`<span class="lc-full">${nm(x[0])}</span><span class="lc-short">${scShort(nm(x[0]))}</span>`:'Empty'}</span><b class="lc-pts">${p1(x?x[1]:0)}</b></span>`;
   let body;
   if(!d||d==='loading') body=`<div class="tab-loading"><i class="fa fa-circle-notch"></i>Loading ${esc(t.name)}'s calls…</div>`;
   else if(d==='error'){ body='<div class="brk-empty">Couldn\'t load the calls.</div>'; delete _liqCalls[k]; } // the next draw asks again

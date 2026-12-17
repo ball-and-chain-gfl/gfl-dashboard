@@ -203,11 +203,11 @@ const APP = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'
 ok('Lineup IQ reads the new rules\' numbers, with each miss\'s cost (v=5), and so does the archive', APP.includes('type=lineupiq&seasonId=${season}&v=5`') && fs.readFileSync(new URL('./archive-season.mjs', import.meta.url), 'utf8').includes('type=lineupiq&v=5'), true);
 ok('boot waits for Lineup IQ before scoring', APP.includes('loadLineupIQ(String(season)).catch(()=>null):null]);'), true);
 ok('the score breakdown shows C4, the Lineup IQ list carries it',
-  APP.includes('>C4</span><span style="color:var(--text2);flex:1">Lineup IQ</span>') && APP.includes('class="right liq-c4v"'), true);
+  APP.includes('>C4</span><span style="color:var(--text2);flex:1">Lineup IQ</span>') && APP.includes("const LIQ_COLS=[['right','Right'],['usual','Usual'],['cost','Cost'],['c4','C4']];"), true);
 
-ok('2026 rows read as abbreviations, every number on the league\'s A+-to-F scale (fewer missed points the good end)',
-  APP.includes('sbTeamAb(_ownerMap[t.id],t.name)') && APP.includes('grade(missVals,r.miss,false)')
-  && APP.includes('grade(c4Vals,c4Of(r.t),true)') && APP.includes('c4lg?grade(pctVals,r.pct,true):liqColor(r.pct)'), true);
+ok('2026 rows are on the league\'s A+-to-F scale (a lower cost the good end), and usual is neither good nor bad',
+  APP.includes('cost:grade(cost,x.v.cost,false)') && APP.includes("usual:'var(--text2)'")
+  && APP.includes('c4:grade(c4,x.v.c4,true)') && APP.includes('c4lg?liqTableHTML(rows):liqListHTML(rows)'), true);
 
 ok('2026 on, the list is followed by a team dropdown and that team\'s calls, read on demand',
   APP.includes("Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):''") && APP.includes('c4c((us-co)/10)') && APP.includes('net=(w,c)=>(usual(c)-costOf(w,c))/10') && APP.includes('type=lineupiq&seasonId=${season}&v=5&calls=${team}')

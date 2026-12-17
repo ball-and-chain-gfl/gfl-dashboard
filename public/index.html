@@ -6898,21 +6898,11 @@
     .liq-bar-fill{display:block;height:100%;border-radius:8px;}
     .liq-frac{font-family:'Inter',sans-serif;font-size:11.5px;color:var(--text3);white-space:nowrap;}
     .liq-miss{font-family:'Inter','DM Sans',sans-serif;font-size:15px;font-weight:600;color:var(--red);}
-    /* from 2026 the list carries each team's C4 */
-    .liq-c4 .liq-row{grid-template-columns:26px minmax(0,1fr) 82px minmax(120px,1.1fr) 92px 72px;}
-    .liq-c4v{font-family:'Inter','DM Sans',sans-serif;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
-    /* 2026 on: the points gained over starting the projections, between Missed and C4 */
     .cm-pv{width:58px;text-align:right;color:var(--text3);font-size:12px;font-variant-numeric:tabular-nums}
     .cm-pw{width:54px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
     .cm-half{font-size:11px;color:var(--text3);margin-right:2px}
-    .liq-dp .liq-row{grid-template-columns:26px minmax(0,1fr) 82px minmax(120px,1.1fr) 92px 78px 72px;}
-    .liq-vp{font-family:'Inter','DM Sans',sans-serif;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;}
     @media(max-width:768px){
       .liq-row{grid-template-columns:20px minmax(0,1fr) 62px 60px;gap:8px;padding:10px 0;}
-      .liq-c4 .liq-row{grid-template-columns:20px minmax(0,1fr) 56px 50px 52px;}
-      .liq-dp .liq-row{grid-template-columns:18px minmax(0,1fr) 50px 46px 48px 48px;gap:6px;}
-      .liq-vp{font-size:12.5px;}
-      .liq-c4v{font-size:13px;}
       .liq-row .liq-barcell{display:none;}
       .liq-pct{font-size:16px;}
       .liq-miss{font-size:13px;}
@@ -6972,8 +6962,8 @@
       .lc-sl{font-size:9.5px;}
       .lc-ic{font-size:11px;}
       .lc-tab th{width:14%;} .lc-tab th:nth-child(1){width:19%;} .lc-tab th:nth-child(2){width:36.5%;} .lc-tab th:nth-child(4){width:16.5%;} .lc-tab th:nth-child(5){width:14%;}
-      #app #stats-liq#stats-liq .lc-tab th{font-size:9px!important;letter-spacing:0!important;}   /* the theme sets its own label size and padding for every table, and a phone has no room for them */
-      #app #stats-liq#stats-liq .lc-tab :is(th,td):not(:first-child){padding-left:2px!important;padding-right:5px!important;}
+      #app #page-cm#page-cm .lc-tab th{font-size:9px!important;letter-spacing:0!important;}   /* the theme sets its own label size and padding for every table, and a phone has no room for them */
+      #app #page-cm#page-cm .lc-tab :is(th,td):not(:first-child){padding-left:2px!important;padding-right:5px!important;}
       .lc-tab td{font-size:11.5px;padding:9px 5px;}
       .lc-call td{padding:7px 5px;vertical-align:top;line-height:16px;}
       .lc-call td>i{font-size:9.5px;line-height:16px;margin:2px 0 0 -9px;}
@@ -6985,7 +6975,60 @@
       .lc-row .lc-p:nth-child(4){margin-right:-6px;}
       .lc-call td>i{margin-left:-18px;}
       .lc-tab td{font-size:10.5px;}
-      #app #stats-liq#stats-liq .lc-tab :is(th,td):not(:first-child){padding-left:1px!important;padding-right:3px!important;}
+      #app #page-cm#page-cm .lc-tab :is(th,td):not(:first-child){padding-left:1px!important;padding-right:3px!important;}
+    }
+    /* ── Trade ROI, Waiver ROI and Lineup IQ, 2026 on: every team, the parts of its score, the score ── */
+    .sc-list{display:flex;flex-direction:column;margin:0 0 14px;}
+    .sc-row{display:grid;grid-template-columns:24px minmax(0,1.7fr) repeat(4,minmax(0,1fr));align-items:center;gap:12px;padding:9px 8px;border-bottom:1px solid rgba(255,255,255,0.06);}
+    .sc-row:last-child{border-bottom:none;}
+    .sc-head{padding-bottom:8px;}
+    .sc-head>span,.sc-h{font-family:'Inter',sans-serif;font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--text3);}
+    .sc-h{display:block;text-align:right;white-space:nowrap;cursor:pointer;user-select:none;transition:color .15s;}
+    .sc-h:hover{color:var(--text);}
+    .sc-h.on{color:var(--accent);}
+    .sc-h i{font-style:normal;margin-left:3px;}
+    .lc-tab th .sc-h{font:inherit;letter-spacing:inherit;}
+    .sc-team{cursor:pointer;border-radius:8px;transition:background .15s;-webkit-tap-highlight-color:transparent;}
+    .sc-team:hover{background:rgba(255,255,255,0.03);}
+    .sc-team.on{background:rgba(var(--accent-rgb),0.09);}
+    .sc-team:focus-visible,.sc-h:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+    .sc-rk{font-family:'Inter',sans-serif;font-size:13px;font-weight:700;color:var(--accent);text-align:center;}
+    .sc-nm{display:flex;align-items:center;gap:10px;min-width:0;}
+    .sc-nm b{font-weight:600;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .sc-v{font-family:'Inter','DM Sans',sans-serif;font-size:14.5px;font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    .sc-v small{font-size:11.5px;font-weight:500;color:var(--text3);margin-left:7px;}
+    .sc-v.sc-s{font-size:16.5px;font-weight:700;}
+    /* the card under it, in the same columns */
+    .sc-tab th{width:12%;} .sc-tab th:nth-child(1){width:52%;} .sc-tab th:nth-child(2){width:12%;}
+    .sc-p{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;vertical-align:middle;color:var(--text);}
+    .sc-p>.fa{width:20px;text-align:center;color:var(--green);}
+    .sc-w{color:var(--text3);font-weight:500;}
+    .sc-tab td.l>i:not(.fa){display:inline;margin:0 0 0 9px;font-style:normal;font-size:11.5px;font-weight:500;color:var(--text3);}
+    @media(max-width:768px){
+      .sc-row{grid-template-columns:16px minmax(0,1fr) repeat(3,45px) 54px;gap:5px;padding:9px 3px;}
+      .sc-head>span,.sc-h{font-size:9px;letter-spacing:0;}
+      .sc-h i{margin-left:1px;}
+      .sc-rk{font-size:12px;}
+      .sc-nm{gap:7px;}
+      .sc-nm b{font-size:13px;}
+      .sc-v{font-size:12.5px;}
+      .sc-v.sc-s{font-size:13.5px;}
+      .sc-tab th{width:16%;} .sc-tab th:nth-child(1){width:36%;} .sc-tab th:nth-child(2),.sc-tab th:nth-child(4),.sc-tab th:nth-child(5){width:16%;}
+      .sc-tab .sc-p>.phs{display:none!important;}
+      .sc-tab .sc-p{max-width:calc(100% - 14px);} .sc-tab .sc-p>.lc-short{overflow:hidden;text-overflow:ellipsis;}
+      .sc-tab td{vertical-align:top;}
+      .sc-p>.fa{width:auto;}
+      /* the small line runs on under the numbers, which have only the one line */
+      .sc-tab td.l>i:not(.fa){display:block;margin:1px 0 0;font-size:10.5px;line-height:14px;}
+      .sc-tab .lc-wkrow td.l>i:not(.fa){margin-left:13px;}
+      .sc-tab td.l .sc-w{font-size:11px;}
+    }
+    @media(max-width:350px){
+      .sc-row{grid-template-columns:14px minmax(0,1fr) repeat(3,39px) 42px;gap:4px;padding:9px 1px;}
+      .sc-nm{gap:5px;} .sc-nm b{font-size:11.5px;} .sc-v{font-size:10.5px;} .sc-v.sc-s{font-size:12px;} .sc-head>span,.sc-h{font-size:8px;}
+      .sc-tab th:nth-child(1){width:36%;} .sc-tab th:nth-child(2){width:16%;}
+      #app #page-cm#page-cm .sc-tab th{font-size:7.5px!important;}
+      .sc-tab td.l .sc-w{font-size:9.5px;}
     }
     .trade-count{display:flex;align-items:baseline;justify-content:center;gap:7px;margin:0 0 12px;padding:0 0 11px;border-bottom:1px solid var(--border);}
     .tc-num{font-family:'Inter','DM Sans',sans-serif;font-size:22px;font-weight:700;line-height:1;letter-spacing:0.4px;color:var(--accent);}
@@ -7137,12 +7180,14 @@
     /* fixed proportional columns: letting the name cell absorb every spare
        pixel left the player marooned on the left with the numbers bunched far
        to the right. These widths space the five columns evenly instead. */
-    #stats-c3 table{border-collapse:collapse;background:none;table-layout:fixed;width:100%;}
-    #stats-c3 table th:nth-child(1),#stats-c3 table td:nth-child(1){width:36%;}
-    #stats-c3 table th:nth-child(2),#stats-c3 table td:nth-child(2){width:11%;}
-    #stats-c3 table th:nth-child(3),#stats-c3 table td:nth-child(3){width:14%;}
-    #stats-c3 table th:nth-child(6),#stats-c3 table td:nth-child(6){width:22%;}
-    #stats-c3 table th:nth-child(7),#stats-c3 table td:nth-child(7){width:17%;}
+    #stats-c3 table:not(.lc-tab){border-collapse:collapse;background:none;table-layout:fixed;width:100%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(1),#stats-c3 table:not(.lc-tab) td:nth-child(1){width:30%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(2),#stats-c3 table:not(.lc-tab) td:nth-child(2){width:8%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(3),#stats-c3 table:not(.lc-tab) td:nth-child(3){width:12%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(4),#stats-c3 table:not(.lc-tab) td:nth-child(4){width:12%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(5),#stats-c3 table:not(.lc-tab) td:nth-child(5){width:12%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(6),#stats-c3 table:not(.lc-tab) td:nth-child(6){width:13%;}
+    #stats-c3 table:not(.lc-tab) th:nth-child(7),#stats-c3 table:not(.lc-tab) td:nth-child(7){width:13%;}
     /* From 2026 the table is scored against par and has eight columns -- Pickup,
        Wk, Bid, Next, Margin, PTS, Par, C3 -- and every one has a width, because
        under a fixed layout a column without one was squeezed to nothing: C3
@@ -7156,36 +7201,22 @@
     #stats-c3 table.c3-share th:nth-child(6),#stats-c3 table.c3-share td:nth-child(6){width:11%;}
     #stats-c3 table.c3-share th:nth-child(7),#stats-c3 table.c3-share td:nth-child(7){width:10%;}
     #stats-c3 table.c3-share th:nth-child(8),#stats-c3 table.c3-share td:nth-child(8){width:12%;}
-    /* from 2026, nine columns: Pickup Wk Bid Next Margin Starts vs-Line Cost C3 */
-    #stats-c3 table.c3-repl th:nth-child(1),#stats-c3 table.c3-repl td:nth-child(1){width:28%;}
-    #stats-c3 table.c3-repl th:nth-child(2),#stats-c3 table.c3-repl td:nth-child(2){width:6%;}
-    #stats-c3 table.c3-repl th:nth-child(3),#stats-c3 table.c3-repl td:nth-child(3){width:8%;}
-    #stats-c3 table.c3-repl th:nth-child(4),#stats-c3 table.c3-repl td:nth-child(4){width:8%;}
-    #stats-c3 table.c3-repl th:nth-child(5),#stats-c3 table.c3-repl td:nth-child(5){width:9%;}
-    #stats-c3 table.c3-repl th:nth-child(6),#stats-c3 table.c3-repl td:nth-child(6){width:8%;}
-    #stats-c3 table.c3-repl th:nth-child(7),#stats-c3 table.c3-repl td:nth-child(7){width:11%;}
-    #stats-c3 table.c3-repl th:nth-child(8),#stats-c3 table.c3-repl td:nth-child(8){width:9%;}
-    #stats-c3 table.c3-repl th:nth-child(9),#stats-c3 table.c3-repl td:nth-child(9){width:13%;}
-    /* from 2026: each pickup's weeks against the line, under his name */
-    #stats-c3 .c3w{font-family:'Inter',sans-serif;font-size:11.5px;color:var(--text3);margin:3px 0 0 26px;
-      white-space:normal;line-height:1.5;font-variant-numeric:tabular-nums;}
-    #stats-c3 .c3w b{font-weight:600;color:var(--text2);margin-right:2px;}
-    #stats-c3 table th:not(:first-child),#stats-c3 table td:not(:first-child){
+    #stats-c3 table:not(.lc-tab) th:not(:first-child),#stats-c3 table:not(.lc-tab) td:not(:first-child){
       white-space:nowrap;text-align:right;}
-    #stats-c3 table td:first-child{overflow:hidden;text-overflow:ellipsis;}
-    #stats-c3 table th,#stats-c3 table td{padding:8px 6px;border:none;
+    #stats-c3 table:not(.lc-tab) td:first-child{overflow:hidden;text-overflow:ellipsis;}
+    #stats-c3 table:not(.lc-tab) th,#stats-c3 table:not(.lc-tab) td{padding:8px 6px;border:none;
       border-bottom:1px solid rgba(255,255,255,0.055);background:none;}
-    #stats-c3 table thead th{font-family:'Inter',sans-serif;font-size:10px;font-weight:500;
+    #stats-c3 table:not(.lc-tab) thead th{font-family:'Inter',sans-serif;font-size:10px;font-weight:500;
       letter-spacing:.5px;text-transform:uppercase;color:var(--text3);
       border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:6px;}
-    #stats-c3 table tbody td{font-family:'Inter',sans-serif;font-size:12px;}
-    #stats-c3 table tbody tr:last-child td{border-bottom:none;}
-    #stats-c3 table tbody tr:hover td{background:rgba(255,255,255,0.02);}
+    #stats-c3 table:not(.lc-tab) tbody td{font-family:'Inter',sans-serif;font-size:12px;}
+    #stats-c3 table:not(.lc-tab) tbody tr:last-child td{border-bottom:none;}
+    #stats-c3 table:not(.lc-tab) tbody tr:hover td{background:rgba(255,255,255,0.02);}
     #stats-c3 .pname{font-family:'Google Sans Flex',Georgia,serif;font-size:12.5px;font-weight:600;}
     @media(max-width:768px){
       #stats-c3 .tscroll{overflow-x:visible;}
       #stats-c3 .tscroll table{min-width:0;}
-      #stats-c3 table td.mhide,#stats-c3 table th.mhide{display:none!important;}
+      #stats-c3 table:not(.lc-tab) td.mhide,#stats-c3 table:not(.lc-tab) th.mhide{display:none!important;}
       /* from 2026 Wk and Margin drop on a phone (data-mhide); the six left share it */
       #stats-c3 table.c3-share th:nth-child(1),#stats-c3 table.c3-share td:nth-child(1){width:34%;}
       #stats-c3 table.c3-share th:nth-child(3),#stats-c3 table.c3-share td:nth-child(3){width:13%;}
@@ -7193,16 +7224,8 @@
       #stats-c3 table.c3-share th:nth-child(6),#stats-c3 table.c3-share td:nth-child(6){width:13%;}
       #stats-c3 table.c3-share th:nth-child(7),#stats-c3 table.c3-share td:nth-child(7){width:12%;}
       #stats-c3 table.c3-share th:nth-child(8),#stats-c3 table.c3-share td:nth-child(8){width:16%;}
-      /* the replacement table keeps Pickup, Margin, vs Line, Cost and C3 on a phone */
-      #stats-c3 table.c3-repl th:nth-child(1),#stats-c3 table.c3-repl td:nth-child(1){width:38%;}
-      #stats-c3 table.c3-repl th:nth-child(5),#stats-c3 table.c3-repl td:nth-child(5){width:14%;}
-      #stats-c3 table.c3-repl th:nth-child(7),#stats-c3 table.c3-repl td:nth-child(7){width:16%;}
-      #stats-c3 table.c3-repl th:nth-child(8),#stats-c3 table.c3-repl td:nth-child(8){width:14%;}
-      #stats-c3 table.c3-repl th:nth-child(9),#stats-c3 table.c3-repl td:nth-child(9){width:18%;}
-      #stats-c3 .c3w{margin-left:0;}
-      #stats-c3 table td:first-child .c3w{white-space:normal;overflow:visible;}
-      #stats-c3 table th,#stats-c3 table td{padding-left:2px!important;padding-right:4px!important;}
-      #stats-c3 table td:first-child{padding-right:2px!important;}
+      #stats-c3 table:not(.lc-tab) th,#stats-c3 table:not(.lc-tab) td{padding-left:2px!important;padding-right:4px!important;}
+      #stats-c3 table:not(.lc-tab) td:first-child{padding-right:2px!important;}
       #stats-c3 .pname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     }
 
