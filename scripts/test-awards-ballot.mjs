@@ -329,5 +329,9 @@ ok('closed unless it was opened', /<details class="awb-more" data-more="\$\{k\}"
 ok('opening it is not a pick', /closest\('#aw-body \.awb-more>summary'\)\) return;/.test(src), true);
 ok('an open one stays open when a pick redraws the ballot', /addEventListener\('toggle',[\s\S]{0,200}_open\.add\(d\.dataset\.more\)[\s\S]{0,60}_open\.delete\(d\.dataset\.more\)/.test(src), true);
 
+head('the opening, on every award (user, 12-17)');
+ok('every step of the ballot opens with it', /return `\$\{kickHTML\(\)\}\$\{preHTML\(\)\}\$\{stepsHTML\(\)\}/.test(src) && !/_step===0\?`<p class="awb-pre">/.test(src), true);
+ok('it is the survey text, split only before the rule', /const cut=PREAMBLE\.lastIndexOf\('Remember,'\)/.test(src) && /PREAMBLE\.slice\(0,cut\)\.trim\(\)[\s\S]{0,60}PREAMBLE\.slice\(cut\)/.test(src), true);
+
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

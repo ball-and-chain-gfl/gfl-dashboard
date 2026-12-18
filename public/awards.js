@@ -249,11 +249,16 @@ function headHTML(a,i){
   return `<div class="awb-h">${medal(a.k)}<span class="awb-of">Award ${i+1} of ${AWARDS.length}</span><h3>${esc(a.name)}</h3><p>${esc(a.d)}</p></div>`;
 }
 const divHTML=t=>`<div class="awb-div"><span>${t}</span></div>`;
+/* the survey's opening, on every award and set off in gold; its closing rule in gold too (user, 12-17) */
+function preHTML(){
+  const cut=PREAMBLE.lastIndexOf('Remember,');
+  return `<div class="awb-pre"><p>${esc(PREAMBLE.slice(0,cut).trim())}</p><p class="awb-rule">${esc(PREAMBLE.slice(cut))}</p></div>`;
+}
 function ballotHTML(){
   const a=AWARDS[_step], all=AWARDS.every(x=>_pick[x.k]), last=_step===AWARDS.length-1;
   const msg=_msg?`<div class="awb-msg${_msg.err?' awb-bad':''}">${esc(_msg.err||_msg.ok)}</div>`:'';
   const left=AWARDS.filter(x=>!_pick[x.k]).length;
-  return `${kickHTML()}${_step===0?`<p class="awb-pre">${esc(PREAMBLE)}</p>`:''}${stepsHTML()}
+  return `${kickHTML()}${preHTML()}${stepsHTML()}
     <div class="awb-card" style="${theme(a)}">${headHTML(a,_step)}${divHTML('The nominees')}
       <div class="awb-ns">${a.n.map(n=>nomHTML(a,n,_pick[a.k]===n.id,!isOpen())).join('')}</div>
     </div>
