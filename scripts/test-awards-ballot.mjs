@@ -323,5 +323,12 @@ ok('the send button is a locked "Voting opens soon" with no data-cast', /!canCas
 ok('the to-do list does not chase a ballot nobody can send', /window\.awDone=\(\)=>!cfg\(\)\.on\|\|!canSee\(\)\|\|!canCast\(\)/.test(src), true);
 ok('signing in or out repaints it', /function applyMe\(\)\{[\s\S]{0,400}awRender\(\)/.test(fs.readFileSync('public/app.js', 'utf8')), true);
 
+head('the lines sit in a dropdown, closed to start (user, 12-17)');
+ok('a nominee card holds the dropdown, not the lines', /\$\{top\}\$\{moreHTML\(a,n\)\}<\/div>`/.test(src), true);
+ok('the dropdown holds the Coaching Metric places and every line', /function moreHTML\(a,n\)\{[^\n]*\n[^\n]*\(a\.coach\?strip\(n\.t\):''\)\+`<div class="awb-fs">\$\{nomFacts\(a,n\)\}<\/div>`/.test(src), true);
+ok('closed unless it was opened', /<details class="awb-more" data-more="\$\{k\}"\$\{_open\.has\(k\)\?' open':''\}>/.test(src), true);
+ok('opening it is not a pick', /closest\('#aw-body \.awb-more>summary'\)\) return;/.test(src), true);
+ok('an open one stays open when a pick redraws the ballot', /addEventListener\('toggle',[\s\S]{0,200}_open\.add\(d\.dataset\.more\)[\s\S]{0,60}_open\.delete\(d\.dataset\.more\)/.test(src), true);
+
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -125,6 +125,8 @@ const mine=()=>(typeof _me!=='undefined'&&_me)?rows().find(p=>p.id===_me.k1)||nu
 const castOf=p=>p&&AWARDS.every(a=>String(p[field(a.k)]||''));
 const ballots=()=>rows().filter(castOf);
 let _pick={}, _step=0, _busy=false, _msg=null;
+/* nominees whose lines are open: a pick redraws the ballot, and an open one stays open */
+const _open=new Set();
 
 /* LEAGUE COMMITMENT: what the app itself saw, off the same profiles. Each count
    is out of every week (or trade) that anyone in the league answered. Ball
@@ -230,9 +232,14 @@ function nomHTML(a,n,sel,locked){
      not links inside a button. A tap anywhere else on the card still picks it (the click handler below). */
   return `<div class="awb-n${sel?' awb-on':''}${locked?' awb-lock':''}" data-card="${a.k}:${n.id}">
     <button type="button" class="awb-who" ${locked?'disabled':''} data-aw="${a.k}" data-n="${n.id}" aria-pressed="${sel}">${crest(n.t,40)}<span class="awb-nm"><span class="awb-tn">${esc(tname(n.t))}</span></span><span class="awb-tick"><i class="fa fa-check"></i></span></button>
-    ${top}${a.coach?strip(n.t):''}<div class="awb-fs">${nomFacts(a,n)}</div></div>`;
+    ${top}${moreHTML(a,n)}</div>`;
 }
 
+/* the lines and the Coaching Metric places sit in a dropdown, closed to start (user, 12-17) */
+function moreHTML(a,n){
+  const k=`${a.k}:${n.id}`, body=(a.coach?strip(n.t):'')+`<div class="awb-fs">${nomFacts(a,n)}</div>`;
+  return `<details class="awb-more" data-more="${k}"${_open.has(k)?' open':''}><summary><span>Why they’re nominated</span><i class="fa fa-chevron-down" aria-hidden="true"></i></summary>${body}</details>`;
+}
 function stepsHTML(){
   return `<div class="awb-steps" role="tablist">${AWARDS.map((a,i)=>`<button type="button" role="tab" class="awb-st${i===_step?' awb-cur':''}${_pick[a.k]?' awb-done':''}" style="${theme(a)}" data-step="${i}" aria-selected="${i===_step}" aria-label="${esc(a.name)}">${_pick[a.k]?'<i class="fa fa-check"></i>':emblem(a.k)}</button>`).join('')}</div>`;
 }
@@ -316,6 +323,7 @@ async function cast(){
 document.addEventListener('click',e=>{
   if(!e.target.closest) return;
   const l=e.target.closest('#aw-body .awb-src'); if(l){ e.preventDefault(); goSrc(l.dataset.src); return; }
+  if(e.target.closest('#aw-body .awb-more>summary')) return;      // opening the lines is not a pick
   let t=e.target.closest('#aw-body button');
   if(!t){ const c=e.target.closest('#aw-body .awb-n'); if(c&&!c.classList.contains('awb-lock')) t=c.querySelector('.awb-who'); }
   if(!t||t.disabled) return;
@@ -330,6 +338,8 @@ document.addEventListener('click',e=>{
     _pick[k]=_pick[k]===id?null:id; _msg=null; render();
   }
 });
+document.addEventListener('toggle',e=>{ const d=e.target;
+  if(d&&d.matches&&d.matches('#aw-body .awb-more')){ if(d.open) _open.add(d.dataset.more); else _open.delete(d.dataset.more); } },true);
 window.awRender=()=>{ try{ render(); }catch(e){ console.error('awards',e); } };
 window.awKit={AWARDS,field,SEASON,ART};
 })();

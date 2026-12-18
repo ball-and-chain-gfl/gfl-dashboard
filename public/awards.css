@@ -72,6 +72,14 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .awb.awb :
 /* a fact is one sentence behind its icon: the figure in its colour, the words straight after it.
    A note (no figure to show) wears an icon the same way. */
 .awb-fs{display:grid;gap:10px;margin-top:13px;}
+/* the lines and Coaching Metric places, in a dropdown closed to start */
+.awb-more{margin-top:10px;}
+.awb-more>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;font:500 11px/1 var(--amono);letter-spacing:.06em;text-transform:uppercase;color:var(--ac);user-select:none;}
+.awb-more>summary::-webkit-details-marker{display:none;}
+.awb-more>summary i{font-size:10px;transition:transform .15s;}
+.awb-more[open]>summary i{transform:rotate(180deg);}
+.awb-more>summary:focus-visible{outline:2px solid var(--ac);outline-offset:3px;}
+.awb-more>.awb-strip,.awb-more>summary+.awb-fs{margin-top:6px;}
 .awb-fs:empty{display:none;}
 .awb-f{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:start;font:400 13.5px/1.45 Inter,sans-serif;color:var(--p2);}
 .awb-f>i{color:var(--ac);font-size:12px;line-height:20px;text-align:center;opacity:.9;}
