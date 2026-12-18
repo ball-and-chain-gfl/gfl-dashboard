@@ -15,6 +15,10 @@
     --dots:url(/theme-dots.svg); --spark:url(/theme-sparks.svg); --grain:none;
   }
   *{box-sizing:border-box;margin:0;}
+  /* (user 12-18: "double tapping on the screen moves the screen up ... make sure that doesn't happen") no double-tap zoom
+     anywhere in the game: the app turns it off on its own page (9ac6e13), but the game is a page of its own in a frame and only
+     the field had it (touch-action:none, which a class keeps over this). Pinch zoom and scrolling are untouched */
+  *{touch-action:manipulation;}
   html,body{background:var(--bg);color:var(--text);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;}
   body::before{content:"";position:fixed;inset:0;z-index:50;pointer-events:none;background:var(--grain) 0 0/96px 96px;}
   .page{max-width:1180px;margin:0 auto;border-left:1px solid var(--ln);border-right:1px solid var(--ln);}
