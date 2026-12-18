@@ -108,6 +108,13 @@ ok('a two-point try takes no time off the clock', mat.includes("liveTick(dt){ if
 ok('Gabe Davis: 99 in all four, purple, still a Legend', [fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('PURP_IDS=new Set([4243537])'), fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes("if(isPurp(p)){ p.r=99; if(p.a) p.a=p.a.map(()=>99); p.tag='Gabe'; }"), eng.includes('ctx.strokeStyle=p.purp?PURPC:TIERC[TIER(p.r)];')], [true, true, true]);
 { const pv=fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8');
   ok('head to head has a Gabe game: five Gabes, a 99 Legend defense, no draft, made only there', [pv.includes("['gabe','Gabe game']"), pv.includes("return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)];"), pv.includes("return Object.assign({},d,{r:99,a:[99,99,99,99]});"), pv.includes("if(rules.mode==='gabe'){")], [true, true, true, true]); }
+{ const rd=n=>fs.readFileSync(new URL('../public/season/'+n, import.meta.url), 'utf8'), pv=rd('pvp.js'), tr=rd('tour.js'), mt=rd('match.js'), ix=rd('index.html');
+  ok('head to head and tournaments have a Bank (12-18): the five tiers are spent one spot at a time, the defense spun as ever', [
+    pv.includes("['pack','One pack'],['bank','Bank'],['gabe','Gabe game']"), tr.includes("['pack','One pack'],['bank','Bank'],['gabe','Gabe game']"),
+    pv.includes("(R.mode==='pack'||R.mode==='bank')&&tot!==5?' disabled'"), tr.includes("ok=inv&&((R.mode!=='pack'&&R.mode!=='bank')||tot===5)"),
+    pv.includes("PVP_BANK={packs:tz}; PVP_FORCE=[null,null,null,null,null,rules.dst&&rules.dst!=='any'?rules.dst:null]"), pv.includes("(R.mode==='bank'?'Bank: ':'One pack: ')"),
+    mt.includes('&&DR.i<5&&') && mt.includes('return stageBank();'), mt.includes('function stageBank(){'), (pv.match(/PVP_FORCE=null; PVP_BANK=null;/g)||[]).length===5,
+    ix.includes('.pvb button:disabled .pk{opacity:.3;}'), ix.includes('.mu.pv .qs-seg[data-k=mode] button:last-child:nth-child(odd){grid-column:1/-1;}')], Array(11).fill(true)); }
 { const pv=fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8'), line=pv.slice(pv.indexOf('const pvpGone='), pv.indexOf('\n', pv.indexOf('const pvpGone=')));
   const gone=new Function('pvpFinSeen', line+' return pvpGone;')(x=>!!x.seen);
   ok('head to head (12-15): a declined invite leaves the list, at once for whoever declined and after one look for whoever sent it; everything still going, and a final not seen yet, stays',

@@ -52,6 +52,7 @@ function cardHTML(p){ const t=TIER(p), d=p.pos==='D/ST', L=ATTR[p.pos]||[], a=p.
     <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${k===lit?' class="hi-w"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em data-v="${v}">–</em><i><b data-v="${v}"></b></i></div>`; }).join('')}</div></div>`; }
 function stageSpin(){
   slotsHTML(); if(DR.i>=SLOTS.length) return stageRoster();
+  if(typeof PVP_BANK!=='undefined'&&PVP_BANK&&DR.i<5&&!(typeof RESPIN!=='undefined'&&RESPIN)&&PVP_BANK.packs.some(p=>p.at<0)) return stageBank();
   const pos=SLOTS[DR.i], land=(typeof PVP_FORCE!=='undefined'&&PVP_FORCE&&PVP_FORCE[DR.i])||roll(pos), N=64, AT=56, W=98, tiers=[];
   for(let i=0;i<N;i++) tiers.push(i===AT?land:roll(pos));
   const rsp=typeof RESPIN!=='undefined'&&RESPIN;
@@ -64,6 +65,13 @@ function stageSpin(){
     belt.style.transition='transform 5.2s cubic-bezier(.06,.72,.1,1)'; belt.style.transform=`translateX(${mid-44-AT*W+(Math.random()*30-15)}px)`;
     setTimeout(()=>{ if(gen!==DR.gen) return; const pk=belt.children[AT]; if(pk){ pk.classList.add('land'); PFX.burst(pk,land,land==='legend'?60:land==='gold'?44:26,{sp:200,up:120}); } setTimeout(()=>{ if(gen===DR.gen) stageOpen(pos,land); },700); },5500); });
 }
+/* THE BANK (head to head and tournaments, user 12-18): no spin at the five offensive spots. The whole bank is laid out,
+   the packs already spent dimmed under the spot they went to, and he taps one still in it; it opens as any pack does */
+function stageBank(){ const pos=SLOTS[DR.i], B=PVP_BANK, gen=DR.gen; let busy=false;
+  $('#stage').innerHTML=`<span class="q">${DR.i+1} of 6</span><span class="big">${pos}</span><span class="tag">Pick a pack from your bank</span>
+    <div class="pvb">${B.packs.map((p,k)=>`<button type="button" data-k="${k}"${p.at>=0?' disabled':''}>${packHTML(p.t)}<em>${p.at>=0?SLOTS[p.at]:''}</em></button>`).join('')}</div>`;
+  document.querySelectorAll('#stage .pvb button:not([disabled])').forEach(b=>b.addEventListener('click',()=>{ if(busy) return; busy=true; const p=B.packs[+b.dataset.k]; p.at=DR.i;
+    b.classList.add('on'); PFX.burst(b,p.t,p.t==='legend'?40:p.t==='gold'?30:18,{sp:160,up:80,life:.8}); setTimeout(()=>{ if(gen===DR.gen) stageOpen(pos,p.t); },420); })); }
 function stageOpen(pos,tier){
   $('#stage').innerHTML=`<span class="q">${pos==='D/ST'?(typeof dLabel==='function'?dLabel():'Defense'):pos} · ${tier} pack</span><div id="bp" class="t-${tier}"><div class="rays"></div>${packHTML(tier,true)}</div><span class="tag">Tap to open</span>`;
   const pk=$('#bp .pk'), good=tier==='gold'||tier==='legend', sp=good?setInterval(()=>PFX.rain(pk,tier,tier==='legend'?5:3),260):0, gen=DR.gen; DR.rain=sp;

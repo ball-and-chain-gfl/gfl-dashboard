@@ -105,9 +105,9 @@ async function pvpAppend(id,rec,known){ pvpOwe(id,true); let g=known?JSON.parse(
 /* head to head is its own mode: while a team is being built for it or a game of it is on, the season's labels, bench
    and share card stay out of it */
 function pvpActive(){ return !!PVP_BUILD||!!(typeof MATCH!=='undefined'&&MATCH&&MATCH.M&&MATCH.M.pvp); }
-function pvpCancelBuild(){ const bk=PVP_BUILD&&PVP_BUILD.back; PVP_BUILD=null; PVP_FORCE=null; DR.gen=(DR.gen||0)+1; try{ clearInterval(DR.rain); }catch(e){} if(bk) return bk(); pvpHub(); }
+function pvpCancelBuild(){ const bk=PVP_BUILD&&PVP_BUILD.back; PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; DR.gen=(DR.gen||0)+1; try{ clearInterval(DR.rain); }catch(e){} if(bk) return bk(); pvpHub(); }
 /* ═══ THE LIST ═══ */
-let PVP_BUILD=null, PVP_FORCE=null, PVP_BOX=null;
+let PVP_BUILD=null, PVP_FORCE=null, PVP_BANK=null, PVP_BOX=null;
 const pvpTeams=()=>{ const by={}; TEAMS.forEach(t=>{ const k=String(t.teamId); if(!by[k]||(t.first||0)>(by[k].first||0)) by[k]=t; });
   if(PVP_LEAGUE) return PVP_LEAGUE.filter(([k])=>k!==pvpTid()).map(([k,n,l])=>({tid:k,name:n||(by[k]&&by[k].name)||'Team '+k,logo:l||(by[k]&&by[k].logo)||null}));
   return Object.keys(by).filter(k=>k!==pvpTid()).map(k=>({tid:k,name:by[k].name,logo:by[k].logo||null})); };
@@ -130,8 +130,8 @@ async function pvpWatch(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return 
 /* leaving a game goes back where it came from: a tournament game to the tournament (user 12-01: the two are completely
    separate), anything else to the head-to-head list */
 function pvpLeave(doc){ pvpSpecEnd(); if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();
-  try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; return tourOpen(); }
-async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null;
+  try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; return tourOpen(); }
+async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null;
   screen('match'); const back=()=>{ DR.i=0; DR.got=[]; setupScreen(); };
   $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Head to head</b><button class="btn w" id="pv-new">New game</button></div><div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div></div>`;
   $('#pv-back').onclick=back; $('#pv-new').onclick=()=>pvpNew();
@@ -183,11 +183,11 @@ async function pvpNew(){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
       <span class="qs-l">Time</span>${seg('time',[['day','Day'],['dusk','Dusk'],['night','Night']])}
       <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['720','12 min'],['900','15 min']])}
       <span class="qs-l">Weather</span>${seg('wx',[['clear','Clear'],['rain','Rain'],['snow','Snow']])}
-      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['gabe','Gabe game']])}
+      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['bank','Bank'],['gabe','Gabe game']])}
       ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
-      ${R.mode==='pack'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
+      ${R.mode==='pack'||R.mode==='bank'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
       ${R.mode==='gabe'?'':`<span class="qs-l">Defense</span>${seg('dst',TI.map(t=>[t,TL[t]]))}`}
-      <button class="btn w" id="pv-go"${R.mode==='pack'&&tot!==5?' disabled':''}>${R.mode==='gabe'?'Send invite':'Build my team'}</button></div>`;
+      <button class="btn w" id="pv-go"${(R.mode==='pack'||R.mode==='bank')&&tot!==5?' disabled':''}>${R.mode==='gabe'?'Send invite':'Build my team'}</button></div>`;
     { const sc=$('#scr-match .mu.pv'); if(sc) sc.scrollTop=y0; if(window.scrollY!==wy0) window.scrollTo(0,wy0); }
     $('#pv-back').onclick=()=>pvpHub();
     document.querySelectorAll('.pv-o').forEach(b=>b.onclick=()=>{ const o=opps.find(x=>x.tid===b.dataset.o); if(o&&o.busy) return toastS('You already have a game going with '+o.name); R.opp=b.dataset.o; draw(); });
@@ -205,7 +205,11 @@ function toastS(s){ let t=document.getElementById('pv-toast'); if(!t){ t=documen
 
 /* ═══ BUILDING A TEAM UNDER THE INVITE'S RULES ═══
    spin: a spin at every spot; pos: each spot random or a set tier; pack: one pack of five with the tiers chosen, dealt to
-   random spots like the season pack, then the defense: a spin, at the tier the invite sets or any tier */
+   random spots like the season pack, then the defense: a spin, at the tier the invite sets or any tier.
+   bank (user 12-18): the same five tiers as one pack, but each manager spends them: "for each position, the player gets
+   to pick what tier they want that to be based on the bank given to them". At the QB, RB, WR, WR and TE in turn he picks
+   one of the packs still in his bank, opens it and picks from it as at any spot; that pack is gone from the bank. The
+   defense is spun as in every mode. Both managers (every entrant in a tournament) get the same bank. */
 /* ═══ THE GABE GAME (user 12-01) ═══
    Every offensive spot is Gabe Davis. The two WR spots are his real cards (2022 and 2023); the QB, RB and TE Gabes are made
    here and live only in a Gabe game: never in the pool, packs, seasons or quick games. Every Gabe is 99 in all four and
@@ -218,11 +222,13 @@ function gabeFive(){ const W=POOL.filter(isPurp).sort((a,b)=>a.season-b.season),
   return [mk('QB',2023),mk('RB',2023),w1,w2,mk('TE',2022)]; }
 function gabeD(){ const L=DEFS.filter(d=>TIER(d.r,1)==='legend'), d=L[Math.floor(Math.random()*L.length)]||DEFS[0]; return Object.assign({},d,{r:99,a:[99,99,99,99]}); }
 function pvpBuild(rules,done,back){ QUICK=false; SETUP=null;
-  if(rules.mode==='gabe'){ PVP_BUILD=null; PVP_FORCE=null; const five=gabeFive(), d=gabeD(); DR.i=6; DR.got=[...five,d];
+  if(rules.mode==='gabe'){ PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; const five=gabeFive(), d=gabeD(); DR.i=6; DR.got=[...five,d];
     return done({five:five.map(slim),dst:{id:d.id,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}}); } PVP_BUILD={rules,done,back}; DR.i=0; DR.got=[];
   if(rules.mode==='pack'){ const tz=[]; Object.entries(rules.pack).forEach(([t,n])=>{ for(let i=0;i<n;i++) tz.push(t); }); PVP_FORCE=[null,null,null,null,null,rules.dst&&rules.dst!=='any'?rules.dst:null]; return seasonPack(tz.sort(()=>Math.random()-.5)); }
+  if(rules.mode==='bank'){ const tz=[]; ['legend','gold','silver','bronze'].forEach(t=>{ for(let i=0;i<((rules.pack||{})[t]||0);i++) tz.push({t,at:-1}); });
+    PVP_BANK={packs:tz}; PVP_FORCE=[null,null,null,null,null,rules.dst&&rules.dst!=='any'?rules.dst:null]; screen('draft'); return stageSpin(); }
   const dz=rules.dst||rules.pos[5]||'any'; PVP_FORCE=(rules.mode==='pos'?rules.pos.slice(0,5):[0,0,0,0,0].map(()=>'any')).concat(dz).map(t=>t==='any'?null:t); screen('draft'); stageSpin(); }
-function pvpBuilt(){ const b=PVP_BUILD; PVP_BUILD=null; PVP_FORCE=null; const got=DR.got.slice(0,6);
+function pvpBuilt(){ const b=PVP_BUILD; PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; const got=DR.got.slice(0,6);
   b.done({five:got.slice(0,5).map(slim),dst:got[5]&&{id:got[5].id,n:got[5].n,pos:'D/ST',season:got[5].season,r:got[5].r,a:got[5].a}}); }
 
 const pvpFinKey=id=>'gfl-pvp-fin-'+PVP_NS+'-'+id;
@@ -236,7 +242,7 @@ function pvpMarkSeen(g){ if(!g||g.status!=='done') return; try{ localStorage.set
 /* ═══ ACCEPT, DECLINE, PLAY ═══ */
 /* THE TERMS: an invite shows everything the other manager set before you take it */
 function pvpTermsHTML(g){ const R=g.rules||{}, TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
-  const team=R.mode==='gabe'?'Gabe game: five Gabe Davises':R.mode==='pack'?'One pack: '+['legend','gold','silver','bronze'].filter(t=>(R.pack||{})[t]).map(t=>R.pack[t]+' '+TL[t]).join(', ')
+  const team=R.mode==='gabe'?'Gabe game: five Gabe Davises':R.mode==='pack'||R.mode==='bank'?(R.mode==='bank'?'Bank: ':'One pack: ')+['legend','gold','silver','bronze'].filter(t=>(R.pack||{})[t]).map(t=>R.pack[t]+' '+TL[t]).join(', ')
     :R.mode==='pos'?'Pick per spot':'Spin every spot';
   const spots=R.mode==='pos'?`<div class="pv-terms">${SLOTS.slice(0,5).map((s,i)=>`<div><span>${s}</span><b>${TL[(R.pos||[])[i]||'any']}</b></div>`).join('')}</div>`:'';
   const row=(l,v)=>`<div><span>${l}</span><b>${v}</b></div>`;

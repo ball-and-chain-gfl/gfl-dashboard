@@ -315,7 +315,7 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
   const all=[pvpMe(),...pvpTeams()], TI=['any','bronze','silver','gold','legend'], TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
   const seg=(k,opts)=>`<div class="qs-seg" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="${R[k]===v?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const draw=()=>{ const auto=R.size==='auto', n=auto?T_AUTO_MAX:+R.size; R.invited=R.invited.filter(t=>all.some(o=>o.tid===t));
-    const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), inv=auto||R.invite==='open'||R.invited.length===n, ok=inv&&(R.mode!=='pack'||tot===5);
+    const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), inv=auto||R.invite==='open'||R.invited.length===n, ok=inv&&((R.mode!=='pack'&&R.mode!=='bank')||tot===5);
     const sc0=$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0;
     $('#scr-match').innerHTML=`<div class="mu pv tr-new"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Tournament</b><span></span></div>
       <span class="qs-l">Participants</span>${seg('size',[['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['10','10'],['12','12'],['auto','Auto']])}
@@ -324,9 +324,9 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
       <span class="qs-l">Seeding</span>${seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])}
       <span class="qs-l">Winnings</span><label class="tr-prize-in"><span>$</span><input type="number" id="tr-prize" min="0" max="10000" step="5" inputmode="numeric" value="${esc(R.prize)}"><em>GFL Bucks</em></label>
       <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['720','12 min'],['900','15 min']])}
-      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['gabe','Gabe game']])}
+      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['bank','Bank'],['gabe','Gabe game']])}
       ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
-      ${R.mode==='pack'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
+      ${R.mode==='pack'||R.mode==='bank'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
       ${R.mode==='gabe'?'':`<span class="qs-l">Defense</span>${seg('dst',TI.map(t=>[t,TL[t]]))}`}
       <button class="btn w" id="tr-go"${ok?'':' disabled'}>Start tournament</button></div>`;
     { const sc=$('#scr-match .mu.pv'); if(sc) sc.scrollTop=y0; }

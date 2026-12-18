@@ -100,6 +100,11 @@
   .belt .pk.land{animation:land .7s ease-out;box-shadow:0 0 26px 0 var(--tc);z-index:1;}
   @keyframes land{0%{transform:scale(1)}30%{transform:scale(1.12)}100%{transform:scale(1.06)}}
   .pfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;}
+  /* the bank (head to head, user 12-18): every pack of it in one row, the spent ones dimmed with the spot they went to */
+  .pvb{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%;}
+  .pvb button{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;color:inherit;}
+  .pvb .pk{width:58px;height:84px;transition:transform .2s;} .pvb button.on .pk{transform:translateY(-6px) scale(1.06);}
+  .pvb button:disabled{cursor:default;} .pvb button:disabled .pk{opacity:.3;} .pvb em{font:600 10px/1 var(--sans);font-style:normal;letter-spacing:.08em;color:var(--text3);min-height:10px;}
   .dnote{font:500 10.5px/1.4 var(--mono);letter-spacing:.04em;color:var(--sky);text-align:center;max-width:260px;padding:6px 10px;border:1px solid color-mix(in srgb,var(--sky) 45%,transparent);background:color-mix(in srgb,var(--sky) 8%,transparent);}
   .four{display:grid;grid-template-columns:repeat(2,148px);gap:10px;}
   .cd{height:244px;border:1px solid var(--tc);background:var(--l1);display:flex;flex-direction:column;overflow:hidden;position:relative;cursor:pointer;opacity:0;transform:translateY(16px) rotateY(85deg) scale(.92);transition:opacity .3s,transform .45s cubic-bezier(.2,.9,.3,1.3);}
@@ -110,7 +115,7 @@
   /* Your games: its own yellow-edged panel, set well apart from the bracket below it (user 12-03) */
   .tr-yours{background:rgba(240,206,38,.07);box-shadow:inset 0 0 0 1.5px rgba(240,206,38,.45);clip-path:var(--notch2);padding:12px 12px 14px;margin:10px 0 22px;}
   .tr-yours .sh{margin-top:0;margin-bottom:10px;} .tr-yours .pv-g{background:var(--p2);}
-  .mu.pv .qs-seg[data-k=qlen]{grid-template-columns:repeat(3,minmax(0,1fr));} .mu.pv .qs-seg[data-k=mode]{grid-template-columns:repeat(2,minmax(0,1fr));}   /* Teams: four choices as a 2x2 (user 12-01) */ .mu.pv .qs-seg[data-k=qlen] button{padding-left:2px;padding-right:2px;white-space:nowrap;}
+  .mu.pv .qs-seg[data-k=qlen]{grid-template-columns:repeat(3,minmax(0,1fr));} .mu.pv .qs-seg[data-k=mode]{grid-template-columns:repeat(2,minmax(0,1fr));} .mu.pv .qs-seg[data-k=mode] button:last-child:nth-child(odd){grid-column:1/-1;}   /* (12-18) Bank makes five: the Gabe game takes the last row */   /* Teams: four choices as a 2x2 (user 12-01) */ .mu.pv .qs-seg[data-k=qlen] button{padding-left:2px;padding-right:2px;white-space:nowrap;}
   .pv-terms{display:flex;flex-direction:column;gap:2px;}
   .pv-terms>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:var(--p2);padding:10px 12px;clip-path:var(--notch2);}
   .pv-terms span{font:700 11px/1.2 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--text3);}
