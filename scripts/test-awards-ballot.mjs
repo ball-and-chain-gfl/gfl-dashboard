@@ -306,16 +306,18 @@ head('one write');
 ok('one profile write in the file', (src.match(/gflPatchProfile\(/g) || []).length, 1);
 ok('and it is only the ballot', /gflPatchProfile\(_me\.k1,obj\)/.test(src), true);
 
-// A FIRST LOOK (user, 12-17): BFT and the Tinglers see it, signed in; nobody can send a ballot yet
-head('first look: two teams, no ballots');
+// A FIRST LOOK (user, 12-17): BFT and the Tinglers see it, signed in; nobody can send a ballot yet.
+// The Mulligans too from 12-18 ("push the ballots live for the mulligans as well")
+head('first look: three teams, no ballots');
 const CFGSRC = fs.readFileSync('public/config.js', 'utf8');
-ok('config: BFT (10) and the Tinglers (8) only, casting off', /awardsBallot: \{ on: true, open: true, results: false, teams: \[10, 8\], cast: false \}/.test(CFGSRC), true);
+ok('config: BFT (10), the Tinglers (8) and the Mulligans (2) only, casting off', /awardsBallot: \{ on: true, open: true, results: false, teams: \[10, 8, 2\], cast: false \}/.test(CFGSRC), true);
 const gateSrc = (src.match(/const canSee=\(\)=>\{[\s\S]*?\};\nconst canCast=\(\)=>cfg\(\)\.cast!==false;/) || [''])[0];
 const gate = (conf, me) => new Function('cfg', '_me', gateSrc + '\nreturn [canSee(), canCast()];')(() => conf, me);
-const FL = { teams: [10, 8], cast: false };
+const FL = { teams: [10, 8, 2], cast: false };
 ok('signed in as BFT: sees it, cannot cast', gate(FL, { teamId: '10' }), [true, false]);
 ok('signed in as the Tinglers: sees it, cannot cast', gate(FL, { teamId: 8 }), [true, false]);
-ok('every other team: hidden', [1, 2, 3, 4, 5, 6, 7, 9, 11, 12].map(t => gate(FL, { teamId: String(t) })[0]), Array(10).fill(false));
+ok('signed in as the Mulligans: sees it, cannot cast', gate(FL, { teamId: '2' }), [true, false]);
+ok('every other team: hidden', [1, 3, 4, 5, 6, 7, 9, 11, 12].map(t => gate(FL, { teamId: String(t) })[0]), Array(9).fill(false));
 ok('signed out: hidden', gate(FL, null), [false, false]);
 ok('with no team list and casting on, everyone again', gate({}, null), [true, true]);
 ok('hidden means the section is hidden', /sec\.hidden=!cfg\(\)\.on\|\|!canSee\(\); if\(sec\.hidden\) return;/.test(src), true);

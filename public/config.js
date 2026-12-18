@@ -397,7 +397,7 @@ window.GFL_CONFIG = {
      teams: only these team ids see the section, signed in; leave it out and
      everyone does. cast: false lets them look and pick but not send a ballot.
      12-17: a first look for BFT (10) and the Tinglers (8), no ballots yet. */
-  awardsBallot: { on: true, open: true, results: false, teams: [10, 8], cast: false },
+  awardsBallot: { on: true, open: true, results: false, teams: [10, 8, 2], cast: false },
 
   punishment: {
     /* WEEK AND NAME ARE OVERRIDES, AND THEY ARE OFF. The week being played
