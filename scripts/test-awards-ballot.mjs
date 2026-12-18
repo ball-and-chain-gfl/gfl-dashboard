@@ -131,7 +131,7 @@ ok('coach of the year: no adds-and-trades line', coy.n.every(n => n.f.every(f =>
 ok('coach of the year: the best trade goes in after points for', /f=\[f\[0\],f\[1\],bestTrade\(n\.t\)\]/.test(src), true);
 ok('coach of the year: drawn in Coaching Metric order, the listed order (points for) until the scores are in (12-18)', [/\(a\.coach\?coachOrder\(a\.n\):a\.n\)\.map\(/.test(src), /return list\.slice\(\)\.sort\(\(x,y\)=>Number\(S\[y\.t\]\)-Number\(S\[x\.t\]\)\)/.test(src), /if\(!list\.every\(n=>S\[n\.t\]!=null/.test(src)], [true, true, true]);
 ok('coach of the year: the strip has the Metric and all four parts, C1 points for first (12-18)', /\['Coaching Metric',rk\(sc\)\],\['Points For',rk\(part\('c1'\)\)\],\['Trade ROI',rk\(part\('c2'\)\)\],\['Waiver ROI',rk\(part\('c3'\)\)\],\['Lineup IQ',rk\(part\('c4'\)\)\]/.test(src), true);
-ok('coach of the year: every Coaching Metric place shows, in green', [/r\.cells\.filter/.test(src), /const top=r\.cells;/.test(src), /<b class="awb-up">\$\{ord\(k\)\}<\/b>/.test(src)], [false, true, true]);
+ok('coach of the year: every Coaching Metric place shows, in green: the four parts in the strip, the Metric in a green tag hanging under them (12-18)', [/r\.cells\.filter/.test(src), /const \[cm,\.\.\.parts\]=r\.cells;/.test(src), /<b class="awb-up">\$\{ord\(k\)\}<\/b>/.test(src), /<div class="awb-cmtag"><small>\$\{cm\[0\]\}<\/small><b>\$\{ord\(cm\[1\]\)\}<\/b><\/div>/.test(src)], [false, true, true, true]);
 
 // if they had played everyone every week: Wrapped's own record and place
 const evLine = t => { const x = W.WX[t]; return `${x.evw}-${x.evl} playing everyone every week${x.evr === 1 || x.evr === Object.keys(T).length ? '' : ', ' + ordN(x.evr)}`; };   // first and last carry a tag

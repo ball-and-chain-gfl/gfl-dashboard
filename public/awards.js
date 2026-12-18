@@ -222,11 +222,14 @@ function nomFacts(a,n){
   if(a.coach){ f=[f[0],f[1],bestTrade(n.t)].concat(f.slice(2)).filter(Boolean); }
   return f.map(factHTML).join('')+(n.notes||[]).map(x=>`<div class="awb-f awb-note"><i class="fa ${x[1]||'fa-circle-info'}" aria-hidden="true"></i><span>${esc(x[0])}</span>${srcHTML(own(x[2]))}</div>`).join('');
 }
-/* every Coaching Metric place, in green like every figure on this award (user, 12-17: all of them, not only the top three) */
+/* every Coaching Metric place, in green like every figure on this award (user, 12-17: all of them, not only the top three).
+   The four parts sit in the strip; the Metric itself hangs under them in a green tag the width of the four, the way the
+   New Video bar hangs under the nav (user, 12-18: "a tag that spans all 4 ... dont make it orange tho"). */
 function strip(teamId){
   const r=coachRanks(teamId); if(!r) return '';
-  const top=r.cells;
-  return `<div class="awb-strip" style="--n:${top.length}">${top.map(([l,k])=>`<div><small>${l}</small><b class="awb-up">${ord(k)}</b></div>`).join('')}${srcHTML('cm')}</div>`;
+  const [cm,...parts]=r.cells;
+  return `<div class="awb-cmw"><div class="awb-strip" style="--n:${parts.length}">${parts.map(([l,k])=>`<div><small>${l}</small><b class="awb-up">${ord(k)}</b></div>`).join('')}${srcHTML('cm')}</div>`+
+    `<div class="awb-cmtag"><small>${cm[0]}</small><b>${ord(cm[1])}</b></div></div>`;
 }
 
 const medal=(k,sm)=>`<div class="awb-med${sm?' awb-med-sm':''}">${emblem(k)}</div>`;
