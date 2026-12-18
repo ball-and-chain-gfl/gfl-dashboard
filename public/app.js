@@ -1735,7 +1735,14 @@ function c4Score(season,teams,c4,detail,liq,lines){
   if(season==null||Number(season)<C4_FROM||!liq) return;
   const rows=teams.map(t=>({t,d:liq[t.id]})).filter(x=>x.d&&x.d.decisions>0);
   if(!rows.length||!rows.every(x=>Array.isArray(x.d.gone)&&Array.isArray(x.d.gaps))) return;
-  const all=rows.flatMap(x=>x.d.gaps).map(g=>[-Math.abs(Number(g[0])),Number(g[2])||0]), Q=5;
+  /* ── HOW CLOSE, BY POSITION (user 12-18) ─────────────────────────────────
+     A call's closeness is its gap on that spot's own odds curve (g[3], api/
+     espn.js liqCurves): a defense 1.3 behind has the odds of a quarterback 4
+     behind, so the same points are a close call at one spot and a clear one
+     at another. Calls past the league's line never get here (liqLine). A
+     season without it (archived before) is grouped on points, as it was. */
+  const byPos=rows.every(x=>x.d.gaps.every(g=>g.length>3&&g[3]!=null)), at=g=>Number(byPos?g[3]:g[0]);
+  const all=rows.flatMap(x=>x.d.gaps).map(g=>[-Math.abs(at(g)),Number(g[2])||0]), Q=5;
   const sorted=all.map(g=>g[0]).sort((a,b)=>a-b), edges=[1,2,3,4].map(k=>sorted[Math.floor(sorted.length*k/Q)]);
   const grp=g=>edges.filter(e=>-Math.abs(Number(g))>=e).length;
   const n=new Array(Q).fill(0), sum=new Array(Q).fill(0);
@@ -1744,11 +1751,11 @@ function c4Score(season,teams,c4,detail,liq,lines){
   const inCalls=sum.reduce((a,b)=>a+b,0), scale=inCalls>0?rows.reduce((s,x)=>s+costOf(x.d),0)/inCalls:1;
   const usual=sum.map((v,k)=>n[k]?v/n[k]*scale:0);
   rows.forEach(({t,d})=>{
-    const u=d.gaps.reduce((s,g)=>s+usual[grp(g[0])],0), out=d.gone.reduce((s,g)=>s+liqGonePts(g,lines),0), cost=costOf(d)+out;
+    const u=d.gaps.reduce((s,g)=>s+usual[grp(at(g))],0), out=d.gone.reduce((s,g)=>s+liqGonePts(g,lines),0), cost=costOf(d)+out;
     c4[t.id]=(u-cost)/10;
     if(detail[t.id]) detail[t.id].c4Detail={usual:u,cost,out};
   });
-  teams.forEach(t=>{ if(detail[t.id]) detail[t.id].c4League={groups:{edges,usual,n}}; });
+  teams.forEach(t=>{ if(detail[t.id]) detail[t.id].c4League={groups:{edges,usual,n,byPos}}; });
 }
 async function computeCoaching(teams, transactions, weeklyData, season){
   const leagueAvgPF=teams.reduce((s,t)=>s+t.pf,0)/(teams.length||1);
@@ -2811,6 +2818,7 @@ function renderC3Ratio(el,t,bd,opts,rank){
 // held another eligible option.
 let _liq={};                 // season -> { teamId: {weeks,decisions,correct,missed} }
 let _liqLoading={};
+let _liqLine={};              // season -> { pct, pts: {slot: points} }: past it, not a call (api/espn.js liqLine)
 function liqOf(teamId){ const d=_liq[getSeason()]; return d?d[teamId]:null; }
 /* Takes an optional season. Without one it follows the nav year, which is
    what every existing caller wants; the sportsbook passes the season it is
@@ -2819,9 +2827,9 @@ function loadLineupIQ(want){
   const season=want||getSeason();
   if(_liq[season]) return Promise.resolve(_liq[season]);
   if(_liqLoading[season]) return _liqLoading[season];
-  /* v=5: the 2026 lineup rules, with what each miss cost and the spots nobody could score in (api/espn.js, type=lineupiq) */
-  _liqLoading[season]=histJSON('lineupiq',season,`${BASE}?type=lineupiq&seasonId=${season}&v=5`)
-    .then(d=>{ _liq[season]=(d&&d.teams)||{}; })
+  /* v=9: the 2026 lineup rules -- one call per bench man against the perfect lineup, each spot's own odds, the league's line (api/espn.js, type=lineupiq) */
+  _liqLoading[season]=histJSON('lineupiq',season,`${BASE}?type=lineupiq&seasonId=${season}&v=9`)
+    .then(d=>{ _liq[season]=(d&&d.teams)||{}; _liqLine[season]=(d&&d.line)||null; })
     .catch(()=>{ _liq[season]={}; })
     .then(()=>{ _liqLoading[season]=false;
       if(getSeason()===season){
@@ -2843,10 +2851,17 @@ function renderLineupIQ(){
   /* the season's C4, when the Coaching Metric on screen is this season's and has one */
   const c4lg=String(_cmBreakdownSeason)===String(season)?(Object.values(_cmBreakdown||{}).find(b=>b&&b.detail&&b.detail.c4League)||{detail:{}}).detail.c4League:null;
   if(_liqTeam==null||!_teams.some(t=>t.id===Number(_liqTeam))) _liqTeam=roiDefaultTeam();   // the row the table picks out
-  const key=scKey(c4lg?[['Right','Start/sit calls you got right. Each costs 0 and adds to C4'],['Usual','Points an average team would lose on your calls'],['Cost','Points missed × the chance he’d outscore your starter'],
-      ['C4','Usual minus Cost, ÷ 10'],['Out, bye, empty','Always a wrong call, at full cost']]
+  const key=scKey(c4lg?[['Right','Bench players who could have played and rightly sat. One call each, graded by the perfect lineup'],['Usual','Points an average team would lose on calls this close at that position'],['Cost','Points missed × the chance he’d outscore your starter'],
+      ['C4','Usual minus Cost, ÷ 10'],['Out, bye, empty','Always a wrong call, at full cost'],...liqLineKey(season)]
     :[['Lineup IQ','Start/sit calls you got right'],['Missed pts','Points left on your bench']]);
   el.innerHTML=key+(c4lg?liqTableHTML(rows):liqListHTML(rows))+(Number(season)>=C4_FROM?liqCallsHTML(season,c4lg):'');
+}
+/* Past the league's line it is not a call: the bench man had less chance than
+   the boldest start anyone made against the projections, in points per spot. */
+function liqLineKey(season){
+  const L=_liqLine[season]; if(!L||!L.pts) return [];
+  const at=[[0,'QB'],[2,'RB'],[4,'WR'],[6,'TE'],[23,'FLEX'],[16,'D/ST'],[17,'K']].filter(([sl])=>L.pts[sl]!=null).map(([sl,n])=>`${n} ${L.pts[sl]}`);
+  return [['Not a call',`Bench man under ${Math.round(L.pct)}% to outscore him, the boldest start anyone made. Starter ahead by: ${at.join(', ')}`]];
 }
 /* 2026 on: calls right, then C4's two parts. Colours grade a team against the
    rest of the league the way the draft page and the team profiles grade theirs:
@@ -2896,6 +2911,10 @@ function liqListHTML(rows){
    seasons were graded by other rules and have no calls to show. */
 let _liqTeam=null, _liqCalls={}, _liqOpen={};
 /* a week's row opens onto its calls in place: no redraw, so nothing jumps */
+/* a week's calls open its perfect lineup, and close it (see liqCallsHTML) */
+const _liqPL={};
+function liqPL(tr,k,w){ const tb=tr.closest('tbody'); if(!tb) return;
+  const on=tb.classList.toggle('pl'), s=_liqPL[k]||(_liqPL[k]=new Set()); on?s.add(w):s.delete(w); }
 function liqWk(tr,k,w){
   const on=tr.parentNode.classList.toggle('open');
   const s=_liqOpen[k]||(_liqOpen[k]=new Set()); on?s.add(w):s.delete(w);
@@ -2904,7 +2923,7 @@ const LIQ_SLOT={0:'QB',1:'QB',2:'RB',3:'RB/WR',4:'WR',5:'WR/TE',6:'TE',7:'OP',16
 function liqCallsLoad(season,team){
   const k=season+':'+team; if(_liqCalls[k]) return;
   _liqCalls[k]='loading';
-  fetch(`${BASE}?type=lineupiq&seasonId=${season}&v=5&calls=${team}`).then(r=>r.ok?r.json():null).catch(()=>null)
+  fetch(`${BASE}?type=lineupiq&seasonId=${season}&v=9&calls=${team}`).then(r=>r.ok?r.json():null).catch(()=>null)
     .then(d=>{ _liqCalls[k]=d&&Array.isArray(d.weeks)?d:'error';
       if(getSeason()===season&&String(_liqTeam)===String(team)&&document.getElementById('stats-liq')){ renderLineupIQ(); if(_liqShow){ _liqShow=false; roiShow('stats-liq'); } } });
 }
@@ -2933,19 +2952,41 @@ function liqCallsHTML(season,lg){
     const G=lg&&lg.groups&&Array.isArray(lg.groups.usual)?lg.groups:null, lines=c3LinesFor(season);
     const cd=((_cmBreakdown[t.id]||{}).detail||{}).c4Detail||null, c4v=(_cmBreakdown[t.id]||{}).c4;
     const tot=(_liq[season]||{})[t.id]||null, ok=!!(G&&cd);
-    const usual=c=>c.gone||c.two||c.ex||!G?0:G.usual[G.edges.filter(e=>-Math.abs(Number(c.g))>=e).length];
+    const usual=c=>c.gone||c.two||c.ex||!G?0:G.usual[G.edges.filter(e=>-Math.abs(Number(G.byPos&&c.d!=null?c.d:c.g))>=e).length];
     const costOf=(w,c)=>c.ex?0:c.gone?liqGonePts([w.w,c.gone,c.b?c.b[1]:null],lines):Number(c.c)||0;
     const net=(w,c)=>(usual(c)-costOf(w,c))/10;
-    const EX={hurt:'hurt after lineups locked',late:'ruled out too late to swap',won:'game already won'};
+    const EX={hurt:'hurt after lineups locked',late:'ruled out too late to swap',won:'game already won',far:'too far apart to be a call'};
+    /* ── TAP A WEEK: THE PERFECT LINEUP (user 12-18) ──────────────────────────
+       Tap any of a week's calls and the week shows the best lineup it could have
+       set, spot by spot: + who should have played, − who he played instead, and
+       under it the bench men who rightly sat. Chance is the bench man's of
+       outscoring the starter on that spot's odds, grey under the league's line. */
+    const pct=d=>d==null?null:Math.round(100/(1+Math.exp(-Number(d))));
+    const bestHTML=w=>{ if(!Array.isArray(w.lineup)||!w.lineup.length) return '';
+      const callOf=pid=>w.calls.find(c=>c.b&&c.b[0]===pid), ch=c=>c&&!c.gone?pct(c.d):null;
+      const who=x=>x?`<span class="lc-full">${nm(x[0])}</span><span class="lc-short">${scShort(nm(x[0]))}</span>`:'Empty';
+      const line=(sl,x,cls,sign,c)=>`<div class="lb-r ${cls}"><span class="lc-sl">${sl}</span><span class="lb-n">${sign?`<i>${sign}</i>`:''}${who(x)}</span><span>${x?Number(x[2]).toFixed(1):''}</span><span class="lb-p">${x?p1(x[1]):''}</span><span class="lb-c">${c==null?'':c+'%'}</span></div>`;
+      const rows=w.lineup.map(([sl,st,b])=>{ const S=LIQ_SLOT[sl]||'';
+        if(st&&b&&st[0]===b[0]) return line(S,st,'','',null);
+        const c=b&&callOf(b[0]), hit=!!(c&&!c.ex&&!c.ok);   // a miss he is charged for, not one that was not his fault
+        return line(S,b,hit?'lb-in':'lb-x','+',ch(c))+line('',st,hit?'lb-out':'lb-x','−',null); }).join('');
+      const sat=w.calls.filter(c=>c.b&&c.ok).sort((a,b)=>(b.d??-99)-(a.d??-99));   // rightly sat, past the line or not
+      const left=(Number(w.opt)||0)-(Number(w.act)||0);
+      return `<tr class="lc-plrow" onclick="liqPL(this,'${k}',${w.w})"><td colspan="5"><i class="fa fa-chevron-right lc-chev"></i>Perfect lineup${left>0.04?`<b>−${p1(left)}</b>`:''}</td></tr>
+        <tr class="lc-best"><td colspan="5"><div class="lb-r lb-h"><span></span><span></span><span>Proj</span><span>Pts</span><span>Chance</span></div>${rows}
+        ${sat.length?`<div class="lb-r lb-h lb-sub"><span></span><span>Bench</span></div>${sat.map(c=>line('',c.b,c.ex?'lb-far':'','',ch(c))).join('')}`:''}</td></tr>`; };
     const c4c=v=>`<td class="lc-c4" style="color:${ok?col(v):'var(--text3)'}">${ok?s2(v):'—'}</td>`, none='<span class="lc-of">—</span>';
     const callRow=(w,c)=>{ const cost=costOf(w,c), miss=c.b&&c.s?c.b[1]-c.s[1]:0;
       const lead=(i,m)=>`<div class="lc-row"><span class="lc-sl">${LIQ_SLOT[c.sl]||'—'}</span><span class="lc-ic"><i class="fa ${i}"></i></span>${m}`;
-      if(c.ex) return `<tr class="lc-call lc-ex"><td colspan="5">${lead('fa-minus',man(c.s,''))}<span class="lc-p"><span class="lc-n">Not counted: ${EX[c.ex]||''}</span></span></div></td></tr>`;
+      const tap=Array.isArray(w.lineup)&&w.lineup.length?` lc-tap" onclick="liqPL(this,'${k}',${w.w})`:'';
+      /* past the league's line: who against whom, and his chance */
+      if(c.ex==='far') return `<tr class="lc-call lc-ex${tap}"><td colspan="5">${lead('fa-minus',man(c.s,''))}${man(c.b,'lc-alt','over')}</div><i>Not a call: ${pct(c.d)}%, under ${Math.round((_liqLine[season]||{}).pct||0)}%</i></td></tr>`;
+      if(c.ex) return `<tr class="lc-call lc-ex${tap}"><td colspan="5">${lead('fa-minus',man(c.s,''))}<span class="lc-p"><span class="lc-n">Not counted: ${EX[c.ex]||''}</span></span></div></td></tr>`;
       /* nobody better on the bench: set beside what a waiver pickup scored */
       const line=c.gone&&!(c.b&&c.b[1]>=cost), pos=c.s?String(C3_POS[c.gone&&c.gone[0]]||'').replace('DST','D/ST'):LIQ_SLOT[c.sl]||'';
       const other=line?`<span class="lc-p lc-good"><em>vs</em><span class="lc-n">Waiver ${pos}</span><b class="lc-pts">${p1(cost)}</b></span>`:c.b?man(c.b,c.ok?'lc-alt':'lc-good',c.ok?'over':'sat'):'';
-      const why=c.gone?(c.s?'out':'empty'):c.two?'two moves':miss>0?`${p1(miss)} × ${Math.round(cost/miss*100)}%`:'';
-      return `<tr class="lc-call ${c.ok?'lc-ok':'lc-no'}"><td colspan="2">${lead(c.ok?'fa-check':'fa-xmark',man(c.s,c.ok?'':'lc-bad'))}${other}</div></td>
+      const why=c.gone?(c.s?'out':'empty'):c.two||c.mv?'two moves':miss>0?`${p1(miss)} × ${Math.round(cost/miss*100)}%`:'';
+      return `<tr class="lc-call ${c.ok?'lc-ok':'lc-no'}${tap}"><td colspan="2">${lead(c.ok?'fa-check':'fa-xmark',man(c.s,c.ok?'':'lc-bad'))}${other}</div></td>
         <td>${ok&&!c.gone&&!c.two?p1(usual(c)):none}</td><td>${c.ok?none:`${p1(cost)}${why?`<i>${why}</i>`:''}`}</td>${c4c(net(w,c))}</tr>`; };
     /* what cost him most first, then the ones he got right, then what never counted */
     const rank=c=>c.ex?2:c.ok?1:0;
@@ -2957,9 +2998,9 @@ function liqCallsHTML(season,lg){
         <thead><tr><th class="l"><span class="lc-full">Week</span><span class="lc-short">Wk</span></th><th>Right</th><th>Usual</th><th>Cost</th><th>C4</th></tr></thead>
         <tbody><tr class="lc-tot"><td class="l">Season</td><td>${tot?`${tot.correct}<span class="lc-of">/${tot.decisions}</span>`:'—'}</td><td>${ok?p1(cd.usual):'—'}</td><td>${ok?p1(cd.cost):'—'}</td>${c4c(c4v)}</tr></tbody>
         ${wks.map(w=>{ const l=w.calls.filter(c=>!c.ex&&!c.two), us=sum(w,usual), co=sum(w,c=>costOf(w,c));
-          return `<tbody class="lc-w${open.has(w.w)?' open':''}">
+          return `<tbody class="lc-w${open.has(w.w)?' open':''}${(_liqPL[k]||new Set()).has(w.w)?' pl':''}">
             <tr class="lc-wkrow" onclick="liqWk(this,'${k}',${w.w})"><td class="l"><i class="fa fa-chevron-right lc-chev"></i>${w.w}</td><td>${l.filter(c=>c.ok).length}<span class="lc-of">/${l.length}</span></td><td>${ok?p1(us):'—'}</td><td>${p1(co)}</td>${c4c((us-co)/10)}</tr>
-            ${w.calls.length?inOrder(w).map(c=>callRow(w,c)).join(''):'<tr class="lc-call"><td colspan="5"><div class="brk-empty">No calls this week</div></td></tr>'}</tbody>`; }).join('')}
+            ${w.calls.length?inOrder(w).map(c=>callRow(w,c)).join(''):'<tr class="lc-call"><td colspan="5"><div class="brk-empty">No calls this week</div></td></tr>'}${bestHTML(w)}</tbody>`; }).join('')}
       </table>`;
   }
   return `<div class="picker-bar liq-pick" style="padding:18px 2px 14px">

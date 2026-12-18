@@ -6974,6 +6974,31 @@
     .lc-call td{padding:6px;border-top:1px solid rgba(255,255,255,0.05);background:rgba(0,0,0,0.22);}
     .lc-call td:first-child{text-align:left;}
     .lc-call td>i{display:block;font-style:normal;font-size:10.5px;line-height:1.2;color:var(--text3);}
+    /* tap a week's calls: its perfect lineup (user 12-18) */
+    .lc-tap{cursor:pointer;}
+    .lc-tap:hover td{background:rgba(255,255,255,0.03);}
+    .lc-plrow,.lc-best{display:none;}
+    .lc-w.open .lc-plrow{display:table-row;cursor:pointer;}
+    .lc-w.open.pl .lc-best{display:table-row;}
+    .lc-w.open:not(.pl) .lc-plrow .lc-chev{transform:none;}
+    .lc-tab .lc-plrow td{text-align:left;font-family:'Inter',sans-serif;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text3);padding:9px 6px;background:rgba(0,0,0,0.22);border-top:1px solid rgba(255,255,255,0.05);}
+    .lc-plrow b{float:right;color:var(--red);font-size:12px;letter-spacing:0;}
+    .lc-tab .lc-best td{padding:2px 8px 12px;text-align:left;white-space:normal;background:rgba(0,0,0,0.34);border-top:0;}
+    .lb-r{display:grid;grid-template-columns:40px minmax(0,1fr) 44px 44px 50px;gap:6px;align-items:baseline;padding:3px 0;font-size:12.5px;color:var(--text2);font-variant-numeric:tabular-nums;}
+    .lb-r>span:nth-child(n+3){text-align:right;}
+    .lb-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .lb-n i{font-style:normal;font-weight:700;display:inline-block;width:11px;}
+    .lb-h{font-family:'Inter',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text3);padding:6px 0 2px;}
+    .lb-sub{border-top:1px solid rgba(255,255,255,0.07);margin-top:6px;padding-top:8px;}
+    .lb-in .lb-n,.lb-in .lb-p{color:var(--green);font-weight:600;}
+    .lb-out .lb-n,.lb-out .lb-p{color:var(--red);}
+    .lb-c{font-weight:700;color:var(--text);}
+    .lb-x,.lb-x .lb-c,.lb-far .lb-c{color:var(--text3);}
+    @media(max-width:768px){
+      .lc-tab .lc-best td{padding:2px 6px 10px;}
+      .lb-r{grid-template-columns:30px minmax(0,1fr) 34px 36px 50px;gap:5px;font-size:12px;}
+      .lb-h{letter-spacing:0;font-size:9px;}
+    }
     @media(max-width:768px){
       .lc-full{display:none;}
       .lc-short{display:inline;}

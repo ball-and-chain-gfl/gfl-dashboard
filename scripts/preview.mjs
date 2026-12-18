@@ -16,6 +16,12 @@
  *   http://localhost:5178/?out                  signed out again
  *
  * No service worker is served, so nothing it caches outlives the preview.
+ *
+ *   node scripts/preview.mjs --local-api=lineupiq --env=<file>
+ *       those /api/espn types are answered by this checkout's api/espn.js, not
+ *       the live site, to see a server change before it ships. It reads ESPN
+ *       itself (GET only) with the cookies in <file>; every other type still
+ *       comes from live.
  */
 import http from 'http';
 import fs from 'fs';
@@ -25,6 +31,11 @@ import { fileURLToPath } from 'url';
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const LIVE = process.env.GFL_LIVE || 'https://gfl-dashboard.vercel.app';
 const PORT = Number(process.env.PORT || 5178);
+const ARG = Object.fromEntries(process.argv.slice(2).map(a => a.match(/^--([\w-]+)=(.*)$/)).filter(Boolean).map(m => [m[1], m[2]]));
+const LOCAL_API = new Set(String(ARG['local-api'] || '').split(',').filter(Boolean));
+if (ARG.env) fs.readFileSync(ARG.env, 'utf8').split(/\r?\n/).forEach(l => {
+  const m = l.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/); if (!m || m[1] in process.env) return;
+  process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2'); });
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
   '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm',
@@ -139,6 +150,16 @@ function send(res, status, body, type) {
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://preview');
+  if (u.pathname === '/api/espn' && LOCAL_API.has(u.searchParams.get('type'))) {
+    const file = new URL('../api/espn.js', import.meta.url);
+    const { default: espn } = await import(file.href + '?t=' + fs.statSync(file).mtimeMs);   // an edit is picked up without a restart
+    const head = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
+    const out = { code: 200, setHeader(k, v) { if (k.toLowerCase() !== 'cache-control') head[k] = v; },
+      status(c) { this.code = c; return this; }, json(b) { res.writeHead(this.code, head); res.end(JSON.stringify(b)); },
+      send(b) { res.writeHead(this.code, head); res.end(b); }, end() { res.writeHead(this.code, head); res.end(); } };
+    try { return await espn({ method: 'GET', query: Object.fromEntries(u.searchParams), headers: req.headers }, out); }
+    catch (e) { return send(res, 500, JSON.stringify({ error: e.message }), 'application/json'); }
+  }
   if (u.pathname.startsWith('/api/')) {
     try {
       const r = await fetch(LIVE + u.pathname + u.search, { headers: { 'Accept-Encoding': 'identity' } });
@@ -173,4 +194,4 @@ http.createServer(async (req, res) => {
     if (p === '/index.html') data = String(data).replace('</head>', '<link rel="stylesheet" href="/theme/site/pages.css"></head>');
     send(res, 200, data, type);
   });
-}).listen(PORT, () => console.log(`preview on http://localhost:${PORT} (api from ${LIVE}, Firestore writes blocked)`));
+}).listen(PORT, () => console.log(`preview on http://localhost:${PORT} (api from ${LIVE}${LOCAL_API.size ? `, ${[...LOCAL_API]} from this checkout` : ''}, Firestore writes blocked)`));
