@@ -19,6 +19,7 @@
  *
  * Run: node scripts/test-postseason.mjs
  */
+import fs from 'fs';
 import { lifter, assemble } from './lib/lift.mjs';
 
 const NL = String.fromCharCode(10);
@@ -286,6 +287,35 @@ head('the schedule page in the playoffs');
   ok('and not once its final is in', /poPageOn\(info\)\?'':playoffOutlookHTML\(\)/.test(res), true);
   ok('no week number is written into either', /\b1[4-7]\b/.test(r.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\d+px/g, '')), false);
 }
+
+head('winner and loser picks stay open until Sunday kickoff; the slate does not (user 12-18)');
+/* the real clock: the poll's Sunday-kickoff lock, run on week 15 of 2026 with
+   a Thursday game, a Saturday game and the Sunday 1pm slate */
+const L = assemble(grab, ['function nflWeekKickoffMs(season,w){', 'function nflKickoffIn(k,week,season){',
+  'const CP_ET_DAY=', 'const CP_ET_HOUR=', 'function cpLockInfo(){', 'function lpLocked(){'], ['lpLocked', 'S'], `
+const S={now:0, games:null};
+class D extends globalThis.Date { static now(){ return S.now; } }
+const Date=D;
+const _liveInfo={season:'2026', week:15}, liveWeekInfo=()=>_liveInfo;
+const nflWeekGames=()=>S.games;`);
+const at = s => globalThis.Date.parse(s);
+const THU = at('2026-12-18T01:15:00Z'), SAT = at('2026-12-19T21:30:00Z'), SUN = at('2026-12-20T18:00:00Z');
+const wk15 = (thu, sat, sun) => ({ games: [{ k: THU, s: thu }, { k: SAT, s: sat }, { k: SUN, s: sun }, { k: SUN, s: sun }, { k: at('2026-12-20T21:25:00Z'), s: 'pre' }] });
+const lockAt = (now, g) => { L.S.now = now; L.S.games = g || null; return L.lpLocked(); };
+ok('Thursday night, its game over: still open', lockAt(at('2026-12-18T05:00:00Z'), wk15('post', 'pre', 'pre')), false);
+ok('Saturday, a game on: still open', lockAt(at('2026-12-19T22:00:00Z'), wk15('post', 'in', 'pre')), false);
+ok('Sunday 12:59 Eastern: still open', lockAt(SUN - 60000, wk15('post', 'post', 'pre')), false);
+ok('Sunday 1:00 Eastern: locked', lockAt(SUN, wk15('post', 'post', 'pre')), true);
+ok('a Sunday game under way locks it whatever the clock says', lockAt(SUN - 3600000, wk15('post', 'post', 'in')), true);
+ok('no scoreboard yet: open on Saturday', lockAt(at('2026-12-19T22:00:00Z'), null), false);
+ok('no scoreboard yet: locked from 1pm Eastern Sunday', lockAt(SUN + 60000, null), true);
+const SRCL = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const fnOf = n => grab(n);
+ok('picking, submitting and reopening all close at Sunday kickoff', ['function lpPick(kind,tid,el){', 'async function lpSubmit(){', 'function lpReopen(){', 'function renderLeaguePicks(){']
+  .every(n => /lpLocked\(\)/.test(fnOf(n)) && !/pkLocked\(\)/.test(fnOf(n))), true);
+ok('the matchup slate still closes at the first game', /function pkLocked\(\)\{ return weekHasStarted\(\); \}/.test(SRCL), true);
+ok('the homepage card is done only when both parts are in or closed', SRCL.includes("{id:'pk-sec', done:()=>(pkLocked()||pkSubmitted())&&(lpLocked()||lpDone())},"), true);
+ok('a page left open across Sunday kickoff closes them', /cpLockWatch\(\)\{[\s\S]{0,700}renderLeaguePicks\(\)/.test(SRCL), true);
 
 console.log(NL + (fail ? 'FAILED  ' : 'ok  ') + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

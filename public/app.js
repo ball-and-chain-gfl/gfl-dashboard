@@ -5019,6 +5019,7 @@ function cpLockWatch(){
     try{ renderCoachesPoll(); }catch(e){}
     try{ if(document.getElementById('standings-poll')) renderStandingsPoll(); }catch(e){}
     try{ cpBadgeRepaint(); }catch(e){}
+    try{ renderLeaguePicks(); }catch(e){}      // the winner and loser picks close then too
     try{ orderHomeTodo(); }catch(e){}
   },ms+1000);
 }
@@ -21121,8 +21122,8 @@ function renderWeekPicks(){
    to the manager's own profile at once, lw_ and ll_<season>_w<week>, with
    lps_<season>_w<week> to say they are in -- the rows the homepage already
    has, so no new reads. Reopen clears that flag and lets them be changed until
-   the week's games start (pkLocked, the slate's lock); the last pair sent goes
-   on counting until another is, exactly as a reopened slate does.
+   Sunday's games start (lpLocked, below); the last pair sent goes on counting
+   until another is, exactly as a reopened slate does.
 
    The tables under the pickers are every manager's choices, a column a week.
    This week's stay covered until yours are in, or the week has started -- the
@@ -21132,6 +21133,17 @@ let _lpBusy=false,_lpErr=null,_lpDraft={},_lpSub={},_lpSent={};
 const lpKey=(kind,season,wk)=>`${kind==='w'?'lw':'ll'}_${season}_w${wk}`;
 const lpSubKey=(season,wk)=>`lps_${season}_w${wk}`;
 const lpDraftKey=(season,wk)=>`lpd_${season}_w${wk}`;
+/* OPEN UNTIL SUNDAY KICKOFF (user 12-18: "the winner and loser picks for
+   everyone on the homepage should stay open till the sunday games start.
+   regular matchup picks stay the same"). A Thursday or Saturday game does not
+   close them; the first Sunday kickoff does. That is the moment the Coaches'
+   Poll closes, so this is its clock (cpLockInfo), not a second one: London
+   mornings, a digest not yet in, a Sunday game already under way are all
+   answered the same way for both. The slate keeps pkLocked, the first game. */
+function lpLocked(){
+  const l=cpLockInfo();
+  return !!l&&(l.begun||Date.now()>=l.at);
+}
 /* the playoff week the pickers are on, or null outside the playoffs */
 function lpOn(){
   const info=_liveInfo||liveWeekInfo(); if(!info) return null;
@@ -21173,7 +21185,7 @@ function lpDone(){
 function lpPick(kind,tid,el){
   if(el&&el.blur) el.blur();
   if(!_me){ openSignIn(); return; }
-  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
+  const on=lpOn(); if(!on||lpLocked()||_lpBusy) return;
   if(lpSubmitted(on.season,on.wk)) return;
   const pool=kind==='w'?on.alive.champ:on.alive.loser;
   if(!pool.includes(Number(tid))) return;
@@ -21184,7 +21196,7 @@ function lpPick(kind,tid,el){
 }
 async function lpSubmit(){
   if(!_me){ openSignIn(); return; }
-  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
+  const on=lpOn(); if(!on||lpLocked()||_lpBusy) return;
   const {season,wk,alive}=on;
   const w=lpMine('w',season,wk), l=lpMine('l',season,wk);
   if(!alive.champ.includes(Number(w))||!alive.loser.includes(Number(l))) return;
@@ -21204,9 +21216,9 @@ async function lpSubmit(){
   renderLeaguePicks();
   try{ orderHomeTodo(); }catch(e){}
 }
-/* reopening lets them be changed right up until the games start */
+/* reopening lets them be changed right up until Sunday's games start */
 function lpReopen(){
-  const on=lpOn(); if(!on||pkLocked()||_lpBusy) return;
+  const on=lpOn(); if(!on||lpLocked()||_lpBusy) return;
   const k=lpSubKey(on.season,on.wk);
   _lpSub[k]=false;
   const me=lpMyRow(); if(me) me[k]='';
@@ -21252,10 +21264,10 @@ function renderLeaguePicks(){
   const el=document.getElementById('lp-body'); if(!el) return;
   const on=lpOn();
   if(!on){ el.innerHTML=''; return; }
-  const {season,wk,alive}=on, locked=pkLocked();
+  const {season,wk,alive}=on, locked=lpLocked();
   /* OPEN FROM THE START OF THE WEEK (user 12-15: "the winner and loser picks
      dont need to be blocked out, they can be open. just waiting on the matchup
-     picks"). Only the slate waits for BFT; these lock with the first game. */
+     picks"). Only the slate waits for BFT; these lock at Sunday kickoff. */
   const sent=lpSubmitted(season,wk);
   const seeds=poSeedTable(season), seedOf={}; seeds.forEach(x=>{ seedOf[x.id]=x.seed; });
   const team=id=>(_teams||[]).find(t=>Number(t.id)===Number(id))||{id:Number(id),name:''};
@@ -21282,7 +21294,7 @@ function renderLeaguePicks(){
   const w=lpMine('w',season,wk), l=lpMine('l',season,wk), ready=!!w&&!!l;
   /* the same three endings as the slate: a button, "in" with Reopen, locked */
   const foot=_lpErr?`<div class="lp-note lp-err"><i class="fa fa-triangle-exclamation"></i>${takesEsc(_lpErr)}</div>`:'';
-  const action=locked?`<div class="bk-fin"><i class="fa fa-lock"></i>Locked — the week's games have started.</div>`
+  const action=locked?`<div class="bk-fin"><i class="fa fa-lock"></i>Locked — Sunday's games have started.</div>`
     :!_me?`<div class="lp-note">Sign in to make your picks.</div>`
     :sent?`<div class="pk-sent"><span><i class="fa fa-check"></i>Your picks are in</span>
         <button class="pk-reopen" onclick="lpReopen()">Reopen</button></div>`
@@ -21307,7 +21319,7 @@ function renderLeaguePicks(){
     if(x>wk) return '<span class="lp-cell"></span>';
     const id=pickOf(tid,kind,x);
     if(!id) return '<span class="lp-cell lp-none">–</span>';
-    /* this week's, covered until yours are in or the games start */
+    /* this week's, covered until yours are in or Sunday's games start */
     if(x===wk&&!seen&&tid!==myTeam)
       return '<span class="lp-cell lp-hid" title="Picked"><i class="fa fa-check"></i></span>';
     const g=lpGrade(season,x,kind,id);
@@ -25508,7 +25520,9 @@ const HOME_TODO=[
      they are seen they go to the very bottom, under Ball Knowledge, rather
      than holding a slot above the picks. */
   {id:'nt-sec', done:()=>ntDone(), sinkWhenDone:true},
-  {id:'pk-sec', done:()=>pkLocked()||(pkSubmitted()&&lpDone())},
+  /* the slate closes at the first game, the winner and loser picks at Sunday
+     kickoff: done when each part is in or closed */
+  {id:'pk-sec', done:()=>(pkLocked()||pkSubmitted())&&(lpLocked()||lpDone())},
   {id:'pe-sec', done:()=>pkeOpen().length===0},
   {id:'bk-sec', done:()=>{ const at=bkDailyAt(); if(at) return bkDailyWaiting(at)===0;
     const qs=bkQuestions(); if(!qs.length) return true;
