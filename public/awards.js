@@ -32,14 +32,15 @@ const canCast=()=>cfg().cast!==false;
    Each award wears its own colour (c) and medal (icon); the colour runs through
    its medal, title, rules, picked plate and the icons on its lines. */
 const AWARDS=[
+  /* the punishments stand on their own: no stats and no dropdown (user, 12-17) */
   {k:'punishment', name:'Punishment of the Year', c:'#FF8A4C',
    d:'This award goes to the best punishment performance of the year.',
    n:[
-    {id:'p1', t:12, ic:'fa-clapperboard', what:'Re-Enactment: White Lotus Scene', f:[['87.8','lowest score, week 3','n','fa-arrow-trend-down','punishment']]},
-    {id:'p2', t:7,  ic:'fa-pepper-hot', what:'Hot and Spicy: Double Pepper',    f:[['78.0','lowest score, week 7','n','fa-arrow-trend-down','punishment']]},
-    {id:'p3', t:2,  ic:'fa-clapperboard', what:'Re-Enactment: Milk Boy',          f:[['80.9','lowest score, week 10','n','fa-arrow-trend-down','punishment']]},
-    {id:'p4', t:8,  ic:'fa-beer-mug-empty', what:'Side Bet Pour: Suit Beer Pour',   f:[['1','side bet lost','n','fa-handshake']]},
-    {id:'p5', t:2,  ic:'fa-beer-mug-empty', what:'Side Bet Pours: Sauce, Milk, Buzz Ball, Beer', f:[['4','side bets lost','n','fa-handshake']]},
+    {id:'p1', t:12, ic:'fa-clapperboard', what:'Re-Enactment: White Lotus Scene'},
+    {id:'p2', t:7,  ic:'fa-pepper-hot', what:'Hot and Spicy: Double Pepper'},
+    {id:'p3', t:2,  ic:'fa-clapperboard', what:'Re-Enactment: Milk Boy'},
+    {id:'p4', t:8,  ic:'fa-beer-mug-empty', what:'Side Bet Pour: Suit Beer Pour'},
+    {id:'p5', t:2,  ic:'fa-beer-mug-empty', what:'Side Bet Pours: Sauce, Milk, Buzz Ball, Beer'},
    ]},
   {k:'commitment', name:'League Commitment Award', c:'#6FB4FF', activity:true,
    d:'This award goes to the manager that has shown the most exceptional league engagement, commitment, and dedication to the GFL week in and week out.',
@@ -237,7 +238,8 @@ function nomHTML(a,n,sel,locked){
 
 /* the lines and the Coaching Metric places sit in a dropdown, closed to start (user, 12-17) */
 function moreHTML(a,n){
-  const k=`${a.k}:${n.id}`, body=(a.coach?strip(n.t):'')+`<div class="awb-fs">${nomFacts(a,n)}</div>`;
+  const k=`${a.k}:${n.id}`, fs=nomFacts(a,n), cm=a.coach?strip(n.t):''; if(!fs&&!cm) return '';
+  const body=cm+`<div class="awb-fs">${fs}</div>`;
   return `<details class="awb-more" data-more="${k}"${_open.has(k)?' open':''}><summary><span>Why they’re nominated</span><i class="fa fa-chevron-down" aria-hidden="true"></i></summary>${body}</details>`;
 }
 function stepsHTML(){

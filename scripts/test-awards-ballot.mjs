@@ -294,12 +294,11 @@ const cm = AWARDS.find(a => a.k === 'commitment');
 ok('commitment: a stat on each nominee', cm.n.every(n => (n.f || []).length > 0), true);
 ok('trade votes count only this season\'s trades', /tv_td_2026_/.test(src), true);
 
-// punishment: each weekly one was that week's lowest score
-const low = w => Object.keys(T).map(t => ({ t: Number(t), me: res(t).find(x => x.w === w).me })).sort((a, b) => a.me - b.me)[0];
-[[12, 3, '87.8'], [7, 7, '78.0'], [2, 10, '80.9']].forEach(([t, w, s]) => {
-  const l = low(w);
-  ok(`week ${w}: lowest score ${T[t].a} ${s}`, [l.t, l.me.toFixed(1)], [t, s]);
-});
+// punishment: the punishments stand on their own, no stats and no dropdown (user, 12-17)
+const pun = AWARDS.find(a => a.k === 'punishment');
+ok('punishment: no stats or notes on any nominee', pun.n.every(n => !(n.f || []).length && !(n.notes || []).length), true);
+ok('punishment: each still says what the punishment was', pun.n.every(n => !!n.what), true);
+ok('a nominee with nothing to show gets no dropdown', /if\(!fs&&!cm\) return '';/.test(src), true);
 
 head('one write');
 ok('one profile write in the file', (src.match(/gflPatchProfile\(/g) || []).length, 1);
@@ -325,7 +324,7 @@ ok('signing in or out repaints it', /function applyMe\(\)\{[\s\S]{0,400}awRender
 
 head('the lines sit in a dropdown, closed to start (user, 12-17)');
 ok('a nominee card holds the dropdown, not the lines', /\$\{top\}\$\{moreHTML\(a,n\)\}<\/div>`/.test(src), true);
-ok('the dropdown holds the Coaching Metric places and every line', /function moreHTML\(a,n\)\{[^\n]*\n[^\n]*\(a\.coach\?strip\(n\.t\):''\)\+`<div class="awb-fs">\$\{nomFacts\(a,n\)\}<\/div>`/.test(src), true);
+ok('the dropdown holds the Coaching Metric places and every line', /fs=nomFacts\(a,n\), cm=a\.coach\?strip\(n\.t\):''[\s\S]{0,80}const body=cm\+`<div class="awb-fs">\$\{fs\}<\/div>`/.test(src), true);
 ok('closed unless it was opened', /<details class="awb-more" data-more="\$\{k\}"\$\{_open\.has\(k\)\?' open':''\}>/.test(src), true);
 ok('opening it is not a pick', /closest\('#aw-body \.awb-more>summary'\)\) return;/.test(src), true);
 ok('an open one stays open when a pick redraws the ballot', /addEventListener\('toggle',[\s\S]{0,200}_open\.add\(d\.dataset\.more\)[\s\S]{0,60}_open\.delete\(d\.dataset\.more\)/.test(src), true);
