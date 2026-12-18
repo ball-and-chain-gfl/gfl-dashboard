@@ -156,15 +156,22 @@ function activity(teamId){
 }
 
 /* COACH OF THE YEAR: where the Coaching Metric puts them, live off the same
-   numbers as its own page, so the ballot and the page cannot disagree. Only a
-   top-three place is drawn (strip, below). */
+   numbers as its own page, so the ballot and the page cannot disagree. Every
+   place is drawn (strip, below): the Metric, then its four parts, C1 (points
+   for, against the league) to C4 (user, 12-18: "We should have the points for in
+   there as well"). */
 function coachRanks(teamId){
   const B=(typeof _cmBreakdown!=='undefined'&&_cmBreakdown)||{}, ids=Object.keys(B).map(Number);
   if(ids.length<2||!B[teamId]) return null;
   const rk=f=>{ const v=f(teamId); return 1+ids.filter(i=>f(i)>v).length; };
   const sc=i=>Number((typeof _scores!=='undefined'&&_scores||{})[i])||0, part=k=>i=>Number((B[i]||{})[k])||0;
-  return {n:ids.length,cells:[['Coaching Metric',rk(sc)],['Trade ROI',rk(part('c2'))],['Waiver ROI',rk(part('c3'))],['Lineup IQ',rk(part('c4'))]]};
+  return {n:ids.length,cells:[['Coaching Metric',rk(sc)],['Points For',rk(part('c1'))],['Trade ROI',rk(part('c2'))],['Waiver ROI',rk(part('c3'))],['Lineup IQ',rk(part('c4'))]]};
 }
+/* (user, 12-18) THE NOMINEES IN COACHING METRIC ORDER, "based on where they are on the coaches' coaching metric": the same
+   live scores as its page and the strip. Until every nominee's score is in, the list's own order (points for). */
+function coachOrder(list){ const S=(typeof _scores!=='undefined'&&_scores)||{};
+  if(!list.every(n=>S[n.t]!=null&&isFinite(Number(S[n.t])))) return list;
+  return list.slice().sort((x,y)=>Number(S[y.t])-Number(S[x.t])); }
 /* the best trade, the same sum the Trades page draws: each man against that team's next man up */
 function bestTrade(teamId){
   const d=((typeof _cmBreakdown!=='undefined'&&_cmBreakdown||{})[teamId]||{}).detail; if(!d||!d.c2Repl) return null;
@@ -260,7 +267,7 @@ function ballotHTML(){
   const left=AWARDS.filter(x=>!_pick[x.k]).length;
   return `${kickHTML()}${preHTML()}${stepsHTML()}
     <div class="awb-card" style="${theme(a)}">${headHTML(a,_step)}${divHTML('The nominees')}
-      <div class="awb-ns">${a.n.map(n=>nomHTML(a,n,_pick[a.k]===n.id,!isOpen())).join('')}</div>
+      <div class="awb-ns">${(a.coach?coachOrder(a.n):a.n).map(n=>nomHTML(a,n,_pick[a.k]===n.id,!isOpen())).join('')}</div>
     </div>
     ${msg}
     <div class="awb-foot">

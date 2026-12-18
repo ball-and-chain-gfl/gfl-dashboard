@@ -66,10 +66,11 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .awb.awb :
 .awb-pre{margin:2px auto 20px;max-width:540px;padding:16px 18px;text-align:center;background:var(--goldbg);border:1px solid var(--gold2);box-shadow:0 8px 26px rgba(224,178,74,.08);}
 .awb-pre p{margin:0;font:500 15.5px/1.6 Inter,sans-serif;color:var(--p1);text-wrap:pretty;}
 .awb-pre .awb-rule{margin-top:10px;font:600 14.5px/1.45 Inter,sans-serif;color:var(--gold);}
-.awb-strip{display:grid;grid-template-columns:repeat(var(--n,4),1fr) 30px;gap:1px;background:var(--rl);border:1px solid var(--rl);margin:14px 0 0;}
-.awb-strip div{background:#191919;padding:8px 4px 9px;text-align:center;min-width:0;display:flex;flex-direction:column;justify-content:space-between;}
+/* (12-18) five places now (Points For joined): a touch tighter so "Coaching" fits a phone-width cell */
+.awb-strip{display:grid;grid-template-columns:repeat(var(--n,4),1fr) 26px;gap:1px;background:var(--rl);border:1px solid var(--rl);margin:14px 0 0;}
+.awb-strip div{background:#191919;padding:8px 2px 9px;text-align:center;min-width:0;display:flex;flex-direction:column;justify-content:space-between;}
 .awb-on .awb-strip div{background:var(--acbg);}
-.awb-strip small{display:block;font:500 9.5px/1.2 var(--amono);letter-spacing:.04em;text-transform:uppercase;color:var(--p3);}
+.awb-strip small{display:block;font:500 9px/1.2 var(--amono);letter-spacing:0;text-transform:uppercase;color:var(--p3);}
 .awb-strip b{display:block;font:600 17px/1 var(--anum);margin-top:6px;}
 /* a fact is one sentence behind its icon: the figure in its colour, the words straight after it.
    A note (no figure to show) wears an icon the same way. */

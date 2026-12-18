@@ -285,7 +285,7 @@ function makeGame(){
   const pickS=(pos,lo,hi,skip)=>POOL.find(p=>p.pos===pos&&p.r>=lo&&p.r<=hi&&p.id!==skip)||POOL.find(p=>p.pos===pos);
   const w1=pickS('WR',88,95); const SAMPLE=[pickS('QB',84,90),pickS('RB',82,90),w1,pickS('WR',76,87,w1.id),pickS('TE',72,82)];
   let roster=null; const who=i=>(roster&&roster[i])||SAMPLE[i];
-  let STA=[100,100,100,100,100], HYPE=0, STA_ON=true, HURT_ON=true;   /* stamina is off in every head-to-head game (tournaments 12-01, all h2h 12-09): no wear, no bars; no injuries in tournaments (user 12-07, from then on) */
+  let STA=[100,100,100,100,100], HYPE=0, STA_ON=true, HURT_ON=true;   /* stamina is off in every head-to-head game (tournaments 12-01, all h2h 12-09): no wear, no bars; no injuries in tournaments (user 12-07, from then on) or in any head-to-head game (user 12-18) */
   /* WEAR AND INJURY. Every time one of your five is brought down he loses stamina: a big hit most, a sling or a gang
      tackle more than a plain tackle, a shoestring trip least. And every hit carries a small chance he's hurt, which grows
      as his stamina falls: about four times as likely when he's spent as when he's fresh. */
@@ -378,7 +378,7 @@ function makeGame(){
        missed-tackle numbers are thin). Speed is his real 40. The card itself is unchanged. A defense with no real ten
        (none today) gets the made-up ten. */
     /* (user 12-11) CORNERS AND SAFETIES RUN 92 TO 96: the slowest is brought up to 92 (90 at first, raised the same day),
-       the fastest down to 96 (the fastest offense card's speed; only Gabe is quicker). Everyone between keeps his real 40.
+       the fastest down to 96 (the fastest offense card's speed; Gabe too since 12-18). Everyone between keeps his real 40.
        Tested over 12,000 plays: fewer breakaways and long touchdowns, a touch fewer yards a play. */
     const DB_SPD=(pos,v)=>(pos==='CB'||pos==='S')?clamp(v,92,96):v;
     const rid=(String(d.id).match(/^d(-?\d+)-\d{4}$/)||[])[1]||String(d.id), RM=typeof window!=='undefined'&&window.DMEN&&window.DMEN[rid+'-'+d.season];   /* a card's id is d<id>-<season> */

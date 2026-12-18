@@ -1040,8 +1040,11 @@ function switchTab(name){
      nothing live on it now, so it stops like everywhere else -- and everywhere
      else is reading a season that has already happened. */
   if(name==='home'){ homeFoldSync(); liveStart(); } else { homeLeft(); liveStop(); }
+  /* (user 12-18: the turn dot is "a little bit late ... a lot of times the little notification dot doesn't show up") the
+     head-to-head list is checked on arriving at any page, not only the homepage; the game's own page reads it itself */
+  if(name!=='season'){ try{ gsInvPoll(); }catch(e){} } try{ gsWaitSync(); }catch(e){}
   if(name==='home'){ wireVidRail(); try{ renderForecastCard(); }catch(e){}
-    try{ renderNotifications(); }catch(e){} try{ leaguePoll(); }catch(e){} try{ gsInvPoll(); }catch(e){} try{ tourWinsPoll(); }catch(e){}
+    try{ renderNotifications(); }catch(e){} try{ leaguePoll(); }catch(e){} try{ tourWinsPoll(); }catch(e){}
     /* idempotent — _betsInit makes this free once they are in */
     try{ betsEnsure(); }catch(e){}
     try{ betsNearFresh(); }catch(e){}
@@ -10975,7 +10978,7 @@ function meTheme(){
 /* preselect the remembered team everywhere it matters */
 function applyMe(){
   seasonGate();
-  if(_activeTab==='home'&&_me&&String(_me.teamId||'')!==_gsInv.tid){ try{ gsInvPoll(true); }catch(e){} }
+  if(_activeTab!=='season'&&_me&&String(_me.teamId||'')!==_gsInv.tid){ try{ gsInvPoll(true); }catch(e){} }   /* any page (12-18) */
   meTheme();
   renderMeChip();
   try{ renderBucksChip(); }catch(e){}
@@ -24958,10 +24961,12 @@ function ntAchGrants(out){
 
    THE READ. The invites live in the game's own list, live/pvpbox_<team id>: one document for this manager, read on
    arriving at the homepage at most once every ten minutes (never on a render), and only for an account GFL Seasons is
-   open to. Whenever the game's own Head to head list loads, it hands that list up to this page, so answering an
+   open to. Since 12-18 (the turn dot came late or not at all): on arriving at any page and on coming back to the app,
+   at most once a minute, and every two minutes while the app is on screen and a game is waiting on the other
+   manager. Still one document a check, never on a render. Whenever the game's own Head to head list loads, it hands that list up to this page, so answering an
    invite in the game clears the card here without a read. */
 let _gsInv={tid:'',at:0,games:[],tour:null};
-const GS_INV_GAP=10*60*1000;
+const GS_INV_GAP=60*1000;   /* was ten minutes until 12-18 */
 async function gsInvPoll(force){
   if(_fsQuota||!seasonAllowed()) return;
   const tid=String((_me&&_me.teamId)||''); if(!tid) return;
@@ -24979,6 +24984,17 @@ async function gsInvPoll(force){
     gsInvTake(tid,games,tour);
   }catch(e){}
 }
+/* (user 12-18) WAITING ON THE OTHER MANAGER: while one of his games is the other side's move (or an invite he sent is
+   unanswered) and the app is on screen, the list is checked every two minutes, so "Your move" turns up without a page
+   change. Not on the game's own page, which keeps its own list. Coming back to the app checks at once. */
+const GS_WAIT_GAP=2*60*1000; let _gsWaitT=null;
+function gsWaiting(){ const me=String((_me&&_me.teamId)||''); if(!me) return false;
+  return (_gsInv.games||[]).some(x=>x&&((x.st==='active'&&String(x.turn)!==me)||(x.st==='invited'&&x.role==='a'))); }
+function gsWaitSync(){ clearTimeout(_gsWaitT); _gsWaitT=null;
+  if(document.visibilityState!=='visible'||_activeTab==='season'||_fsQuota||!seasonAllowed()||!gsWaiting()) return;
+  _gsWaitT=setTimeout(()=>{ _gsWaitT=null; Promise.resolve(gsInvPoll(true)).catch(()=>{}).then(()=>{ try{ gsWaitSync(); }catch(e){} }); },GS_WAIT_GAP); }
+if(typeof document!=='undefined') document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&_activeTab!=='season'){ try{ gsInvPoll(); }catch(e){} } try{ gsWaitSync(); }catch(e){} });
 /* WHAT'S WAITING ON YOU in head to head, counted on a red badge after "GFL Seasons" in the menu: an invite to you,
    a game where it's your move, and a finished game whose end you haven't seen yet (for three days, like its card).
    It counts the list already in hand (the homepage's read, and what the game hands up as you play): no reads of its own. */
@@ -24999,10 +25015,15 @@ function gsBadgeSync(){
     if(!n){ if(e) e.remove(); return; }
     if(!e){ e=document.createElement('b'); e.className='tab-dd-badge'; b.appendChild(e); }
     e.textContent=n>9?'9+':String(n); e.setAttribute('aria-label',n+' waiting on you in head to head'); });
+  /* (user 12-18) the same count on the menu button itself, left of its page icon, so it shows without opening the menu */
+  const nb=document.getElementById('tab-dd-btn'); if(nb){ let e=nb.querySelector('.nav-gs-badge');
+    if(!n){ if(e) e.remove(); nb.classList.remove('has-gs'); }
+    else { if(!e){ e=document.createElement('b'); e.className='nav-gs-badge'; nb.insertBefore(e,nb.firstChild); }
+      e.textContent=n>9?'9+':String(n); e.setAttribute('aria-label',n+' waiting on you in GFL Seasons'); nb.classList.add('has-gs'); } }
 }
 function gsInvTake(tid,games,tour){
   if(String((_me&&_me.teamId)||'')!==String(tid)) return;
-  _gsInv.tid=String(tid); _gsInv.games=games||[]; if(tour!==undefined) _gsInv.tour=tour||null; try{ gsBadgeSync(); }catch(e){}
+  _gsInv.tid=String(tid); _gsInv.games=games||[]; if(tour!==undefined) _gsInv.tour=tour||null; try{ gsBadgeSync(); }catch(e){} try{ gsWaitSync(); }catch(e){}
   if(tour&&tour.st==='done'&&tour.id&&!(_tourWins||[]).some(x=>x.id===String(tour.id))){ try{ tourWinsPoll(true); }catch(e){} }
   if(_activeTab==='home'){ try{ renderNotifications(); orderHomeTodo(); }catch(e){} }
 }

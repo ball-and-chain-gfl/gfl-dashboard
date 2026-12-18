@@ -179,7 +179,7 @@ ok('the bracket shows during the group stage, projected from the tables', src.in
 ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PVP_NS+'tour_cur';"), true);
 
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
-ok('stamina is off in every head-to-head game (12-09) and injuries in tournament games (12-07 on)', [mat.includes('GAME.staOn(!(o&&o.pvp))'), mat.includes('GAME.hurtOn(!(o&&o.pvp&&o.pvp.doc&&o.pvp.doc.tour))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(HURT_ON&&!S.injury&&Math.random()<(HURT[kind]||.004)'), eng.includes('hurtOn(v){ HURT_ON=v!==false; }')], [true, true, true, true, true]);
+ok('stamina (12-09) and injuries (tournaments 12-07, every h2h game 12-18) are off in every head-to-head game', [mat.includes('GAME.staOn(!(o&&o.pvp))'), mat.includes('GAME.hurtOn(!(o&&o.pvp))'), eng.includes('s0=STA_ON?STA[i]:100'), eng.includes('if(HURT_ON&&!S.injury&&Math.random()<(HURT[kind]||.004)'), eng.includes('hurtOn(v){ HURT_ON=v!==false; }')], [true, true, true, true, true]);
 { const a = mat.indexOf('function pvpOppSync(){'), b = mat.indexOf('function pvpPump(){', a), c = vm.createContext({ Math });
   vm.runInContext('const oppR=r=>r===\'a\'?\'b\':\'a\'; let M; ' + mat.slice(a, b) + ' this.run=(m)=>{ M=m; pvpOppSync(); return M; };', c);
   const st = (py, ry, att, ra, sk, int) => ({ py, ry, att, ra, sk, int, ptd: 0, rtd: 0 }), fum = n => [{ fum: n }, { fum: 0 }];
@@ -189,7 +189,7 @@ ok('stamina is off in every head-to-head game (12-09) and injuries in tournament
   ok('head to head: yards allowed, sacks and takeaways cover the whole game, not just the drives watched', [m.opp.yds, m.opp.plays, m.opp.drives, m.dst.sk, m.dst.int + m.dst.fum], [160, 28, 3, 3, 2]);
   const m2 = c.run({ pvp: { role: 'b', idx: 3, doc }, opp: {}, dst: {} });
   ok('...and only up to the drive on screen', [m2.opp.yds, m2.opp.drives], [95, 2]); }
-ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96&&!isPurp(p)) p.a[k]=96; });'), true);
+ok('offensive speed tops out at 96, nothing rescaled', page.includes('POOL.forEach(p=>{ const k=SPI[p.pos]; if(k!=null&&p.a&&p.a[k]>96) p.a[k]=96; });'), true);
 console.log(NL + 'the whole league hears when one starts and ends');
 { const grab = lifter(new URL('../public/app.js', import.meta.url));
   const cards = (tour, now, games) => { const c = vm.createContext({ _me: { teamId: '5' }, seasonAllowed: () => true, _ownerMap: { 1: 'Mara' }, _gsInv: { games: games || [], tour }, Date: { now: () => now || 2e12 }, Number, String,

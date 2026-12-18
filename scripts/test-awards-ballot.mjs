@@ -129,6 +129,8 @@ ok('coach of the year: points for comes right after the seed', coy.n.every(n => 
 ok('coach of the year: every figure green', coy.n.every(n => n.f.every(f => f[2] === 'g')), true);
 ok('coach of the year: no adds-and-trades line', coy.n.every(n => n.f.every(f => !/waiver adds/.test(f[1]))), true);
 ok('coach of the year: the best trade goes in after points for', /f=\[f\[0\],f\[1\],bestTrade\(n\.t\)\]/.test(src), true);
+ok('coach of the year: drawn in Coaching Metric order, the listed order (points for) until the scores are in (12-18)', [/\(a\.coach\?coachOrder\(a\.n\):a\.n\)\.map\(/.test(src), /return list\.slice\(\)\.sort\(\(x,y\)=>Number\(S\[y\.t\]\)-Number\(S\[x\.t\]\)\)/.test(src), /if\(!list\.every\(n=>S\[n\.t\]!=null/.test(src)], [true, true, true]);
+ok('coach of the year: the strip has the Metric and all four parts, C1 points for first (12-18)', /\['Coaching Metric',rk\(sc\)\],\['Points For',rk\(part\('c1'\)\)\],\['Trade ROI',rk\(part\('c2'\)\)\],\['Waiver ROI',rk\(part\('c3'\)\)\],\['Lineup IQ',rk\(part\('c4'\)\)\]/.test(src), true);
 ok('coach of the year: every Coaching Metric place shows, in green', [/r\.cells\.filter/.test(src), /const top=r\.cells;/.test(src), /<b class="awb-up">\$\{ord\(k\)\}<\/b>/.test(src)], [false, true, true]);
 
 // if they had played everyone every week: Wrapped's own record and place
