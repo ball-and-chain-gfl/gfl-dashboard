@@ -1,0 +1,129 @@
+/* ── B&C AWARDS ── the homepage ballot in awards.js. Every class is awb-.
+   Dressed for the occasion: the award names in the site's serif, a medal over
+   each award. The frame (marquee, Cast button) is gold; each award wears its
+   own colour, handed in as --ac/--ac2/--acs/--acbg by theme() in awards.js.
+   Flat fills, no washes; the only glow is a soft shadow on what is picked. */
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw{--dc:#E0B24A;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw[hidden]{display:none!important;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw::after{animation-duration:5.1s;animation-delay:-2.2s;}
+.mod-aw[hidden]{display:none!important;}
+.awb{--g:#4ADE80;--r:#FF6B8B;--gold:#E0B24A;--gold2:rgba(224,178,74,.38);--goldbg:#1F1C14;
+  --ac:var(--gold);--ac2:var(--gold2);--acs:rgba(224,178,74,.16);--acbg:var(--goldbg);
+  --p1:#FDFEFC;--p2:rgba(253,254,252,.76);--p3:rgba(253,254,252,.56);--ra:var(--l1,#1D1D1D);--rl:var(--ln,#272727);--rl2:var(--ln2,#2E2E2E);
+  --amono:var(--mono,'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace);--anum:'DM Sans',Inter,sans-serif;
+  --aserif:var(--serif,Cardo,'Iowan Old Style',Georgia,serif);color:var(--p1);font-family:Inter,sans-serif;}
+.awb *{box-sizing:border-box;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .awb.awb :is(div,span,button){border-radius:0!important;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .awb.awb :is(.awb-btn,.awb-st){border-radius:4px!important;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .awb.awb :is(.awb-tick,.awb-med){border-radius:50%!important;}
+.awb .awb-up{color:var(--g);} .awb .awb-dn{color:var(--r);} .awb .awb-eq{color:var(--p1);}
+
+/* the marquee line: which season, and whether voting is open */
+.awb-kick{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 18px;font:500 11px/1.3 var(--amono);letter-spacing:.16em;text-transform:uppercase;color:var(--gold);}
+.awb-kick span{flex:none;}
+.awb-kick i{font-size:7px;}
+.awb-kick::before,.awb-kick::after{content:"";flex:1;height:1px;background:var(--gold2);}
+
+/* the program: five awards, one button each, in the award's colour once on it or picked */
+.awb-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 26px;}
+.awb-st{height:42px;background:var(--ra);border:1px solid var(--rl);color:var(--p3);font-size:15px;cursor:pointer;display:grid;place-items:center;padding:0;}
+.awb-st.awb-cur{border-color:var(--ac);color:var(--ac);}
+.awb-st.awb-done{background:var(--acbg);border-color:var(--ac2);color:var(--ac);}
+.awb-st.awb-done.awb-cur{border-color:var(--ac);}
+
+/* an award's title card: medal, number, name, what it is for */
+.awb-h{display:flex;flex-direction:column;align-items:center;text-align:center;}
+.awb-med{width:64px;height:64px;flex:none;display:grid;place-items:center;font-size:24px;color:var(--ac);background:var(--acbg);border:1px solid var(--ac);
+  outline:1px solid var(--ac2);outline-offset:5px;box-shadow:0 10px 30px var(--acs);margin:8px 0 20px;}
+.awb-med-sm{width:48px;height:48px;font-size:18px;outline-offset:4px;margin:6px 0 16px;}
+/* the drawn emblems (awards.js ART) take their award's colour from currentColor */
+.awb-em{display:block;width:40px;height:40px;overflow:visible;}
+.awb-med-sm .awb-em{width:30px;height:30px;}
+.awb-st .awb-em{width:24px;height:24px;}
+.awb-of{display:block;font:500 11px/1.3 var(--amono);letter-spacing:.14em;text-transform:uppercase;color:var(--p3);}
+.awb-h h3{font:400 31px/1.08 var(--aserif);letter-spacing:-.015em;color:var(--ac);margin:9px 0 10px;text-wrap:balance;}
+.awb-h p{font:400 13.5px/1.5 Inter,sans-serif;color:var(--p2);margin:0;max-width:34em;text-wrap:balance;}
+
+/* "the nominees", ruled in the award's colour either side */
+.awb-div{display:flex;align-items:center;gap:12px;margin:26px 0 14px;font:500 11px/1.3 var(--amono);letter-spacing:.16em;text-transform:uppercase;color:var(--ac);}
+.awb-div span{flex:none;}
+.awb-div::before,.awb-div::after{content:"";flex:1;height:1px;background:var(--ac2);}
+
+/* a nominee: the whole plate is the button */
+.awb-ns{display:grid;gap:10px;}
+.awb-n{display:block;width:100%;text-align:left;background:var(--ra);border:1px solid var(--rl);padding:15px 15px 16px;color:inherit;font:inherit;cursor:pointer;margin:0;transition:border-color .15s,box-shadow .15s,background-color .15s;}
+.awb-n.awb-lock{cursor:default;}
+.awb-n.awb-on{border-color:var(--ac);background:var(--acbg);box-shadow:inset 3px 0 0 var(--ac),0 8px 26px var(--acs);}
+.awb-who{display:flex;align-items:center;gap:12px;width:100%;margin:0;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;}
+.awb-who:disabled{cursor:default;}
+.awb-who:focus-visible{outline:2px solid var(--ac);outline-offset:6px;}
+.awb-nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px;}
+.awb-tn{font:600 16.5px/1.25 Inter,sans-serif;}
+.awb-tick{flex:none;width:26px;height:26px;border:1.5px solid var(--rl2);display:grid;place-items:center;font-size:11px;color:transparent;}
+.awb-on .awb-tick{background:var(--ac);border-color:var(--ac);color:#171717;}
+.awb-what{display:flex;gap:9px;align-items:baseline;margin:13px 0 0;font:600 14.5px/1.35 Inter,sans-serif;color:var(--p1);}
+.awb-what i{color:var(--ac);font-size:13px;width:16px;text-align:center;flex:none;}
+.awb-pre{margin:2px auto 18px;max-width:520px;text-align:center;font:400 14px/1.6 Inter,sans-serif;color:var(--p2);text-wrap:pretty;}
+.awb-strip{display:grid;grid-template-columns:repeat(var(--n,4),1fr) 30px;gap:1px;background:var(--rl);border:1px solid var(--rl);margin:14px 0 0;}
+.awb-strip div{background:#191919;padding:8px 4px 9px;text-align:center;min-width:0;display:flex;flex-direction:column;justify-content:space-between;}
+.awb-on .awb-strip div{background:var(--acbg);}
+.awb-strip small{display:block;font:500 9.5px/1.2 var(--amono);letter-spacing:.04em;text-transform:uppercase;color:var(--p3);}
+.awb-strip b{display:block;font:600 17px/1 var(--anum);margin-top:6px;}
+/* a fact is one sentence behind its icon: the figure in its colour, the words straight after it.
+   A note (no figure to show) wears an icon the same way. */
+.awb-fs{display:grid;gap:10px;margin-top:13px;}
+.awb-fs:empty{display:none;}
+.awb-f{display:grid;grid-template-columns:16px 1fr auto;gap:10px;align-items:start;font:400 13.5px/1.45 Inter,sans-serif;color:var(--p2);}
+.awb-f>i{color:var(--ac);font-size:12px;line-height:20px;text-align:center;opacity:.9;}
+.awb-f b{font:600 14.5px/1.3 var(--anum);white-space:nowrap;}
+
+.awb-msg{margin:14px 0 0;padding:11px 14px;font:400 13.5px/1.45 Inter,sans-serif;background:#1B2A20;color:var(--g);}
+.awb-msg.awb-bad{background:#2A1A20;color:var(--r);}
+.awb-foot{display:grid;grid-template-columns:auto 1fr;gap:10px;margin-top:20px;}
+.awb-btn{font:600 14px/1 Inter,sans-serif;background:#FDFEFC;color:#171717;border:0;min-height:48px;padding:0 18px;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;}
+.awb-btn:disabled{opacity:.42;cursor:default;}
+.awb-gold{background:var(--gold);color:#171717;}
+.awb-gold:not(:disabled){box-shadow:0 8px 24px rgba(224,178,74,.22);}
+.awb-ghost{background:transparent;color:var(--p2);border:1px solid var(--rl2);}
+.awb-sign{width:100%;margin-top:12px;}
+.awb-sub{font:400 12.5px/1.5 Inter,sans-serif;color:var(--p3);margin:12px 0 0;text-align:center;}
+
+/* cast: the sealed ballot, and how many are in */
+.awb-mine{margin:18px 0 0;border-top:1px solid var(--gold2);}
+.awb-row{display:grid;grid-template-columns:18px 1fr;gap:6px 11px;padding:14px 0;border-bottom:1px solid var(--rl);}
+.awb-row>.awb-em{color:var(--ac);grid-row:span 2;width:20px;height:20px;margin-top:-1px;}
+.awb-an{font:500 11px/1.3 var(--amono);letter-spacing:.06em;text-transform:uppercase;color:var(--p3);}
+.awb-pk{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0;}
+.awb-pk b{font:600 15px/1.25 Inter,sans-serif;}
+.awb-pk small{flex-basis:100%;font:400 13px/1.4 Inter,sans-serif;color:var(--p2);}
+.awb-count{margin:16px 0 0;font:400 13.5px/1.45 Inter,sans-serif;color:var(--p2);text-align:center;}
+.awb-count b{color:var(--p1);font-weight:600;}
+
+/* the reveal: and the winner is */
+.awb-res{margin:28px 0 0;padding-top:26px;border-top:1px solid var(--rl);}
+.awb-kick+.awb-count+.awb-res{border-top:0;padding-top:0;}
+.awb-res .awb-h h3{font-size:26px;margin-bottom:0;}
+.awb-wn{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:center;padding:16px;margin:0 0 12px;background:var(--acbg);border:1px solid var(--ac);box-shadow:0 10px 30px var(--acs);}
+.awb-wn .awb-rn b{display:block;font:400 22px/1.15 var(--aserif);color:var(--ac);}
+.awb-vt{text-align:right;}
+.awb-vt b{display:block;font:600 22px/1 var(--anum);color:var(--ac);}
+.awb-vt small{font:500 10.5px/1.3 var(--amono);letter-spacing:.08em;text-transform:uppercase;color:var(--p3);}
+.awb-rr{display:grid;grid-template-columns:24px 1fr auto;gap:8px 10px;align-items:center;padding:9px 0;}
+.awb-rn{font:500 14px/1.3 Inter,sans-serif;min-width:0;}
+.awb-rn small{display:block;font:400 12px/1.35 Inter,sans-serif;color:var(--p3);}
+.awb-rr b{font:600 16px/1 var(--anum);}
+.awb-bar{grid-column:1/-1;height:5px;background:var(--l2,#252525);position:relative;display:block;}
+.awb-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--ac2);}
+
+/* the source link at the end of a line: quiet until it is wanted, a 28px target on a 20px line */
+.awb .awb-src{position:relative;display:grid;place-items:center;width:24px;height:24px;margin:-2px 0;color:var(--ac);font-size:11.5px;text-decoration:none;border:1px solid var(--ac2);background:var(--acs);transition:background-color .15s,color .15s;}
+.awb .awb-src:hover,.awb .awb-src:focus-visible{background:var(--ac);color:#171717;}
+.awb .awb-src:focus-visible{outline:2px solid var(--ac);outline-offset:2px;}
+.awb-strip .awb-src{width:auto;height:auto;margin:0;border:0;}
+.awb .awb-src::after{content:"";position:absolute;inset:-4px;}   /* a 32px tap on a 24px box */
+
+/* first or last in the league: a small tag at the end of the line, never split across two */
+.awb .awb-lead{display:inline-flex;align-items:center;gap:4px;margin-left:2px;padding:2px 6px 2px 5px;border:1px solid;font:500 10px/1.4 var(--amono);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;vertical-align:1px;}
+.awb .awb-lead i{font-size:9px;}
+.awb .awb-lead-up{color:var(--g);border-color:rgba(74,222,128,.4);background:rgba(74,222,128,.08);}
+.awb .awb-lead-dn{color:var(--r);border-color:rgba(255,107,139,.4);background:rgba(255,107,139,.08);}

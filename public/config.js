@@ -390,6 +390,15 @@ window.GFL_CONFIG = {
      them. Rename one and everything follows, because the lookups slug the name
      rather than matching it character for character — "Hot & Spicy", "hot and
      spicy" and "HOT & SPICY" all land on the same icon and the same picture. */
+  /* ── THE AWARDS BALLOT (awards.js) ──────────────────────────────────────────
+     The season's superlatives, voted on the homepage. on shows the section.
+     open: false closes voting. results: true shows the counts to everyone,
+     which is the reveal, so leave it false until voting is done.
+     teams: only these team ids see the section, signed in; leave it out and
+     everyone does. cast: false lets them look and pick but not send a ballot.
+     12-17: a first look for BFT (10) and the Tinglers (8), no ballots yet. */
+  awardsBallot: { on: true, open: true, results: false, teams: [10, 8], cast: false },
+
   punishment: {
     /* WEEK AND NAME ARE OVERRIDES, AND THEY ARE OFF. The week being played
        comes from the football and the punishment comes from `schedule` below,

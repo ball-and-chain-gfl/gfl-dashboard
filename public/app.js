@@ -10644,9 +10644,11 @@ function wrapDots(b){ if(_wrapDots) return; _wrapDots=true;
       const n=1+k*2.1; x.fillStyle='rgba('+a.map((c,m)=>Math.round(c+(z[m]-c)*f)).join()+','+(.35+.65*k).toFixed(2)+')'; x.fillRect(px-n/2,py-n/2,n,n); } };
   if(still){ requestAnimationFrame(()=>draw(3)); addEventListener('resize',()=>draw(3)); return; }
   const go=n=>{ requestAnimationFrame(go); if(n-last<70||b.hidden||document.getElementById('wrap-ov')) return; last=n; draw(n/1000); }; requestAnimationFrame(go); }
-function wrapOpen(){ if(document.getElementById('wrap-ov')) return; try{ toggleTabDD(false); }catch(e){}
+/* t and c, when given (the awards ballot's source links), open the deck on that team and that card */
+function wrapOpen(t,c){ if(document.getElementById('wrap-ov')) return; try{ toggleTabDD(false); }catch(e){}
   const d=document.createElement('div'); d.className='wrap-ov'; d.id='wrap-ov'; d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true'); d.setAttribute('aria-label','Season Wrapped');
-  d.innerHTML='<iframe src="/wrapped/index.html" title="Season Wrapped" allow="web-share; clipboard-write"></iframe>';
+  const q=t!=null&&t!==''?'?t='+encodeURIComponent(t)+(c!=null&&c!==''?'&c='+encodeURIComponent(c):''):'';
+  d.innerHTML='<iframe src="/wrapped/index.html'+q+'" title="Season Wrapped" allow="web-share; clipboard-write"></iframe>';
   document.body.appendChild(d); document.documentElement.classList.add('wrap-on');
   const f=d.querySelector('iframe'); f.onload=()=>{ try{ f.contentWindow.focus(); }catch(e){} }; }
 window.wrapClose=function(byKey){ const d=document.getElementById('wrap-ov'); if(d) d.remove(); document.documentElement.classList.remove('wrap-on');
@@ -10935,6 +10937,7 @@ function applyMe(){
   meTheme();
   renderMeChip();
   try{ renderBucksChip(); }catch(e){}
+  try{ if(typeof awRender==='function') awRender(); }catch(e){}   // the awards ballot is shown to some teams only
   /* Every team picker on the site opens on the signed-in team. They still hold
      whatever you switch them to while you move around — this only sets the
      starting point, and only on load or on signing in. */
@@ -25197,8 +25200,14 @@ function ntGoGraph(id){
   switchTab('week');
   if(n){ try{ ntDismiss(n.id); }catch(e){} }
   if(!n||!n.goWeek) return;
+  schedOpenGame(n.goWeek,n.goOpp);
+}
+/* Open one played game on the Schedule, graph and all, and bring it into view. The Schedule must already be the tab
+   on screen, on the right team. Without an opponent it is that week's game: a team plays once a week. Used by the
+   matchup card above and by the awards ballot's win-chance lines. */
+function schedOpenGame(week,opp){
   const esc=v=>(window.CSS&&CSS.escape)?CSS.escape(String(v)):String(v).replace(/"/g,'\\"');
-  const el=document.querySelector(`#sched-body .sch-open[data-played="1"][data-week="${Number(n.goWeek)}"][data-opp="${esc(n.goOpp)}"]`);
+  const el=document.querySelector(`#sched-body .sch-open[data-played="1"][data-week="${Number(week)}"]${opp!=null?`[data-opp="${esc(opp)}"]`:''}`);
   if(!el) return;
   const row=el.closest('.sch-row'), box=row&&row.nextElementSibling;
   if(!(box&&box.classList.contains('open'))) toggleSchedOpp(el);
@@ -25480,6 +25489,7 @@ async function homeRestart(which){
 }
 const homeRestartBtn=which=>`<button class="home-redo" onclick="homeRestart('${which}')">
   <i class="fa fa-rotate-left"></i>Start over</button>`;
+const awSeasonLabel=()=>{ try{ return String((window.awKit&&awKit.SEASON)||''); }catch(e){ return ''; } };
 const HOME_TODO=[
   /* YOUR FORECAST IS NEVER OUTSTANDING. It asks nothing of anybody -- it is a
      read on your own game -- so it is always 'done' and sorts with the finished
@@ -25490,6 +25500,8 @@ const HOME_TODO=[
   {id:'fc-sec', done:()=>true},
   /* nor is who to root for (rootfor.js): the same kind of read, right under it */
   {id:'rf-sec', done:()=>true},
+  /* the awards ballot (awards.js): outstanding until your ballot is sent */
+  {id:'aw-sec', done:()=>typeof awDone!=='function'||awDone()},
   /* closed counts as done: there is nothing left on it to do */
   {id:'cp-sec', done:()=>_cpJustSent || cpLocked() || !!(_cpRows||[]).find(p=>_me&&p.id===_me.k1&&p[cpKey()])},
   /* Cleared notifications have nothing to show but "all caught up", so once
@@ -25957,6 +25969,8 @@ function cpBallotsHTML(){
   </div>`;
 }
 function renderCoachesPoll(){
+  /* the awards ballot reads the same profile rows, so it repaints whenever they do */
+  try{ if(typeof awRender==='function') awRender(); }catch(e){}
   const el=document.getElementById('cp-body'); if(!el) return;
   cpSync();
   cpDropStaleDraft();
@@ -31133,6 +31147,10 @@ async function loadDashboard(){
             <div class="sec wm mod-rf" data-wm="&#xf0a1;" id="rf-sec" hidden>
               <div class="sec-head"><i class="fa fa-bullhorn"></i>Who to Root For</div>
               <div id="rf-body"></div>
+            </div>
+            <div class="sec wm mod-aw" data-wm="&#xf091;" id="aw-sec" hidden>
+              <div class="sec-head"><i class="fa fa-trophy"></i>B&amp;C Awards ${awSeasonLabel()}</div>
+              <div id="aw-body"></div>
             </div>
             <div class="sec wm mod-cp" data-wm="&#xf0ca;" id="cp-sec">
               <div class="sec-head"><i class="fa fa-ranking-star"></i>B&amp;C Coaches Poll</div>

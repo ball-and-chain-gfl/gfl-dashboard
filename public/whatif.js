@@ -84,6 +84,8 @@ function draw(){ const el=$('#whatif-body'); if(!el) return;
 /* only the part that was tapped, so the page never jumps under a thumb */
 function part(id,html){ const n=$(id); if(!n) return draw(); const f=document.activeElement, k=f&&n.contains(f)?[...f.attributes].find(a=>/^data-w/.test(a.name)):null; n.outerHTML=html; if(k){ const b=document.querySelector(`${id} [${k.name}${k.value?`="${k.value}"`:''}]`); if(b) b.focus({preventScroll:true}); } }
 
+/* open on a given team, this season (the awards ballot's source links); the tab's own render follows */
+window.whatIfShow=function(t){ me=Number(t); yr=NOW; sel=null; wkOpen=false; all=false; side='best'; tab='bad'; };
 window.renderWhatIf=function(){ draw(); if(D||busy) return; busy=true; failed=false;
   fetch(FILE).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ D=j; }).catch(()=>{ failed=true; }).finally(()=>{ busy=false; draw(); }); };
 document.addEventListener('change',e=>{ if(e.target.id==='wi-t'){ me=+e.target.value; sel=null; wkOpen=false; all=false; side='best'; draw(); const n=$('#wi-t'); if(n) n.focus({preventScroll:true}); } if(e.target.id==='wi-y'){ yr=+e.target.value; sel=null; wkOpen=false; draw(); const n=$('#wi-y'); if(n) n.focus({preventScroll:true}); } });
