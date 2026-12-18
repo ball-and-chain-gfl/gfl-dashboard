@@ -169,6 +169,22 @@ const hill = move(6, x => x.k === 'bench' && x.w === 14 && x.who === 'Justice Hi
 ok('Willys week 14: Hill 12.9 on the bench over Estime 0.8, lost by 8.1, a playoff spot', [hill.x, hill.a, hill.b, hill.m, hill.flip, hill.po], ['Audric Estime', 12.9, 0.8, 8.1, true, 1]);
 has('disappoint', 6, '12.9 bench points from Justice Hill in the week 14 loss');
 has('disappoint', 6, '96% week 14 win chance, lost the playoff spot by 8.1');
+// WEEK 14 WAS SAVED FROM SUNDAY 9:45 PM ET ON (12-17). Thursday and Sunday afternoon were rebuilt from ESPN's NFL
+// play-by-play: each starter's points by the clock time of his plays, scaled to his ESPN final, defences scored live
+// on points and yards allowed. Rebuilt readings carry no ESPN number (null); the saved ones are untouched.
+{
+  const L14 = JSON.parse(fs.readFileSync(`public/data/live-${SEASON}-w14.json`, 'utf8'));
+  const own = {}; S25.teams.forEach(t => { own[t.primaryOwner] = t.id; });
+  const SAVED = 29953605, SUN1 = Date.UTC(2026, 11, 13, 18) / 60000, SUN8 = Date.UTC(2026, 11, 14, 1) / 60000;
+  const ks = Object.keys(L14);
+  ok('week 14: all six games have their Sunday afternoon now', ks.map(k => L14[k].filter(r => r[0] >= SUN1 && r[0] <= SUN8).length >= 50), Array(6).fill(true));
+  ok('week 14: rebuilt readings come before the saved ones and carry no ESPN number', ks.every(k => { const first = L14[k].findIndex(r => r[3] != null); return first > 0 && L14[k].slice(0, first).every(r => r[3] === null) && L14[k].every((r, i) => !i || r[0] > L14[k][i - 1][0]); }), true);
+  ok('week 14: the saved Sunday night is untouched (Tinglers v Willys, 9:45 PM)', L14[ks.find(k => k.split('~').map(o => own[o]).sort().join() === '6,8')].find(r => r[0] === SAVED), [29953605, 88.76, 98.06, 0.11, 8.08, 11.47, 9.33, 11.32]);
+  // the Willys' 96% is from that saved stretch, and ESPN's own number at the same minute was 96% too
+  const kW = ks.find(k => k.split('~').map(o => own[o]).sort().join() === '6,8'), wFirst = own[kW.split('~')[0]] === 6;
+  const at = L14[kW].find(r => r[0] === Date.UTC(2026, 11, 14, 3, 20) / 60000);
+  ok('the Willys at 10:20 PM Sunday: up 99.96 to 88.96, ESPN said 96%', [wFirst ? at[1] : at[2], wFirst ? at[2] : at[1], Math.round(100 * (wFirst ? at[3] : 1 - at[3]))], [99.96, 88.96, 96]);
+}
 const wgT = move(12, x => x.k === 'trade' && x.w === 7 && x.o === 'BFT');
 ok('Wigglers week 7 trade with BFT turned weeks 7, 10 and 11', [wgT.flip, (wgT.z || []).map(z => z.w)], [true, [7, 10, 11]]);
 has('disappoint', 12, '3 losses from the week 7 trade with BFT');
