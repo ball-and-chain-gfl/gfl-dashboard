@@ -224,7 +224,9 @@ ok('the standings behind the seeds and "finished 7th"', [[10, 8, 3, 5, 1, 4].map
 const PROOF = [
   // [award, team, line starts with, tag, true when the tag is earned]
   ['coy', 8, '2 seed', 'best:Biggest climb from the poll', alone(t => pr(t, 1) - fin(t), 8)],
-  ['coy', 10, '1,979.9 points for', 'best', alone(pf, 10)],
+  // the most points for in any season on record (user, 12-17): 2022's best was 1,952.6, and over 15 games
+  ['coy', 10, '1,979.9 points for', 'best:All-Time Best', alone(pf, 10) && [2022, 2023, 2024, 2025].every(y =>
+    JSON.parse(fs.readFileSync(`public/data/season-${y}.json`, 'utf8')).teams.every(x => x.record.overall.pointsFor < pf(10)))],
   ['coy', 10, '159.4 points from $3 pickup', 'best', alone(t => WR[t].pick ? WR[t].pick.pts : 0, 10)],
   ['coy', 10, '111-43 playing everyone', 'best', alone(t => W.WX[t].evw, 10)],
   ['coy', 8, '6-0 against their rivals', 'best', alone(t => rrN(t)[0], 8)],
