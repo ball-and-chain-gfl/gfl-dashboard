@@ -72,12 +72,14 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .awb.awb :
 .awb-on .awb-strip div{background:var(--acbg);}
 .awb-strip small{display:block;font:500 9.5px/1.2 var(--amono);letter-spacing:.04em;text-transform:uppercase;color:var(--p3);}
 .awb-strip b{display:block;font:600 17px/1 var(--anum);margin-top:6px;}
-/* the Coaching Metric place, a solid green tag flush under the four parts and as wide as them (not the link square),
-   hanging like the New Video bar under the nav: square corners, dark type, a soft shadow */
+/* the Coaching Metric place, a tag flush under the four parts and as wide as them (not the link square), hanging like
+   the New Video bar under the nav, but dressed like the squares above it: dark, a quiet label, the place in green
+   (user, 12-18: "It shouldn't be solid green ... a similar color to what the individual coaching metric points look like") */
 .awb-cmw{margin:14px 0 0;}
-.awb-cmtag{display:flex;align-items:center;justify-content:center;gap:8px;height:28px;margin:0 32px 0 0;padding:0 10px;background:var(--g);color:#0d0d0f;box-shadow:0 18px 34px -24px rgba(0,0,0,.95);}
-.awb-cmtag small{font:800 10px/1 Inter,sans-serif;letter-spacing:.5px;text-transform:uppercase;}
-.awb-cmtag b{font:700 15px/1 var(--anum);}
+.awb-cmtag{display:flex;align-items:center;justify-content:center;gap:9px;height:30px;margin:0 31px 0 0;padding:0 10px;background:#191919;border:1px solid var(--rl);border-top:0;box-shadow:0 18px 34px -24px rgba(0,0,0,.95);}
+.awb-on .awb-cmtag{background:var(--acbg);}
+.awb-cmtag small{font:500 9.5px/1 var(--amono);letter-spacing:.04em;text-transform:uppercase;color:var(--p3);}
+.awb-cmtag b{font:600 17px/1 var(--anum);color:var(--g);}
 .awb-cmw>.awb-strip{margin:0;}
 /* a fact is one sentence behind its icon: the figure in its colour, the words straight after it.
    A note (no figure to show) wears an icon the same way. */
