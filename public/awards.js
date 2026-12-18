@@ -47,7 +47,7 @@ const AWARDS=[
     {id:'2', t:2, f:[['66','Sportsbook bets','g','fa-coins','book','best'],['4','side bet pours paid','n','fa-beer-mug-empty'],['39','GFL Seasons head-to-head games, 3rd most','g','fa-football','season']],
      notes:[['Kept the group chat going','fa-comments'],['A Hot Takes regular','fa-fire','takes']]},
     {id:'5', t:5, f:[['Wk 10','Ball & Chain guest co-host','g','fa-microphone'],['234','Ball Knowledge IQ, 3rd in the league','g','fa-graduation-cap','leaders'],['30','Build a Manager titles since Nov. 6, tied 3rd','g','fa-dice','bam']],
-     notes:[['2026 Punishment Czar','fa-gavel'],['Made some Ball & Chain intros','fa-film'],['A group chat fixture','fa-comments']]},
+     notes:[['2026 Punishment Czar','fa-gavel'],['Made great Ball & Chain intros','fa-film'],['A group chat fixture','fa-comments']]},
    ]},
   {k:'comeback', name:'Comeback Team of the Year', c:'#3DD6B5',
    d:'This award goes to the team that has beaten all the odds and was able to mount the best comeback over the course of the regular season.',

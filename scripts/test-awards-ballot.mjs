@@ -258,7 +258,7 @@ ok('every Wrapped line names its card, and each name is on one card only', ['evr
 ok('the Wrapped cards say what the ballot says: MVP, best pickup, bench total', [WR[6].mvp[0].n, WR[9].mvp[0].n, facts('disappoint', 6).some(f => f.startsWith(`${WR[6].mvp[0].p.toFixed(1)} points from Jahmyr Gibbs`)), facts('disappoint', 9).some(f => f.startsWith(`${WR[9].mvp[0].p.toFixed(1)} points from Joe Burrow`)), W.WX[7].left, W.WX[7].lfr], ['Jahmyr Gibbs', 'Joe Burrow', true, true, 224.3, 1]);
 ok('What If opens on a team', /window\.whatIfShow=function\(t\)\{ me=Number\(t\); yr=NOW;/.test(WIF), true);
 ok('the Schedule opens on a team the way the app already does it', [/_schedTeam=String\(a\); _schedOpenKey=null;/.test(src), /let _schedTeam=/.test(APP), /let _schedOpenKey=/.test(APP)], [true, true, true]);
-ok('Florida Man: some of the intros', AWARDS.find(a => a.k === 'commitment').n.find(n => n.t === 5).notes.map(x => x[0]).includes('Made some Ball & Chain intros'), true);
+ok('Florida Man: great intros (user, 12-17)', AWARDS.find(a => a.k === 'commitment').n.find(n => n.t === 5).notes.map(x => x[0]).includes('Made great Ball & Chain intros'), true);
 
 head('icons and colours');
 const isIc = s => /^fa-[a-z0-9-]+$/.test(String(s || ''));
