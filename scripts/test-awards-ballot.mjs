@@ -312,7 +312,7 @@ ok('and it is only the ballot', /gflPatchProfile\(_me\.k1,obj\)/.test(src), true
 // The Mulligans too from 12-18 ("push the ballots live for the mulligans as well")
 head('first look: three teams, no ballots');
 const CFGSRC = fs.readFileSync('public/config.js', 'utf8');
-ok('config: BFT (10), the Tinglers (8) and the Mulligans (2) only, casting off', /awardsBallot: \{ on: true, open: true, results: false, teams: \[10, 8, 2\], cast: false \}/.test(CFGSRC), true);
+ok('config (12-19): every team, casting on, closing at the first Sunday kickoff of week 15', /awardsBallot: \{ on: true, open: true, results: false, cast: true, closeWeek: 15, closeAt: '2026-12-20T18:00:00Z' \}/.test(CFGSRC), true);
 const gateSrc = (src.match(/const canSee=\(\)=>\{[\s\S]*?\};\nconst canCast=\(\)=>cfg\(\)\.cast!==false;/) || [''])[0];
 const gate = (conf, me) => new Function('cfg', '_me', gateSrc + '\nreturn [canSee(), canCast()];')(() => conf, me);
 const FL = { teams: [10, 8, 2], cast: false };
@@ -322,11 +322,42 @@ ok('signed in as the Mulligans: sees it, cannot cast', gate(FL, { teamId: '2' })
 ok('every other team: hidden', [1, 3, 4, 5, 6, 7, 9, 11, 12].map(t => gate(FL, { teamId: String(t) })[0]), Array(9).fill(false));
 ok('signed out: hidden', gate(FL, null), [false, false]);
 ok('with no team list and casting on, everyone again', gate({}, null), [true, true]);
-ok('hidden means the section is hidden', /sec\.hidden=!cfg\(\)\.on\|\|!canSee\(\); if\(sec\.hidden\) return;/.test(src), true);
+ok('hidden means the section is hidden, and no summary is left up', /sec\.hidden=!cfg\(\)\.on\|\|!canSee\(\); if\(sec\.hidden\)\{ _confirm=false; dlg\(\); return; \}/.test(src), true);
 ok('cast() refuses while casting is off, before any write', /if\(_busy\|\|!canSee\(\)\|\|!canCast\(\)\|\|!AWARDS\.every\(a=>_pick\[a\.k\]\)\) return;[\s\S]*?gflPatchProfile/.test(src), true);
 ok('the send button is a locked "Voting opens soon" with no data-cast', /!canCast\(\)&&\(last\|\|all\)\?`<button type="button" class="awb-btn awb-gold" disabled><i class="fa fa-lock"><\/i>Voting opens soon<\/button>`/.test(src), true);
 ok('the to-do list does not chase a ballot nobody can send', /window\.awDone=\(\)=>!cfg\(\)\.on\|\|!canSee\(\)\|\|!canCast\(\)/.test(src), true);
 ok('signing in or out repaints it', /function applyMe\(\)\{[\s\S]{0,400}awRender\(\)/.test(fs.readFileSync('public/app.js', 'utf8')), true);
+
+// (user, 12-19) "a brief pop-up of a summary of who they voted for ... an option to proceed", "open until the Sunday games
+// start ... so they can resubmit and change their votes", "On the BFT side of the app only ... who has voted for what award"
+head('a summary before it is sent, open until Sunday kickoff, the ballot box for BFT (12-19)');
+const closeSrc = (src.match(/function closeInfo\(\)\{[\s\S]*?\nconst isOpen=\(\)=>cfg\(\)\.open!==false&&!closedNow\(\);/) || [''])[0];
+const openAt = (conf, live, lock, now) => new Function('cfg', '_liveInfo', 'cpLockInfo', 'SEASON', 'Date',
+  closeSrc + '\nreturn isOpen();')(() => conf, live, () => lock, 2026, { now: () => now, parse: Date.parse });
+const C15 = { closeWeek: 15, closeAt: '2026-12-20T18:00:00Z' }, SUN = Date.parse('2026-12-20T18:00:00Z');
+ok('week 15 before Sunday kickoff: open', openAt(C15, { week: 15, season: '2026' }, { at: SUN, begun: false }, SUN - 3600e3), true);
+ok('week 15 at Sunday kickoff: closed', openAt(C15, { week: 15, season: '2026' }, { at: SUN, begun: false }, SUN), false);
+ok('a Sunday game already under way closes it whatever the clock says', openAt(C15, { week: 15, season: '2026' }, { at: SUN, begun: true }, SUN - 3600e3), false);
+ok('a London morning: the schedule\'s own Sunday kickoff, not the 1pm fallback', openAt(C15, { week: 15, season: '2026' }, { at: SUN - 3.5 * 3600e3, begun: false }, SUN - 3600e3), false);
+ok('week 16 and later: closed', openAt(C15, { week: 16, season: '2026' }, null, SUN - 864e5), false);
+ok('no week in hand: closeAt decides', [openAt(C15, null, null, SUN - 1), openAt(C15, null, null, SUN)], [true, false]);
+ok('open:false still closes it', openAt({ ...C15, open: false }, { week: 15, season: '2026' }, { at: SUN, begun: false }, SUN - 864e5), false);
+ok('the cast button only opens the summary', /data-review \$\{all&&!_busy\?'':'disabled'\}/.test(src) && !/class="awb-btn awb-gold" data-cast/.test(src)
+  && /if\(t\.dataset\.review!=null\)\{ if\(isOpen\(\)&&canCast\(\)&&AWARDS\.every\(a=>_pick\[a\.k\]\)\)\{ _confirm=true;/.test(src), true);
+ok('only Confirm ballot sends it; Change picks, a tap outside and Escape put it back', [/if\(b&&b\.dataset\.dlgYes!=null&&!b\.disabled\)\{ cast\(\); return; \}/.test(src),
+  /if\(\(b&&b\.dataset\.dlgNo!=null\)\|\|\(!b&&e\.target\.matches\('\[data-dlg-bg\]'\)&&!_busy\)\)\{ _confirm=false; render\(\); \}/.test(src),
+  /e\.key==='Escape'&&_confirm&&!_busy/.test(src), (src.match(/cast\(\);/g) || []).length], [true, true, true, 1]);
+ok('the summary shows all five picks', /function confirmHTML\(\)\{[\s\S]{0,400}\$\{rowsHTML\(a=>_pick\[a\.k\]\)\}/.test(src), true);
+ok('cast() refuses once Sunday has kicked off, before any write', /if\(!isOpen\(\)\)\{ _confirm=_editing=false; render\(\); return; \}[\s\S]{0,600}gflPatchProfile/.test(src), true);
+ok('a cast ballot can be changed only while open and casting', /function mineHTML\(p\)\{\n  const can=isOpen\(\)&&canCast\(\);/.test(src)
+  && /if\(t\.dataset\.edit!=null\)\{ const p=mine\(\); if\(!p\|\|!isOpen\(\)\|\|!canCast\(\)\) return;/.test(src), true);
+ok('changing it starts from the ballot already cast', /_pick=\{\}; AWARDS\.forEach\(a=>\{ const v=String\(p\[field\(a\.k\)\]\|\|''\); if\(nomOf\(a,v\)\) _pick\[a\.k\]=v; \}\)/.test(src), true);
+ok('no "final once it is cast" line any more', /final once it is cast/.test(src), false);
+ok('the ballot box is BFT\'s alone', [/const seesBox=\(\)=>typeof _me!=='undefined'&&!!_me&&_me\.k1==='bft';/.test(src), /function boxHTML\(\)\{\n  if\(!seesBox\(\)\) return '';/.test(src)], [true, true]);
+const boxGate = new Function('_me', (src.match(/const seesBox=\(\)=>[^\n]*/) || [''])[0] + '\nreturn seesBox();');
+ok('BFT sees it; the Tinglers, a signed-out page and a team named bft do not', [boxGate({ k1: 'bft', teamId: '10' }), boxGate({ k1: 'ting', teamId: '8' }), boxGate(undefined), boxGate({ k1: 'x', teamId: 'bft' })], [true, false, false, false]);
+ok('the box says nothing about who sees it (user, 12-19: "I don\'t want other managers to know at all")', /only BFT|BFT's alone|BFT ONLY|BFT account alone/i.test(src + fs.readFileSync('public/awards.css', 'utf8')), false);
+ok('the box reads nothing on its own: its refresh is one tap', (src.match(/boxRefresh\(\); return;/g) || []).length === 1 && (src.match(/boxRefresh\(\)/g) || []).length === 2 && /async function boxRefresh\(\)\{\n  if\(_boxBusy\|\|\(typeof _fsQuota/.test(src), true);
 
 head('the lines sit in a dropdown, closed to start (user, 12-17)');
 ok('a nominee card holds the dropdown, not the lines', /\$\{top\}\$\{moreHTML\(a,n\)\}<\/div>`/.test(src), true);

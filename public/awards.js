@@ -13,18 +13,40 @@
 
    Results stay hidden until config.awardsBallot.results is set: until then a
    voter sees their own ballot and how many are in, nothing else. Voting closes
-   when config.awardsBallot.open is false. Classes are awb-. */
+   when config.awardsBallot.open is false, or at the first Sunday kickoff of
+   config closeWeek (closeInfo, below); until then a ballot can be sent again,
+   and the newest one is the ballot. Classes are awb-. */
 (function(){
 'use strict';
 const esc=s=>takesEsc(String(s==null?'':s)), $=(s,r)=>(r||document).querySelector(s);
 const SEASON=2026;
 const cfg=()=>((typeof _CFG!=='undefined'&&_CFG)||window.GFL_CONFIG||{}).awardsBallot||{};
-const isOpen=()=>cfg().open!==false, showResults=()=>!!cfg().results;
+const showResults=()=>!!cfg().results;
 /* A FIRST LOOK (user, 12-17): config teams names who sees the section at all, by team id and signed in;
    config cast:false lets them pick but never send, here and in cast() below. */
 const canSee=()=>{ const t=cfg().teams; if(!Array.isArray(t)) return true;
   const me=(typeof _me!=='undefined'&&_me)||null; return !!me&&t.map(Number).includes(Number(me.teamId)); };
 const canCast=()=>cfg().cast!==false;
+/* OPEN UNTIL THE SUNDAY GAMES START (user, 12-19: "I do want the ballot to be open until the Sunday games start ... so
+   they can resubmit and change their votes"). config closeWeek names the NFL week whose first Sunday kickoff closes it,
+   on the Coaches' Poll's own clock (cpLockInfo): a London morning, a schedule not yet in, a Sunday game already under
+   way are answered the same way for both. config closeAt is the time to fall back on when the week is not in hand,
+   and a later week means it has closed. */
+function closeInfo(){
+  const c=cfg(), wk=Number(c.closeWeek)||0, fb=Date.parse(c.closeAt||'')||0;
+  let i=null; try{ i=(typeof _liveInfo!=='undefined'&&_liveInfo)||(typeof liveWeekInfo==='function'?liveWeekInfo():null); }catch(e){}
+  if(wk&&i&&i.week){ const se=Number(i.season), w=Number(i.week);
+    if(se>SEASON||(se===SEASON&&w>wk)) return {at:fb||1,begun:true};
+    if(se===SEASON&&w===wk&&typeof cpLockInfo==='function'){ try{ const l=cpLockInfo(); if(l&&l.at) return l; }catch(e){} } }
+  return fb?{at:fb,begun:false}:null;
+}
+const closedNow=()=>{ const l=closeInfo(); return !!l&&(!!l.begun||Date.now()>=l.at); };
+const isOpen=()=>cfg().open!==false&&!closedNow();
+/* the closing time in the reader's own clock, "Sun 1:00 PM", or '' when there is none to give */
+const closeWhen=()=>{ const l=closeInfo(); if(!l||l.begun||!(l.at>1)) return '';
+  try{ return new Date(l.at).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } };
+const untilLine=()=>{ const w=closeWhen(); return `You can change your ballot until the Sunday games kick off${w?` (${w})`:''}.`; };
+const seesBox=()=>typeof _me!=='undefined'&&!!_me&&_me.k1==='bft';
 
 /* ── the ballot ──
    A fact is [value, words, tone, icon]. The words finish the value's sentence,
@@ -126,6 +148,8 @@ const mine=()=>(typeof _me!=='undefined'&&_me)?rows().find(p=>p.id===_me.k1)||nu
 const castOf=p=>p&&AWARDS.every(a=>String(p[field(a.k)]||''));
 const ballots=()=>rows().filter(castOf);
 let _pick={}, _step=0, _busy=false, _msg=null;
+/* _confirm: the summary is up over the page; _editing: a cast ballot is being changed; the ballot box's own state */
+let _confirm=false, _editing=false, _boxOpen=false, _boxView='award', _boxBusy=false;
 /* nominees whose lines are open: a pick redraws the ballot, and an open one stays open */
 const _open=new Set();
 
@@ -276,16 +300,53 @@ function ballotHTML(){
     <div class="awb-foot">
       <button type="button" class="awb-btn awb-ghost" data-go="-1" ${_step?'':'disabled'}><i class="fa fa-arrow-left"></i>Back</button>
       ${!canCast()&&(last||all)?`<button type="button" class="awb-btn awb-gold" disabled><i class="fa fa-lock"></i>Voting opens soon</button>`
-        :last||all?`<button type="button" class="awb-btn awb-gold" data-cast ${all&&!_busy?'':'disabled'}>${_busy?'Sending…':all?'<i class="fa fa-envelope"></i>Cast my ballot':`${left} left to pick`}</button>`
+        :last||all?`<button type="button" class="awb-btn awb-gold" data-review ${all&&!_busy?'':'disabled'}>${_busy?'Sending…':all?`<i class="fa fa-envelope"></i>${_editing?'Cast my new ballot':'Cast my ballot'}`:`${left} left to pick`}</button>`
         :`<button type="button" class="awb-btn" data-go="1">Next<i class="fa fa-arrow-right"></i></button>`}
     </div>
-    <div class="awb-sub">${canCast()?'Your ballot is final once it is cast.':'A first look. Ballots can’t be cast yet.'}</div>`;
+    <div class="awb-sub">${!canCast()?'A first look. Ballots can’t be cast yet.':_editing?'Your ballot stays as it is until you cast the new one.':untilLine()}</div>
+    ${_editing?`<button type="button" class="awb-btn awb-ghost awb-wide" data-edit-off>Keep my ballot as it is</button>`:''}`;
 }
 function nomOf(a,id){ return a.n.find(n=>n.id===String(id))||null; }
+/* the five picks, one row each: the sealed ballot, and the summary before it is sent */
+function rowsHTML(pick){
+  return `<div class="awb-mine">${AWARDS.map(a=>{ const n=nomOf(a,pick(a));
+    return `<div class="awb-row" style="${theme(a)}">${emblem(a.k)}<span class="awb-an">${esc(a.name)}</span><span class="awb-pk">${n?crest(n.t,26)+'<b>'+esc(tname(n.t))+'</b>'+(n.what?`<small>${esc(n.what)}</small>`:''):'—'}</span></div>`; }).join('')}</div>`;
+}
 function mineHTML(p){
+  const can=isOpen()&&canCast();
   return `<div class="awb-card awb-seal"><div class="awb-h">${medal('seal')}<span class="awb-of">Ballot cast</span><h3>Your ${SEASON} picks</h3></div>
-    <div class="awb-mine">${AWARDS.map(a=>{ const n=nomOf(a,p[field(a.k)]);
-    return `<div class="awb-row" style="${theme(a)}">${emblem(a.k)}<span class="awb-an">${esc(a.name)}</span><span class="awb-pk">${n?crest(n.t,26)+'<b>'+esc(tname(n.t))+'</b>'+(n.what?`<small>${esc(n.what)}</small>`:''):'—'}</span></div>`; }).join('')}</div></div>`;
+    ${rowsHTML(a=>p[field(a.k)])}
+    ${can?`<button type="button" class="awb-btn awb-ghost awb-wide" data-edit><i class="fa fa-pen"></i>Change my ballot</button><div class="awb-sub">${esc(untilLine())}</div>`:''}</div>`;
+}
+/* SUMMARY BEFORE IT IS SENT (user, 12-19: "a brief pop-up of a summary of who they voted for, and then with an option
+   to proceed if they want to confirm that this is their ballot"). Over the page, not in it; Change picks, a tap
+   outside or Escape puts them back on the ballot with every pick kept. */
+function confirmHTML(){
+  return `<div class="awb awb-dlg-bg" data-dlg-bg><div class="awb-dlg" role="dialog" aria-modal="true" aria-labelledby="awb-dlg-h">
+    <div class="awb-dlg-h"><span class="awb-of">Your ${SEASON} ballot</span><h3 id="awb-dlg-h">Is this your ballot?</h3></div>
+    ${rowsHTML(a=>_pick[a.k])}
+    <div class="awb-sub">${esc(untilLine())}</div>
+    <div class="awb-foot awb-dlg-foot"><button type="button" class="awb-btn awb-ghost" data-dlg-no><i class="fa fa-arrow-left"></i>Change picks</button><button type="button" class="awb-btn awb-gold" data-dlg-yes ${_busy?'disabled':''}>${_busy?'Sending…':'<i class="fa fa-check"></i>Confirm ballot'}</button></div>
+  </div></div>`;
+}
+/* the ballot box: by award, each nominee with the teams that picked them; by voter, each team's five picks. Off the
+   profiles already in hand; the refresh is one tap, one read of the profile list, never on a timer. */
+function boxHTML(){
+  if(!seesBox()) return '';
+  const bs=ballots().slice().sort((x,y)=>String(tname(x.teamId)).localeCompare(String(tname(y.teamId))));
+  const by=new Set(bs.map(p=>Number(p.teamId))), wait=(_teams||[]).filter(t=>!by.has(Number(t.id)));
+  const who=id=>`<span class="awb-vr">${crest(id,18)}<span>${esc(tname(id))}</span></span>`;
+  const byAward=()=>AWARDS.map(a=>{ const c={}; bs.forEach(p=>{ const v=String(p[field(a.k)]||''); (c[v]=c[v]||[]).push(p); });
+    const list=[...a.n].sort((x,y)=>(c[y.id]||[]).length-(c[x.id]||[]).length);
+    return `<div class="awb-bx" style="${theme(a)}"><div class="awb-bx-h">${emblem(a.k)}<span>${esc(a.name)}</span></div>${list.map(n=>{ const v=c[n.id]||[];
+      return `<div class="awb-bx-n"><div class="awb-bx-t">${crest(n.t,22)}<span class="awb-rn">${esc(tname(n.t))}${n.what?`<small>${esc(n.what)}</small>`:''}</span><b>${v.length}</b></div>${v.length?`<div class="awb-bx-v">${v.map(p=>who(p.teamId)).join('')}</div>`:''}</div>`; }).join('')}</div>`; }).join('');
+  const byVoter=()=>bs.length?bs.map(p=>`<div class="awb-bv"><div class="awb-bv-h">${crest(p.teamId,24)}<b>${esc(tname(p.teamId))}</b></div>${AWARDS.map(a=>{ const n=nomOf(a,p[field(a.k)]);
+      return `<div class="awb-bv-r" style="${theme(a)}">${emblem(a.k)}<span><small>${esc(a.name)}</small>${n?esc(tname(n.t))+(n.what?` · ${esc(n.what)}`:''):'—'}</span></div>`; }).join('')}</div>`).join(''):'<div class="awb-count">No ballots yet.</div>';
+  return `<details class="awb-box" data-box${_boxOpen?' open':''}><summary><i class="fa fa-inbox"></i><span>Ballot box</span><i class="fa fa-chevron-down"></i></summary>
+    <div class="awb-bx-top"><span><b>${bs.length} of ${Math.max(bs.length,(_teams||[]).length||12)}</b> ballots in</span><button type="button" class="awb-bx-rf" data-box-refresh ${_boxBusy?'disabled':''} aria-label="Check for new ballots" title="Check for new ballots"><i class="fa fa-rotate${_boxBusy?' fa-spin':''}"></i></button></div>
+    ${wait.length?`<div class="awb-bx-wait"><small>Still to vote</small><div class="awb-bx-v">${wait.map(t=>who(t.id)).join('')}</div></div>`:''}
+    <div class="awb-bx-tabs" role="tablist"><button type="button" role="tab" data-box-view="award" aria-selected="${_boxView==='award'}">By award</button><button type="button" role="tab" data-box-view="voter" aria-selected="${_boxView==='voter'}">By voter</button></div>
+    ${_boxView==='voter'?byVoter():byAward()}</details>`;
 }
 function resultsHTML(){
   const bs=ballots();
@@ -304,18 +365,37 @@ function countHTML(){
   const n=ballots().length, of=Math.max(n,(_teams||[]).length||12);
   return `<div class="awb-count"><b>${n} of ${of}</b> ballots in${showResults()?'':isOpen()?'. Winners revealed when voting closes.':'. Voting is closed.'}</div>`;
 }
-function bodyHTML(){
+function bodyHTML(){ return mainHTML()+boxHTML(); }
+function mainHTML(){
   if(showResults()) return kickHTML()+countHTML()+resultsHTML();
   const p=mine();
-  if(castOf(p)) return kickHTML()+mineHTML(p)+countHTML();
+  if(castOf(p)&&!(_editing&&isOpen()&&canCast())) return kickHTML()+mineHTML(p)+countHTML();
   if(!isOpen()) return kickHTML()+countHTML();
   if(!(typeof _me!=='undefined'&&_me)) return `${ballotHTML()}<button type="button" class="awb-btn awb-sign" data-sign>Sign in to vote</button>`;
   return ballotHTML();
 }
 function render(){
   const sec=document.getElementById('aw-sec'), el=document.getElementById('aw-body'); if(!sec||!el) return;
-  sec.hidden=!cfg().on||!canSee(); if(sec.hidden) return;
+  sec.hidden=!cfg().on||!canSee(); if(sec.hidden){ _confirm=false; dlg(); return; }
+  if(!isOpen()) _confirm=_editing=false;
   try{ el.innerHTML=`<div class="awb">${bodyHTML()}</div>`; }catch(e){ console.error('awards',e); }
+  dlg(); closeWatch();
+}
+/* the summary lives on the body, outside the section, so nothing the homepage does to its cards can clip it */
+function dlg(){
+  let d=document.getElementById('awb-dlg');
+  const on=_confirm&&AWARDS.every(a=>_pick[a.k]);
+  document.documentElement.classList.toggle('awb-locked',on);
+  if(!on){ if(d) d.remove(); return; }
+  const fresh=!d; if(!d){ d=document.createElement('div'); d.id='awb-dlg'; document.body.appendChild(d); }
+  d.innerHTML=confirmHTML();
+  if(fresh){ const y=d.querySelector('[data-dlg-yes]'); if(y) try{ y.focus({preventScroll:true}); }catch(e){} }
+}
+/* a page left open across Sunday kickoff closes itself at that moment */
+let _closeT=null;
+function closeWatch(){
+  clearTimeout(_closeT); _closeT=null; const l=closeInfo(); if(!l||l.begun||!isOpen()) return;
+  const ms=l.at-Date.now(); if(ms>0&&ms<7*86400000) _closeT=setTimeout(()=>{ _closeT=null; render(); try{ orderHomeTodo(); }catch(e){} },ms+500);
 }
 /* the homepage's to-do list asks this: a ballot still to send */
 window.awDone=()=>!cfg().on||!canSee()||!canCast()||showResults()||!isOpen()||!!castOf(mine());
@@ -323,6 +403,7 @@ window.awDone=()=>!cfg().on||!canSee()||!canCast()||showResults()||!isOpen()||!!
 async function cast(){
   if(typeof _me==='undefined'||!_me){ openSignIn(); return; }
   if(_busy||!canSee()||!canCast()||!AWARDS.every(a=>_pick[a.k])) return;
+  if(!isOpen()){ _confirm=_editing=false; render(); return; }      // Sunday has kicked off
   const obj={}; AWARDS.forEach(a=>obj[field(a.k)]=String(_pick[a.k]));
   _busy=true; _msg=null; render();
   /* ONLY COUNTS IF IT SAVED, as with the trade votes: a refused write keeps the ballot and says so */
@@ -330,22 +411,43 @@ async function cast(){
   _busy=false;
   if(!res||res.error){
     _msg={err:res&&res.error==='quota'?`${fsLimitText().head}. Your ballot did not send. Try again ${fsLimitText().when}.`:'Your ballot did not send. Check your connection and try again.'};
-    render(); return;
+    _confirm=false; render(); return;
   }
   const me=mine(); if(me) Object.assign(me,obj);
   else if(Array.isArray(_cpRows)) _cpRows.push({id:_me.k1,teamId:_me.teamId,...obj});
-  _pick={}; _step=0; render();
+  _pick={}; _step=0; _confirm=false; _editing=false; render();
   try{ orderHomeTodo(); }catch(e){}
+  /* a sent ballot sinks to the finished cards, sliding there; once it has landed, bring it back into view so the
+     sealed picks are what they see, the head clear of the nav */
+  setTimeout(()=>{ const sec=document.getElementById('aw-sec'); if(!sec) return; const r=sec.getBoundingClientRect();
+    if(r.top<90||r.top>innerHeight*.5) window.scrollTo({top:Math.max(0,r.top+scrollY-140),behavior:'smooth'}); },520);
+}
+async function boxRefresh(){
+  if(_boxBusy||(typeof _fsQuota!=='undefined'&&_fsQuota)||typeof leaguePoll!=='function') return;
+  _boxBusy=true; render();
+  try{ await leaguePoll(true); }catch(e){}
+  _boxBusy=false; render();
 }
 document.addEventListener('click',e=>{
   if(!e.target.closest) return;
+  const dg=e.target.closest('#awb-dlg');
+  if(dg){ const b=e.target.closest('button');
+    if(b&&b.dataset.dlgYes!=null&&!b.disabled){ cast(); return; }
+    if((b&&b.dataset.dlgNo!=null)||(!b&&e.target.matches('[data-dlg-bg]')&&!_busy)){ _confirm=false; render(); }
+    return; }
   const l=e.target.closest('#aw-body .awb-src'); if(l){ e.preventDefault(); goSrc(l.dataset.src); return; }
   if(e.target.closest('#aw-body .awb-more>summary')) return;      // opening the lines is not a pick
   let t=e.target.closest('#aw-body button');
   if(!t){ const c=e.target.closest('#aw-body .awb-n'); if(c&&!c.classList.contains('awb-lock')) t=c.querySelector('.awb-who'); }
   if(!t||t.disabled) return;
   if(t.dataset.sign!=null){ openSignIn(); return; }
-  if(t.dataset.cast!=null){ cast(); return; }
+  if(t.dataset.review!=null){ if(isOpen()&&canCast()&&AWARDS.every(a=>_pick[a.k])){ _confirm=true; _msg=null; render(); } return; }
+  if(t.dataset.edit!=null){ const p=mine(); if(!p||!isOpen()||!canCast()) return;
+    _pick={}; AWARDS.forEach(a=>{ const v=String(p[field(a.k)]||''); if(nomOf(a,v)) _pick[a.k]=v; }); _step=0; _editing=true; _msg=null; render();
+    const s=document.getElementById('aw-sec'); if(s&&s.getBoundingClientRect().top<0) s.scrollIntoView({block:'start'}); return; }
+  if(t.dataset.editOff!=null){ _editing=false; _pick={}; _step=0; _msg=null; render(); return; }
+  if(t.dataset.boxRefresh!=null){ boxRefresh(); return; }
+  if(t.dataset.boxView!=null){ _boxView=t.dataset.boxView==='voter'?'voter':'award'; render(); return; }
   if(t.dataset.step!=null){ _step=Number(t.dataset.step)||0; _msg=null; render(); return; }
   if(t.dataset.go!=null){ _step=Math.max(0,Math.min(AWARDS.length-1,_step+Number(t.dataset.go))); _msg=null; render();
     const s=document.getElementById('aw-sec'); if(s&&s.getBoundingClientRect().top<0) s.scrollIntoView({block:'start'}); return; }
@@ -356,7 +458,9 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('toggle',e=>{ const d=e.target;
-  if(d&&d.matches&&d.matches('#aw-body .awb-more')){ if(d.open) _open.add(d.dataset.more); else _open.delete(d.dataset.more); } },true);
+  if(d&&d.matches&&d.matches('#aw-body .awb-more')){ if(d.open) _open.add(d.dataset.more); else _open.delete(d.dataset.more); }
+  if(d&&d.matches&&d.matches('#aw-body .awb-box')) _boxOpen=d.open; },true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&_confirm&&!_busy){ _confirm=false; render(); } });
 window.awRender=()=>{ try{ render(); }catch(e){ console.error('awards',e); } };
 window.awKit={AWARDS,field,SEASON,ART};
 })();
