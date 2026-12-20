@@ -194,12 +194,16 @@ function board(info,g){
   const cell=(x,o,r)=>{
     if(!x) return `<div class="pom-xp pom-pre ${r?'pom-r':''}">${r?'':'<span class="pom-ph"></span>'}<div class="pom-tx"><span class="pom-v">0.0</span><span class="pom-n">Nobody</span><small>Left empty</small></div>${r?'<span class="pom-ph"></span>':''}</div>`;
     const s=how(x), win=o&&!(S==='live'&&(s==='pre'||how(o)==='pre'))&&hot(val(x),val(o));
+    /* WHO HAS PLAYED (user, 12-20: "the already played players are bold. can we make it a little more clear"). Once the
+       week is under way a man who is done has his cell filled in (playoffs.css .pom-xl .pom-done), a man playing is lit,
+       and a man still to play is left as he was: no word says which ("why do we need to tell them its final. it shoudl
+       be obvious") and nobody is greyed out ("the yet to play shpuldnt be greyed out either i dont like that"). */
     return `<div class="pom-xp pom-${s} ${r?'pom-r ':''}${win?'pom-win':''}">${r?'':photo(x)}<div class="pom-tx"><span class="pom-v">${f1(val(x))}</span><span class="pom-n">${sh(x.d?String(x.n).replace(/ D\/ST$/,''):x.n)}</span><small>${
-      s==='live'?x.c:s==='done'?(S==='live'?'Final':x.nfl):x.k?tm(x.k):g.maybe?'Time TBD':x.nfl}</small></div>${r?photo(x):''}</div>`; };
+      s==='live'?x.c:s==='done'?x.nfl:x.k?tm(x.k):g.maybe?'Time TBD':x.nfl}</small></div>${r?photo(x):''}</div>`; };
   const top=(t,c,h,v)=>`<div class="pom-nm ${c}">${nm(t)}</div><div class="pom-bg ${c}">${fact(info.season,t)}</div>${S==='live'?'':`<b class="${c}${h?' pom-hot':''}">${f1(v)}</b>`}`;
-  return `<div class="pom-xb"><div class="pom-xh">${top(g.a,'pom-l',hot(ta,tb),ta)}${top(g.b,'pom-r',hot(tb,ta),tb)}${S==='live'?'':`<em>${S==='pre'?'Projected':'Final'}</em>`}</div>${
+  return `<div class="pom-xb${S==='live'?' pom-xl':''}"><div class="pom-xh">${top(g.a,'pom-l',hot(ta,tb),ta)}${top(g.b,'pom-r',hot(tb,ta),tb)}${S==='live'?'':`<em>${S==='pre'?'Projected':'Final'}</em>`}</div>${
     g.A.map((x,i)=>`<div class="pom-xr">${cell(x,g.B[i])}<div class="pom-m">${chip(sl[i]!=null?sl[i]:x?x.slot:23)}</div>${cell(g.B[i],x,1)}</div>`).join('')}${
-    g.maybe?'<p class="pom-xn">Each team’s best projected lineup today. The real ones replace these that week.</p>':S==='live'?'<p class="pom-xn">Grey numbers are projections for players who haven’t started.</p>':''}</div>`;
+    g.maybe?'<p class="pom-xn">Each team’s best projected lineup today. The real ones replace these that week.</p>':''}</div>`;   // live: no key, the tags and the grey faces say it (user, 12-20: "it should be purely visual")
 }
 const sec=(h,body)=>`<div class="pom-sec"><h3 class="pom-sh">${h}</h3>${body}</div>`;
 const chart=(g,story,bar)=>sec('Win Chance',`${g.st==='post'?'':bar}${story?`<p class="pom-p">${story}</p>`:''}${wpGraphSVG(g.pts,ab(g.a),ab(g.b),{h:150}).replace('>now</span>',`>${g.st==='post'?'final':'now'}</span>`)}<div class="wp-key"><span class="k-up"><i></i>${ab(g.a)} ahead</span><span class="k-dn"><i></i>${ab(g.b)} ahead</span></div>`);
@@ -240,10 +244,9 @@ function gameParts(info,g){
     tk=[K.h,`${nm(a)}, ${Ta.w}–${Ta.l}`,`${nm(b)}, ${Tb.w}–${Tb.l}`,series,st.replace(/<\/?b>/g,'').split('. ')[0].replace(/\.$/,''),k0?'Starts '+day(k0):''];
     story='';   // the bar already says it
   } else if(S==='live'){
-    const lt=left(tr), ll=left(ld);
+
     tk=[K.h,g.sa===g.sb?'All square':`${ab(ld)} leads by ${gap}`,...all.filter(q=>q[0].s==='on').sort((x,y)=>y[0].v-x[0].v).slice(0,3).map(q=>`${sh(q[0].n)} ${f1(q[0].v)}, ${q[0].c}`),`${ab(a)} has ${g.na||'nobody'} left`,`${ab(b)} has ${g.nb||'nobody'} left`];
-    const N=x=>takesEsc(x.n);
-    story=`<b>${g.sa===g.sb?'All square.':nm(ld)+' leads by '+gap+'.'}</b> ${lt.length?`${nm(tr)} still has ${lt.length>3?lt.length+' to play, including '+list(lt.slice(0,2).map(N)):list(lt.map(N))}.`:nm(tr)+' has nobody left.'}${ll.length?'':' '+nm(ld)+' is done.'}`;
+    story='';   // the scoreboard and the lineups say it (user, 12-20: "we also dont need this ... leads by 46.8")
   } else {
     const hot=all.slice().sort((x,y)=>y[0].v-x[0].v).slice(0,3), pl=g.pts.slice(0,-1).map(q=>[q.t,W===a?q.p:1-q.p]), lo=pl.length?pl.reduce((m,q)=>q[1]<m[1]?q:m,pl[0]):null, lw=lo?Math.max(1,pc(lo[1])):0;
     tk=[K.lose?`${nm(L)} lose by ${gap}`:`${nm(W)} win by ${gap}`,...hot.map(q=>`${sh(q[0].n)} ${f1(q[0].v)} for ${ab(q[1])}`)];
@@ -439,7 +442,7 @@ function light(pane,from){
 window.pomOn=on;
 window.pomRender=render;
 /* what Who to Root For (rootfor.js) reads a week with */
-window.pomKit={side,slate,put,crest,chip,sh,list,nm,ab,f1,pc,od,et,tm,day};
+window.pomKit={side,slate,put,crest,chip,sh,list,nm,ab,f1,pc,od,et,tm,day,photo};
 /* the card's own name and icon, for as long as these are in it */
 window.pomHead=function(yes){
   const h=$('#fc-sec>.sec-head'), i=h&&$(':scope>i',h); if(!h||!i) return; const t=yes?'Playoff Matchups':'Your Forecast';

@@ -67,6 +67,10 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec .pom.pom b
 .pom-xp.pom-pre .pom-v{color:var(--p3);font-weight:600;} .pom-xp.pom-win .pom-v{color:var(--gc);} .pom-xp.pom-pre.pom-win .pom-v{color:color-mix(in srgb,var(--gc) 78%,#171717);}
 .pom-xp.pom-live{background:linear-gradient(90deg,color-mix(in srgb,var(--gc) 20%,#141414),#141414);} .pom-xp.pom-r.pom-live{background:linear-gradient(-90deg,color-mix(in srgb,var(--gc) 20%,#141414),#141414);} .pom-xp.pom-live small{color:var(--gc);} .pom-xp.pom-live small::before{content:"";width:6px;height:6px;background:var(--gc);animation:pom-q 1.4s steps(1) infinite;} .pom-xp.pom-live .pom-ph{box-shadow:0 0 0 1.5px var(--gc);}
 .pom-xn{font:400 12.5px/1.45 Inter,sans-serif;color:var(--p3);padding:11px 14px 13px;margin:0;border-top:1px solid #232323;}
+/* who has played, once the week is under way (user, 12-20): a finished man's cell is filled in, a lighter panel with a
+   white edge on the outside; the still to play stay as they were, never greyed out ("i dont like that") */
+.pom-xl .pom-xp.pom-done{background:#262626;box-shadow:inset 3px 0 0 #FDFEFC;} .pom-xl .pom-xp.pom-r.pom-done{box-shadow:inset -3px 0 0 #FDFEFC;}
+
 /* ── the rest of a pane ── */
 .pom-sec{padding:26px var(--sp-x,16px) 28px;border-bottom:1px solid var(--ln,#272727);}
 .pom h3.pom-sh{font:500 17px/1.2 Inter,sans-serif;letter-spacing:-.01em;margin:0 0 16px;color:var(--p1);}
