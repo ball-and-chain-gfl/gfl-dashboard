@@ -399,7 +399,7 @@ window.GFL_CONFIG = {
      12-17: a first look for BFT (10) and the Tinglers (8), no ballots yet. */
   /* (user, 12-19) open to every team, ballots can be sent and sent again until the first Sunday kickoff of week 15
      (closeAt is the same moment, for when that week's schedule is not in hand) */
-  awardsBallot: { on: true, open: true, results: false, cast: true, closeWeek: 15, closeAt: '2026-12-20T18:00:00Z' },
+  awardsBallot: { on: true, open: true, results: false, cast: true, closeAt: '2026-12-21T05:59:00Z' },   // open all of Sunday 12-20, to 11:59 PM Central (user, 12-20)
 
   punishment: {
     /* WEEK AND NAME ARE OVERRIDES, AND THEY ARE OFF. The week being played

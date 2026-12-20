@@ -312,7 +312,7 @@ ok('and it is only the ballot', /gflPatchProfile\(_me\.k1,obj\)/.test(src), true
 // The Mulligans too from 12-18 ("push the ballots live for the mulligans as well")
 head('first look: three teams, no ballots');
 const CFGSRC = fs.readFileSync('public/config.js', 'utf8');
-ok('config (12-19): every team, casting on, closing at the first Sunday kickoff of week 15', /awardsBallot: \{ on: true, open: true, results: false, cast: true, closeWeek: 15, closeAt: '2026-12-20T18:00:00Z' \}/.test(CFGSRC), true);
+ok('config (12-20): every team, casting on, open all of Sunday to 11:59 PM Central', /awardsBallot: \{ on: true, open: true, results: false, cast: true, closeAt: '2026-12-21T05:59:00Z' \}/.test(CFGSRC), true);
 const gateSrc = (src.match(/const canSee=\(\)=>\{[\s\S]*?\};\nconst canCast=\(\)=>cfg\(\)\.cast!==false;/) || [''])[0];
 const gate = (conf, me) => new Function('cfg', '_me', gateSrc + '\nreturn [canSee(), canCast()];')(() => conf, me);
 const FL = { teams: [10, 8, 2], cast: false };
@@ -341,6 +341,11 @@ ok('a Sunday game already under way closes it whatever the clock says', openAt(C
 ok('a London morning: the schedule\'s own Sunday kickoff, not the 1pm fallback', openAt(C15, { week: 15, season: '2026' }, { at: SUN - 3.5 * 3600e3, begun: false }, SUN - 3600e3), false);
 ok('week 16 and later: closed', openAt(C15, { week: 16, season: '2026' }, null, SUN - 864e5), false);
 ok('no week in hand: closeAt decides', [openAt(C15, null, null, SUN - 1), openAt(C15, null, null, SUN)], [true, false]);
+// (user, 12-20) "keep the award ballots open for the whole of today": no closeWeek, so Sunday kickoff no longer closes it
+const ALLDAY = { closeAt: '2026-12-21T05:59:00Z' }, EOD = Date.parse(ALLDAY.closeAt);
+ok('open all of Sunday: through kickoff and the games, closed at 11:59 PM Central',
+  [openAt(ALLDAY, { week: 15, season: '2026' }, { at: SUN, begun: true }, SUN + 3600e3), openAt(ALLDAY, { week: 15, season: '2026' }, { at: SUN, begun: true }, EOD - 1), openAt(ALLDAY, { week: 15, season: '2026' }, null, EOD)], [true, true, false]);
+ok('and the line under the ballot gives that time, not the Sunday games', /Number\(cfg\(\)\.closeWeek\)\?`You can change your ballot until the Sunday games kick off[\s\S]{0,80}:`You can change your ballot until \$\{w\|\|'voting closes'\}\.`/.test(src), true);
 ok('open:false still closes it', openAt({ ...C15, open: false }, { week: 15, season: '2026' }, { at: SUN, begun: false }, SUN - 864e5), false);
 ok('the cast button only opens the summary', /data-review \$\{all&&!_busy\?'':'disabled'\}/.test(src) && !/class="awb-btn awb-gold" data-cast/.test(src)
   && /if\(t\.dataset\.review!=null\)\{ if\(isOpen\(\)&&canCast\(\)&&AWARDS\.every\(a=>_pick\[a\.k\]\)\)\{ _confirm=true;/.test(src), true);

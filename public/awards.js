@@ -31,7 +31,8 @@ const canCast=()=>cfg().cast!==false;
    they can resubmit and change their votes"). config closeWeek names the NFL week whose first Sunday kickoff closes it,
    on the Coaches' Poll's own clock (cpLockInfo): a London morning, a schedule not yet in, a Sunday game already under
    way are answered the same way for both. config closeAt is the time to fall back on when the week is not in hand,
-   and a later week means it has closed. */
+   and a later week means it has closed. With no closeWeek, closeAt alone is the close (user, 12-20: "keep the award
+   ballots open for the whole of today": 11:59 PM Central, Sunday 12-20). */
 function closeInfo(){
   const c=cfg(), wk=Number(c.closeWeek)||0, fb=Date.parse(c.closeAt||'')||0;
   let i=null; try{ i=(typeof _liveInfo!=='undefined'&&_liveInfo)||(typeof liveWeekInfo==='function'?liveWeekInfo():null); }catch(e){}
@@ -45,7 +46,8 @@ const isOpen=()=>cfg().open!==false&&!closedNow();
 /* the closing time in the reader's own clock, "Sun 1:00 PM", or '' when there is none to give */
 const closeWhen=()=>{ const l=closeInfo(); if(!l||l.begun||!(l.at>1)) return '';
   try{ return new Date(l.at).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } };
-const untilLine=()=>{ const w=closeWhen(); return `You can change your ballot until the Sunday games kick off${w?` (${w})`:''}.`; };
+const untilLine=()=>{ const w=closeWhen();
+  return Number(cfg().closeWeek)?`You can change your ballot until the Sunday games kick off${w?` (${w})`:''}.`:`You can change your ballot until ${w||'voting closes'}.`; };
 const seesBox=()=>typeof _me!=='undefined'&&!!_me&&_me.k1==='bft';
 
 /* ── the ballot ──
@@ -391,7 +393,7 @@ function dlg(){
   d.innerHTML=confirmHTML();
   if(fresh){ const y=d.querySelector('[data-dlg-yes]'); if(y) try{ y.focus({preventScroll:true}); }catch(e){} }
 }
-/* a page left open across Sunday kickoff closes itself at that moment */
+/* a page left open across the close (Sunday kickoff, or closeAt) closes itself at that moment */
 let _closeT=null;
 function closeWatch(){
   clearTimeout(_closeT); _closeT=null; const l=closeInfo(); if(!l||l.begun||!isOpen()) return;

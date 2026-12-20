@@ -26918,7 +26918,9 @@ function renderLeaders(){
                 :m.r.pending
                   ?`${m.r.pending} picks in · nothing graded yet`
                   :'no picks in'}</span>
-            <span class="ld-v" style="color:${col}">${p==null?'—':p.toFixed(0)+'%'}</span>
+            ${''/* one decimal (user 12-20): 43-29 and 50-34 both read 60%, so the
+                    order looked like a tie broken the wrong way (59.7 over 59.5) */}
+            <span class="ld-v" style="color:${col}">${p==null?'—':p.toFixed(1)+'%'}</span>
           </div>
           <span class="ld-bar"><span class="ld-bar-f"
             style="width:${p==null?0:p.toFixed(1)}%;background:${col}"></span>
