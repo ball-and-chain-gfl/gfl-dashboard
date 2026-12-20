@@ -101,19 +101,22 @@ function rows(info,M,D){
   const P=D.A.concat(D.B).map(x=>({...x,pos:posOf(info,x),w:x.s==='done'?0:swing(D,M.f,x),e:(x.t===D.a?1:-1)*(x.v-x.pr)}));
   const go=P.filter(x=>x.s!=='done'&&x.rem>0), dn=P.filter(x=>x.s==='done'), mw=Math.max(.1,...go.map(x=>Math.abs(x.w))), me=Math.max(.1,...dn.map(x=>Math.abs(x.e)));
   const tone=n=>n>0?'rf-up':n<0?'rf-dn':'', bar=(v,m)=>`<span class="rf-pb"><i class="${v>=0?'rf-g':'rf-r'}" style="width:${Math.max(2,Math.abs(v)/m*100).toFixed(1)}%"></i></span>`;
-  const when=x=>x.s==='on'?`<span class="rf-lvc">${x.c==='Half'?'Half':esc(x.c)}</span>${f1(x.v)} pts`:x.k?tm(x.k):'Time TBD';
-  const row=x=>`<div class="rf-pr">${photo(x)}<div class="rf-pm"><div class="rf-n">${name(x)}</div><div class="rf-y">${when(x)}</div>${bar(x.w,mw)}</div><b class="rf-pv ${tone(x.w)}">${sgn(x.w)}<small>%</small></b></div>`;
-  const prow=x=>`<div class="rf-pr">${photo(x)}<div class="rf-pm"><div class="rf-n">${name(x)}</div><div class="rf-y">${f1(x.v)} pts · ${f1(x.pr)} proj</div>${bar(x.e,me)}</div><b class="rf-pv ${tone(x.e)}">${sgn(x.e)}</b></div>`;
-  const played=x=>`<span class="rf-pc0">${photo(x)}<span class="rf-pn">${sh(x.d?String(x.n).replace(/ D\/ST$/,''):x.n)}</span><b class="${tone(x.e)}">${sgn(x.e)}</b></span>`;
+  /* COMPACT (user, 12-20: "make the who to root for more compact as well, its a little big and long"): root for and
+     against side by side, like the board, a man a short line: face, name, kickoff or live clock, his swing and a bar */
+  const short=x=>esc(sh(x.d?String(x.n).replace(/ D\/ST$/,''):x.n));
+  const when=x=>x.s==='on'?`<span class="rf-lvc">${x.c==='Half'?'Half':esc(x.c)}</span>${f1(x.v)}`:x.k?tm(x.k):'TBD';
+  const line=(x,v,m,sub,u)=>`<div class="rf-pr">${photo(x)}<div class="rf-pm"><div class="rf-n">${short(x)}</div><div class="rf-y"><span>${sub}</span><b class="rf-pv ${tone(v)}">${sgn(v)}${u?'<small>%</small>':''}</b></div></div>${bar(v,m)}</div>`;
+  const row=x=>line(x,x.w,mw,when(x),1), prow=x=>line(x,x.e,me,f1(x.v),0);
+  const played=x=>`<span class="rf-pc0">${photo(x)}<span class="rf-pn">${short(x)}</span><b class="${tone(x.e)}">${sgn(x.e)}</b></span>`;
   const by=(l,k)=>l.slice().sort((x,y)=>Math.abs(y[k])-Math.abs(x[k]));
   let hid=0;
-  const grp=t=>{ const a=by(go.filter(x=>x.t===t),'w'), d=by(dn.filter(x=>x.t===t),'e'), g=t===D.a, n=open.p?99:3, pn=open.p?99:4;
+  const grp=t=>{ const a=by(go.filter(x=>x.t===t),'w'), d=by(dn.filter(x=>x.t===t),'e'), g=t===D.a, n=open.p?99:3, pn=open.p?99:2;
     hid+=Math.max(0,(a.length?a.length:d.length)-n)+(a.length?Math.max(0,d.length-pn):0);
-    return `<div class="rf-gp ${g?'rf-for':'rf-ag'}"><div class="rf-gh">${crest(t,24)}<span>${g?'Root for':'Against'}</span>${M.yours&&g?'your lineup':nm(t)}</div>${
+    return `<div class="rf-gp ${g?'rf-for':'rf-ag'}"><div class="rf-gh">${crest(t,20)}<span>${g?'Root for':'Against'}</span></div>${
       a.length?a.slice(0,n).map(row).join(''):d.slice(0,n).map(prow).join('')}${
       a.length&&d.length?`<div class="rf-pl">${d.slice(0,pn).map(played).join('')}</div>`:''}</div>`; };
   if(!go.length&&!dn.length) return '';
-  const body=grp(D.a)+grp(D.b);
+  const body=`<div class="rf-cols">${grp(D.a)}${grp(D.b)}</div>`;
   return `${body}${hid||open.p?`<button type="button" class="rf-btn" data-o="p">${open.p?'Show fewer':`See all ${P.length} players`}</button>`:''}`;
 }
 
@@ -127,23 +130,16 @@ function label(M,D){
 }
 function numbers(info,M,D){
   const w=Number(info.week), pre=D.st==='pre', hi=M.yours?1:M.hi.ch, lo=M.yours?0:M.lo.ch, at=p=>lo+(hi-lo)*p, r=pc(at(D.p)), d=pre?0:r-pc(at(D.p0));
-  /* a square a starter: filled when he is done, lit while he plays, empty until he does. No "7 left" or "Projected"
-     beside them: the squares and a grey number already say it (user, 12-20: "it shoudl be obvious") */
-  const team=(t,l,v,o,full)=>{
-    return `<div class="rf-sc ${!pre&&v<o?'rf-lo':''}">${crest(t,34)}<span class="rf-nm">${M.yours&&t===D.a?'You':nm(t)}${!M.yours&&t===D.a&&!D.shut?'<em class="rf-rt">Root for</em>':''}</span><span class="rf-v${pre?' rf-pj':''}">${f1(pre?full:v)}</span><span class="rf-dt">${l.map(x=>`<i class="rf-${x.s}"></i>`).join('')}</span></div>`; };
+  /* A ROW A TEAM (user, 12-20: "more compact"): its score, and under its name one bar, what it has scored solid and
+     what its men still have coming hatched, on one scale, out to where it is headed. This took the place of the
+     squares and of the separate projected-finish box. */
+  const ra=D.shut?0:pre?D.fa:D.ra, rb=D.shut?0:pre?D.fb:D.rb, fa=D.sa+ra, fb=D.sb+rb, mx=Math.max(fa,fb,1), pct=v=>(Math.max(0,v)/mx*100).toFixed(1);
+  const team=(t,v,rem,f,o)=>`<div class="rf-sc ${!pre&&v<o?'rf-lo':''}">${crest(t,28)}<span class="rf-nm"><span>${M.yours&&t===D.a?'You':nm(t)}</span>${!M.yours&&t===D.a&&!D.shut?'<em class="rf-rt">Root for</em>':''}</span><span class="rf-v${pre?' rf-pj':''}">${f1(pre?f:v)}</span><span class="rf-rb"><i style="width:${pct(v)}%"></i><u style="width:${pct(rem)}%"></u></span><b class="rf-pf">${pre||D.shut?'':f1(f)}</b></div>`;
   const bar=M.yours?`<div class="rf-tr"><i class="${r>=50?'rf-g':'rf-r'}" style="width:${r}%"></i></div>`
     :`<div class="rf-tr"><i class="rf-g" style="width:${(D.p*100).toFixed(1)}%"></i><u style="left:${(D.p*100).toFixed(1)}%"></u></div><div class="rf-en"><span>${pc(lo)}% vs ${ab(M.lo.opp)}</span><span>${pc(hi)}% vs ${ab(M.hi.opp)}</span></div>`;
   const tail=D.shut&&M.yours?'':`<div class="rf-ch"><div class="rf-tp"><b class="${M.yours?r>=50?'rf-up':'rf-dn':''}">${r}%</b><span>to win${M.yours?'':' week '+(w+1)}</span>${d?`<em class="${d>0?'rf-up':'rf-dn'}">${d>0?'+':'−'}${Math.abs(d)} since kickoff</em>`:''}</div>${bar}</div>`;
   const also=pre?(M.also||[]).map(x=>`<div class="rf-al"><span class="rf-lab">If you make the final</span><span>${crest(x.a,24)}<b>${pc(x.pa)}%</b></span><span>${crest(x.b,24)}<b>${pc(x.pb)}%</b></span></div>`).join(''):'';
-  return `<div class="rf-now">${team(D.a,D.A,D.sa,D.sb,D.fa)}${team(D.b,D.B,D.sb,D.sa,D.fb)}${tail}</div>${also}${race(M,D)}${need(info,M,D)}`;
-}
-/* MORE THAN ROOT FOR OR AGAINST ONCE IT IS ON (user, 12-20): where each side is headed. What it has, and what its
-   men still have coming on their projections, on one scale. */
-function race(M,D){
-  if(D.st!=='live'||D.shut) return '';
-  const fa=D.sa+D.ra, fb=D.sb+D.rb, mx=Math.max(fa,fb,1), pct=v=>(Math.max(0,v)/mx*100).toFixed(1);
-  const one=(t,v,rem,f,o)=>`<div class="rf-rc ${f<o?'rf-lo':''}">${crest(t,24)}<span class="rf-rb"><i style="width:${pct(v)}%"></i><u style="width:${pct(rem)}%"></u></span><b>${f1(f)}</b></div>`;
-  return `<div class="rf-race"><div class="rf-lab">Projected finish</div>${one(D.a,D.sa,D.ra,fa,fb)}${one(D.b,D.sb,D.rb,fb,fa)}</div>`;
+  return `<div class="rf-now">${team(D.a,D.sa,ra,fa,D.sb)}${team(D.b,D.sb,rb,fb,D.sa)}${tail}</div>${also}${need(info,M,D)}`;
 }
 /* it comes down to one man of yours: say exactly what he has to do */
 function need(info,M,D){
