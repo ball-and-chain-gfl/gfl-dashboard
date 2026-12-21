@@ -358,9 +358,9 @@ ok('a cast ballot can be changed only while open and casting', /function mineHTM
   && /if\(t\.dataset\.edit!=null\)\{ const p=mine\(\); if\(!p\|\|!isOpen\(\)\|\|!canCast\(\)\) return;/.test(src), true);
 ok('changing it starts from the ballot already cast', /_pick=\{\}; AWARDS\.forEach\(a=>\{ const v=String\(p\[field\(a\.k\)\]\|\|''\); if\(nomOf\(a,v\)\) _pick\[a\.k\]=v; \}\)/.test(src), true);
 ok('no "final once it is cast" line any more', /final once it is cast/.test(src), false);
-ok('the ballot box is BFT\'s alone', [/const seesBox=\(\)=>typeof _me!=='undefined'&&!!_me&&_me\.k1==='bft';/.test(src), /function boxHTML\(\)\{\n  if\(!seesBox\(\)\) return '';/.test(src)], [true, true]);
+ok('the ballot box is BFT\'s and, for now, the Tinglers\' (user, 12-21)', [/const seesBox=\(\)=>typeof _me!=='undefined'&&!!_me&&\(_me\.k1==='bft'\|\|Number\(_me\.teamId\)===8\);/.test(src), /function boxHTML\(\)\{\n  if\(!seesBox\(\)\) return '';/.test(src)], [true, true]);
 const boxGate = new Function('_me', (src.match(/const seesBox=\(\)=>[^\n]*/) || [''])[0] + '\nreturn seesBox();');
-ok('BFT sees it; the Tinglers, a signed-out page and a team named bft do not', [boxGate({ k1: 'bft', teamId: '10' }), boxGate({ k1: 'ting', teamId: '8' }), boxGate(undefined), boxGate({ k1: 'x', teamId: 'bft' })], [true, false, false, false]);
+ok('BFT and the Tinglers see it; another team, a signed-out page and a team named bft do not', [boxGate({ k1: 'bft', teamId: '10' }), boxGate({ k1: 'x', teamId: '8' }), boxGate({ k1: 'x', teamId: 8 }), boxGate({ k1: 'x', teamId: '5' }), boxGate({ k1: 'x', teamId: '1' }), boxGate(undefined), boxGate({ k1: 'x', teamId: 'bft' })], [true, true, true, false, false, false, false]);
 ok('the box says nothing about who sees it (user, 12-19: "I don\'t want other managers to know at all")', /only BFT|BFT's alone|BFT ONLY|BFT account alone/i.test(src + fs.readFileSync('public/awards.css', 'utf8')), false);
 ok('the box reads nothing on its own: its refresh is one tap', (src.match(/boxRefresh\(\); return;/g) || []).length === 1 && (src.match(/boxRefresh\(\)/g) || []).length === 2 && /async function boxRefresh\(\)\{\n  if\(_boxBusy\|\|\(typeof _fsQuota/.test(src), true);
 

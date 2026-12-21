@@ -48,7 +48,9 @@ const closeWhen=()=>{ const l=closeInfo(); if(!l||l.begun||!(l.at>1)) return '';
   try{ return new Date(l.at).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } };
 const untilLine=()=>{ const w=closeWhen();
   return Number(cfg().closeWeek)?`You can change your ballot until the Sunday games kick off${w?` (${w})`:''}.`:`You can change your ballot until ${w||'voting closes'}.`; };
-const seesBox=()=>typeof _me!=='undefined'&&!!_me&&_me.k1==='bft';
+/* who sees the ballot box: BFT, and for now the Tinglers too, by their team (8), not their login (user, 12-21: "also
+   make that section visible to the tinglers, but only them. For the time being") */
+const seesBox=()=>typeof _me!=='undefined'&&!!_me&&(_me.k1==='bft'||Number(_me.teamId)===8);
 
 /* ── the ballot ──
    A fact is [value, words, tone, icon]. The words finish the value's sentence,
