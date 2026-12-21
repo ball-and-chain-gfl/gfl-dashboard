@@ -1203,10 +1203,12 @@ function makeGame(){
           return end('Strip sack',(r.name||'#'+r.num)+' knocks it loose; your line falls on it.','loss',Math.round(Math.min(QB.y,spot.y))); }
         S.fx.flex=true; pop({sling:'Slung down',shoe:'Chased down'}[S.fx.kind]||'Sack','#D9325E',QB);
         return end('Sacked',(r.name?r.name+' gets him. ':'')+'Down '+Math.max(1,Math.round(-QB.y-1))+' behind the line.','loss',Math.round(QB.y)); } }
-    /* the big hit over the middle, a beat after the catch */
-    if(S.bigHit&&t>=Math.max(S.bigHit.at,S.secure||0)&&S.carrier&&!S.over){ const d=S.bigHit.d, sk=S.bigHit.sk, c=S.carrier; S.bigHit=null;
-      if(!d.down&&dist(d,c)<2.4&&fromBehind(d,c)) return tackled(c,d);
-      if(!d.down&&dist(d,c)<2.4){ d.x=c.x+(d.x<c.x?-.5:.5); d.y=c.y+.4;
+    /* the big hit over the middle, a beat after the catch. (user 12-21) Never while a move or a catch scene plays: the man
+       Boxed out, Mossed or Ripped away was making it from the grass, and so was a man a receiver juked or spun right after
+       the catch. It waits for the scene to end, and a man it left on the ground (or diving) doesn't make it. */
+    if(S.bigHit&&!S.seq&&!S.ps&&t>=Math.max(S.bigHit.at,S.secure||0)&&S.carrier&&!S.over){ const d=S.bigHit.d, sk=S.bigHit.sk, c=S.carrier, up=!d.down&&d.state!=='dive'; S.bigHit=null;
+      if(up&&dist(d,c)<2.4&&fromBehind(d,c)) return tackled(c,d);
+      if(up&&dist(d,c)<2.4){ d.x=c.x+(d.x<c.x?-.5:.5); d.y=c.y+.4;
         if(Math.random()<.34-(sk!=null?sk:A(c,HANDS[c.pos]??2))*.2){ S.caught=false; fx(d,c,'hit'); S.ball.holder=null; return end('Jarred loose',(d.name||'#'+d.num)+' hits him as it arrives and it comes out.','inc',0,{x:c.x+.7,y:c.y-.5}); }
         return tackled(c,d,'hit'); } }
     const air=S.ball.air;
