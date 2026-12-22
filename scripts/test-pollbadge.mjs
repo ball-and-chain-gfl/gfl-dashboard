@@ -32,6 +32,12 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)),
     'const cpKeyFor=',
     'const cpKey=',
     'function cpTally(){',
+    'const pollSeason=',
+    'const pollRegEnd=',
+    'function pollSeedEntry(){',
+    'function pollSeedWeeks(){',
+    'function pollFinalRanks(sn){',
+    'function pollNoBallot(){',
     'function pollLiveWeekEntry(){',
     'function pollWeeksData(){',
     'const pollWeeks=',
@@ -41,6 +47,7 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)),
     'function pollNowRanks(){',
     'const pollTeamIdOf=',
     'function pollBadge(teamId,cls){',
+    'function pollRankTitle(r,w){',
     'const pollBadgeFor=',
     'const NT_BIG4_OWNER=',
     'const NT_BIG4_FROM=',
@@ -63,8 +70,15 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)),
    'pollRanksAt', 'pollBadgeAt', 'pollBadgeAtFor', 'pollSosRows', 'pollSosHTML',
    'weekScoreRanks', 'sosCol', 'SOS_RAMP', 'ntUpsetBy', 'NT_UPSET_GAP',
    'setTeams', 'setRows', 'setMe', 'setPolls', 'setFranchises', 'setWeek', 'setTest',
-   'setSeason', 'setLocked'],
+   'setSeason', 'setLocked', 'pollNoBallot', 'setPlayoffs', 'setFinal', 'pollRankTitle'],
 `
+/* the playoffs (user 12-22): seeds from the week after the regular season, the final standings after */
+const regEndOf=()=>14, poFinalWeek=()=>17, ord=n=>n+(n===1?'st':n===2?'nd':n===3?'rd':'th');
+let _seasonMeta={'2026':{}}, _regOver=false, _seedT=[], _done=false;
+const poRegOver=()=>_regOver, poSeedTable=()=>_seedT, poSeasonDone=()=>_done;
+function setPlayoffs(seeds,done){ _regOver=!!seeds; _done=!!done;
+  _seedT=(seeds||[]).map((id,i)=>({id,seed:i+1,w:12-i,l:2+i,t:0})); }
+function setFinal(order){ const T={}; (order||[]).forEach((id,i)=>{ T[id]={rank:i+1}; }); _seasonMeta={'2026':{teams:T}}; }
 const byeGame=()=>false;                  /* playoff byes are test-byes.mjs's job */
 let _teams=[], _cpRows=[], _me=null, _polls=null, _franchises=[], _liveInfo=null, _test=false;
 const setTeams=v=>{_teams=v;};
@@ -580,6 +594,31 @@ head('10. AN UPSET IS A POLL RESULT, NOT A SCORE');
   const later = {}; TEAMS.forEach((t, i) => { later[t.id] = TEAMS.length - i; });
   ok('the same win against a later poll can read the other way',
      M.ntUpsetBy(later, 'o12', 'o1') >= M.NT_UPSET_GAP, false);
+}
+
+head('11. NO POLL IN THE PLAYOFFS: THE SEED, THEN THE FINAL STANDINGS (user 12-22)');
+{
+  const T12 = Array.from({ length: 12 }, (_, i) => ({ id: i + 1 }));
+  M.setTeams(T12); M.setFranchises(T12.map(t => ({ owner: 'o' + t.id, teamId: t.id })));
+  M.setMe({ k1: 'o5', teamId: 5 }); M.setLocked(false); M.setTest(false);
+  M.setPolls({ season: 2026, weeks: { 14: { ballots: 12, rank: T12.map((t, i) => ({ rank: i + 1, teamId: t.id, avg: i + 1 })) } } });
+  M.setWeek(16); M.setRows([{ id: 'o5', teamId: '5' }]);   /* nobody has a playoff ballot */
+  const seeds = [10, 8, 3, 5, 1, 4, 6, 7, 9, 11, 2, 12];
+  M.setPlayoffs(seeds);
+  ok('a playoff week has no ballot', M.pollNoBallot(), true);
+  ok('so the badge is not a question mark for someone who never voted', /cp-bdg-q/.test(M.pollBadge(5)), false);
+  ok('and it is the seed', [M.pollNowRanks()[10], M.pollNowRanks()[5], M.pollNowRanks()[12]], [1, 4, 12]);
+  ok('the hover says seed', M.pollRankTitle(4), '4 seed');
+  ok('a playoff week in the past is the seed too', M.pollRanksAt(15)[8], 2);
+  ok('and a regular-season week is still its poll', M.pollRanksAt(14)[8], 8);
+  ok('BFT\'s top four is a ballot, so it has nothing to say', (() => { const o = []; M.ntBig4(o); return o.length; })(), 0);
+  M.setPlayoffs(seeds, true); M.setFinal([8, 10, 3, 1, 5, 4, 6, 9, 7, 2, 11, 12]);
+  ok('once ESPN finalises, every rank is the final standings', [M.pollNowRanks()[8], M.pollNowRanks()[10], M.pollNowRanks()[2]], [1, 2, 10]);
+  ok('and the hover says where they finished', M.pollRankTitle(1), 'Finished 1st');
+  ok('a playoff game in the past still reads the seed it was played at', M.pollRanksAt(17)[8], 2);
+  M.setWeek(14); M.setPlayoffs(null); M.setFinal(null);
+  ok('the regular season still has a ballot', M.pollNoBallot(), false);
+  ok('and still withholds the badge from a manager who has not voted', /cp-bdg-q/.test(M.pollBadge(5)), true);
 }
 
 console.log(NL + pass + ' passed, ' + fail + ' failed');

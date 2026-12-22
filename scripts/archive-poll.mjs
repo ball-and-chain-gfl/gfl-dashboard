@@ -88,11 +88,12 @@ async function latestFinishedWeek(season) {
   return newestFinished(await espn(`view=mMatchup&view=mSettings&seasonId=${season}`));
 }
 
-/* THE POLL RUNS THROUGH THE FINAL, SO THE ARCHIVE DOES TOO. This stopped at
-   the last regular-season week, so the league voted in weeks 15, 16 and 17 and
-   each of those polls was gone once its week was over. The last week is
-   poFinalWeek's answer in app.js: the regular season plus as many rounds as
-   the playoff field needs -- six teams, three rounds. */
+/* NO POLL IN THE PLAYOFFS (user 12-22: "should be no coaches poll for the
+   playoff weeks"). The app ranks playoff weeks by seed and the season by its
+   final standings, so nothing past the regular season is archived; a playoff
+   Tuesday re-reads the last regular-season week, which is unchanged and not
+   rewritten. The weeks are still walked to the final, so a regular-season week
+   is only ever counted over the way it always was. */
 function newestFinished(d) {
   const ss = d?.settings?.scheduleSettings || {};
   const mpc = ss.matchupPeriodCount;
@@ -110,7 +111,7 @@ function newestFinished(d) {
     if (!weekOver(byWeek, w)) break;
     last = w;
   }
-  return last;
+  return Math.min(last, regEnd);
 }
 
 async function teamIds(season) {

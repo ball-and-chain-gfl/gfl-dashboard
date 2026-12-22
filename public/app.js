@@ -4920,9 +4920,41 @@ function pollsLoad(){
 
    The file wins wherever it has an entry: it is the record, frozen as cast,
    and a ballot revised in week 9 must not be able to rewrite week 2. */
+/* ── NO POLL IN THE PLAYOFFS (user 12-22) ────────────────────────────────────
+   "should be no coaches poll for the playoff weeks. the rankings we use for the
+   app can just be what seed you are, and then the final one should be the
+   final standings for everyone".
+
+   So from the week after the regular season nobody votes: every playoff week
+   ranks the league by seed (poSeedTable, the same seeds the bracket is cut
+   from), and once ESPN has finalised the year every rank on the site is the
+   final standings. A poll already cast for a playoff week (2026 voted in week
+   15) stays in the file and is never read. With no ballot there is nothing to
+   withhold, so every badge shows for everybody. */
+const pollSeason=()=>String((_polls&&_polls.season)||(typeof sbBoardSeason==='function'?sbBoardSeason():getSeason()));
+const pollRegEnd=()=>regEndOf(pollSeason());
+function pollSeedEntry(){
+  const season=pollSeason();
+  if(!_seasonMeta[season]||!poRegOver(season)) return null;
+  const T=poSeedTable(season); if(!T.length||T.length!==((_teams||[]).length||T.length)) return null;
+  return {seed:true, ballots:0, rank:T.map(x=>({rank:x.seed, teamId:x.id}))};
+}
+/* the playoff weeks that have started, each ranked by seed */
+function pollSeedWeeks(){
+  const sd=pollSeedEntry(); if(!sd) return {};
+  const season=pollSeason(), re=pollRegEnd();
+  const to=poSeasonDone(season)?poFinalWeek(season):Math.min(cpWeek(),poFinalWeek(season));
+  const out={}; for(let w=re+1;w<=to;w++) out[w]=sd;
+  return out;
+}
+/* no ballot this week: a playoff week, or the season is over */
+function pollNoBallot(){
+  try{ return cpWeek()>pollRegEnd()||!!pollFinalRanks(pollSeason()); }catch(e){ return false; }
+}
 function pollLiveWeekEntry(){
   if(!_cpRows||!(_teams||[]).length) return null;
   const w=cpWeek();
+  if(w>pollRegEnd()) return null;                       // the playoffs are seeds
   if((_polls&&_polls.weeks||{})[w]) return null;      // already on file
   const t=cpTally();
   /* not everybody yet -- unless voting has closed, when what is in is the poll */
@@ -4935,12 +4967,17 @@ function pollLiveWeekEntry(){
    accessor so the chart, the folds and the colours cannot disagree about
    which weeks exist. */
 function pollWeeksData(){
-  const base=(_polls&&_polls.weeks)||{};
-  const live=pollLiveWeekEntry();
-  return live?Object.assign({},base,{[live.week]:live.entry}):base;
+  const re=pollRegEnd(), out={};
+  Object.entries((_polls&&_polls.weeks)||{}).forEach(([w,e])=>{ if(Number(w)<=re) out[w]=e; });
+  const live=pollLiveWeekEntry(); if(live) out[live.week]=live.entry;
+  return Object.assign(out,pollSeedWeeks());
 }
 const pollWeeks=()=>Object.keys(pollWeeksData())
   .map(Number).filter(n=>n>0).sort((a,b)=>a-b);
+/* THE CHART ENDS AT THE REGULAR SEASON, THEN F (user 12-22: "id just have the
+   graph end at week 14, with the final F showing the final rankings"). The
+   playoff seeds rank the badges and never go on the chart or its buttons. */
+const pollChartWeeks=()=>pollWeeks().filter(w=>w<=pollRegEnd());
 /* ── THE PALETTE IS THE STANDINGS ────────────────────────────────────────────
    Twelve arbitrary hues told you which line was which and nothing else. Half of
    them -- a pale pink, a lavender, a mustard yellow -- belonged to no other
@@ -4990,14 +5027,23 @@ function pollRampColor(rank,n){
    where it started -- the chart then reads in order at its leading edge, which
    is the end everybody looks at. */
 function pollRankNow(){
+  const fin=pollFinalRanks(pollSeason());
+  if(fin){ const o={}; fin.forEach(e=>{ o[e.teamId]=e.rank; }); return o; }
   const out={}, WKS=pollWeeksData();
   pollWeeks().forEach(w=>((WKS[w]||{}).rank||[]).forEach(e=>{
     out[e.teamId]=e.rank; }));
   return out;
 }
+function pollChartRankEnd(){
+  const fin=pollFinalRanks(pollSeason());
+  if(fin){ const o={}; fin.forEach(e=>{ o[e.teamId]=e.rank; }); return o; }
+  const out={}, WKS=pollWeeksData();
+  pollChartWeeks().forEach(w=>((WKS[w]||{}).rank||[]).forEach(e=>{ out[e.teamId]=e.rank; }));
+  return out;
+}
 function pollColor(teamId){
   const n=_teams.length||POLL_RAMP.length;
-  return pollRampColor(pollRankNow()[Number(teamId)]||n,n);
+  return pollRampColor(pollChartRankEnd()[Number(teamId)]||n,n);
 }
 /* ── THE POLL RANKING, WHEREVER A TEAM IS NAMED ──────────────────────────────
    The whole number and not the average. The average is the poll's arithmetic
@@ -5082,6 +5128,7 @@ function cpMineIn(){
    not redraw itself as votes trickle in, and a week stale for a badge, which
    is a scoreboard. */
 function pollNowRanks(){
+  if(pollNoBallot()) return pollRankNow();
   if(_cpRows&&(_teams||[]).length){
     let t=null; try{ t=cpTally(); }catch(e){}
     if(t&&t.rank&&t.rank.length&&(t.ballots>=CP_REVEAL_AT()||cpLocked())){
@@ -5100,11 +5147,17 @@ const pollTeamIdOf=owner=>Number(((_franchises||[])
 function pollBadge(teamId,cls){
   const c='cp-bdg'+(cls?' '+cls:'');
   const q=`<span class="${c} cp-bdg-q" title="Fill in your Coaches' Poll ballot to see the rankings">?</span>`;
-  if(!cpMineIn()&&!cpLocked()) return q;          // closed: there is nothing left to withhold
+  if(!cpMineIn()&&!cpLocked()&&!pollNoBallot()) return q;   // closed, or no ballot: nothing to withhold
   const r=pollNowRanks()[Number(teamId)];
   if(!r) return q;
   return `<span class="${c}" style="--cpb:${pollRampColor(r,(_teams||[]).length||12)}"
-    title="Coaches' Poll #${r}">${r}</span>`;
+    title="${pollRankTitle(r)}">${r}</span>`;
+}
+/* the hover: a seed in the playoffs, the finish once the season is over */
+function pollRankTitle(r,w){
+  if(w==null&&pollFinalRanks(pollSeason())) return 'Finished '+ord(r);
+  if((w==null?cpWeek():Number(w))>pollRegEnd()) return r+' seed';
+  return `Coaches' Poll #${r}`+(w!=null?` in week ${w}`:'');
 }
 /* the sportsbook and the schedule hold an owner rather than a team id */
 const pollBadgeFor=(owner,cls)=>pollBadge(pollTeamIdOf(owner),cls);
@@ -5136,11 +5189,11 @@ function pollRanksAt(w){
 function pollBadgeAt(teamId,w,cls){
   const c='cp-bdg'+(cls?' '+cls:'');
   const q=`<span class="${c} cp-bdg-q" title="Fill in your Coaches' Poll ballot to see the rankings">?</span>`;
-  if(!cpMineIn()&&!cpLocked()) return q;
+  if(!cpMineIn()&&!cpLocked()&&!pollNoBallot()) return q;
   const r=pollRanksAt(w)[Number(teamId)];
   if(!r) return q;
   return `<span class="${c}" style="--cpb:${pollRampColor(r,(_teams||[]).length||12)}"
-    title="Coaches' Poll #${r} in week ${w}">${r}</span>`;
+    title="${pollRankTitle(r,w)}">${r}</span>`;
 }
 const pollBadgeAtFor=(owner,w,cls)=>pollBadgeAt(pollTeamIdOf(owner),w,cls);
 /* ── AND THEY ALL CHANGE AT ONCE ─────────────────────────────────────────────
@@ -5189,8 +5242,6 @@ function pollLogoOf(teamId){
    its own width and the panel scrolls sideways under it, which is better than
    seventeen weeks crushed into 340 pixels or, worse, the page itself sliding
    under the thumb. */
-const POLL_WEEKS_MAX=17;
-const POLL_PLAYOFF_WEEKS=3;
 /* HOW LONG THE SEASON IS -- and the schedule is NOT the answer.
 
    ESPN publishes the regular season the day a league is set up and does not
@@ -5200,25 +5251,20 @@ const POLL_PLAYOFF_WEEKS=3;
    seventeen week season, which is the same shape of mistake as drawing only
    the weeks already voted on -- an axis that grows on its own.
 
-   Regular season plus its playoff rounds is the rule liveWeekInfo already caps
-   on, and it is the same answer in September as in January. */
+   The regular season from the league's settings is the same answer in
+   September as in January. The playoffs used to follow it; since 12-22 the
+   chart stops there and F comes next. */
 function pollSeasonWeeks(){
-  const season=ALL_SEASONS[ALL_SEASONS.length-1];
-  const meta=_seasonMeta[season];
-  let n=regEndOf(season)+POLL_PLAYOFF_WEEKS;
-  /* once a season IS over its schedule really does carry those weeks, so a
-     league that ran longer than the rule says is not truncated by it */
-  ((meta&&meta.schedule)||[]).forEach(m=>{
-    const w=Number(m.matchupPeriodId)||0; if(w>n) n=w; });
-  /* and a poll week past all of that still gets a column rather than being
-     drawn off the side of the chart */
-  const played=pollWeeks();
-  return Math.max(played.length?played[played.length-1]:0,
-    (n>=8&&n<=22)?n:POLL_WEEKS_MAX);
+  /* the regular season and nothing after it: F follows (user 12-22) */
+  return regEndOf(ALL_SEASONS[ALL_SEASONS.length-1]);
 }
 function pollChartHTML(){
-  const played=pollWeeks(); if(!played.length||!_teams.length) return '';
+  const played=pollChartWeeks(); if(!played.length||!_teams.length) return '';
   const N=pollSeasonWeeks(), done=new Set(played);
+  /* F (user 12-22): the final standings are the last point on every line, in a
+     column after the final week, drawn dimmed like a week to come until ESPN
+     finalises the year */
+  const FIN=pollFinalRanks(), NC=N+1;
   const rows=_teams.length;
   const rowH=26, top=20, bottom=30;
   /* plotL leaves room for a crest sitting on week one without it hanging over
@@ -5226,13 +5272,15 @@ function pollChartHTML(){
   /* 22, not 18: the WK caption under the rank column is anchored at its right
      edge and ran off the left of the viewBox at 18. */
   const axisW=22, plotL=axisW+18, plotR=26, colW=44;
-  const W=plotL+(N-1)*colW+plotR, H=top+rows*rowH+bottom;
+  const W=plotL+(NC-1)*colW+plotR, H=top+rows*rowH+bottom;
   const x=w=>plotL+(w-1)*colW;
   const y=r=>top+(r-0.5)*rowH;
   const at={};                      // teamId -> {week: rank}
   const WKS=pollWeeksData();
   played.forEach(w=>((WKS[w]||{}).rank||[]).forEach(e=>{
     (at[e.teamId]||(at[e.teamId]={}))[w]=e.rank; }));
+  if(FIN) FIN.forEach(e=>{ (at[e.teamId]||(at[e.teamId]={}))[NC]=e.rank; });
+  const plotted=FIN?played.concat(NC):played;
   /* one row a placing. The numbers down the left are drawn apart (rankNums,
      below) so they can stay put while the weeks scroll under them. */
   const grid=Array.from({length:rows},(_,i)=>`
@@ -5242,13 +5290,13 @@ function pollChartHTML(){
     <text x="${axisW-4}" y="${y(i+1)+4}" text-anchor="end" font-size="11"
       fill="var(--text3)" font-family="Inter,sans-serif">${i+1}</text>`).join('');
   /* the whole season across the bottom, the weeks still to come dimmed */
-  const cols=Array.from({length:N},(_,i)=>{
-    const w=i+1, on=done.has(w);
+  const cols=Array.from({length:NC},(_,i)=>{
+    const w=i+1, on=w===NC?!!FIN:done.has(w);
     return `<line x1="${x(w)}" y1="${top-6}" x2="${x(w)}" y2="${top+rows*rowH+2}"
         stroke="var(--border)" stroke-width="1" opacity="${on?0.6:0.22}"/>
       <text x="${x(w)}" y="${H-10}" text-anchor="middle" font-size="10"
         fill="${on?'var(--text2)':'var(--text3)'}" opacity="${on?1:0.5}"
-        font-family="Inter,sans-serif">${w}</text>`;
+        font-family="Inter,sans-serif"${w===NC?' font-weight="700"':''}>${w===NC?'F':w}</text>`;
   }).join('');
   const wkCap=`<text x="${axisW-4}" y="${H-10}" text-anchor="end" font-size="9"
     fill="var(--text3)" opacity="0.75" letter-spacing="0.5"
@@ -5266,7 +5314,7 @@ function pollChartHTML(){
      ranks are unique within a week, so the heads sit one to a row. */
   const series=Object.keys(at).map(tid=>{
     const t=pollTeam(tid); const col=pollColor(tid);
-    const pts=played.filter(w=>at[tid][w]!=null).map(w=>[x(w),y(at[tid][w])]);
+    const pts=plotted.filter(w=>at[tid][w]!=null).map(w=>[x(w),y(at[tid][w])]);
     if(!pts.length) return null;
     const path=pts.length>1
       ? `<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none"
@@ -5308,7 +5356,7 @@ function pollChartHTML(){
      data-head is how far across this week's crests reach: the chart opens
      scrolled so they sit at the right edge of the screen (pollChartPlace). */
   const AX=axisW+4;
-  const last=played[played.length-1];
+  const last=plotted[plotted.length-1];
   return `<div class="poll-chart" data-head="${Math.round(x(last)+13+12)}">
     <div class="poll-chart-in">
       <svg class="poll-axis" viewBox="0 0 ${AX} ${H}" width="${AX}" height="${H}" aria-hidden="true">
@@ -5381,8 +5429,8 @@ let _pollWk=null;
    exactly like a week not polled yet -- and lights up on its own the day
    ESPN finalises the year. A partial set is treated as no set: a final table
    with holes in it is not final. */
-function pollFinalRanks(){
-  const season=String((_polls&&_polls.season)||getSeason());
+function pollFinalRanks(sn){
+  const season=String(sn||(_polls&&_polls.season)||getSeason());
   const T=((_seasonMeta[season]||{}).teams)||{};
   const rows=Object.keys(T).map(id=>({teamId:Number(id),rank:Number(T[id].rank)||0}));
   if(!rows.length||rows.some(r=>r.rank<1)) return null;
@@ -5436,7 +5484,7 @@ function pollWkPick(w){
   });
 }
 function pollWeekButtonsHTML(){
-  const have=new Set(pollWeeks());
+  const have=new Set(pollChartWeeks());
   const fin=!!pollFinalRanks();
   if(_pollWk==='F'?!fin:(_pollWk&&!have.has(_pollWk))) _pollWk=null;
   const N=pollSeasonWeeks();
@@ -5445,10 +5493,12 @@ function pollWeekButtonsHTML(){
     return `<button class="poll-wk${on?' on':''}" data-w="${w}"
       ${has?`onclick="pollWkPick(${w})"`:'disabled'} aria-pressed="${on}"
       aria-label="Week ${w} poll${has?'':', not polled yet'}">${w}</button>`;
-  }).join('')+`<button class="poll-wk poll-wk-f${_pollWk==='F'?' on':''}" data-w="F"
+  }).join('')+`<button class="poll-wk poll-wk-f${N%2?'':' poll-wk-f2'}${_pollWk==='F'?' on':''}" data-w="F"
       ${fin?`onclick="pollWkPick('F')"`:'disabled'} aria-pressed="${_pollWk==='F'}"
       aria-label="Final standings${fin?'':', once the season is over'}">F</button>`;
-  /* two rows whatever the season length: seventeen weeks and F are nine and nine */
+  /* two rows whatever the season length: seventeen weeks and F are nine and nine.
+     An even season leaves the second row one short, so F takes both squares
+     there (user 12-22): fourteen weeks and F are eight and eight */
   return `<div class="poll-wk-l">Week by week</div>
     <div class="poll-wks" style="--pwc:${Math.ceil((N+1)/2)}">${btns}</div>
     <div id="poll-wk-view">${_pollWk?pollWeekPanelHTML(_pollWk):''}</div>`;
@@ -5467,7 +5517,7 @@ function pollSectionHTML(){
      keeps being right when the league rolls over and nobody remembers this
      line exists. A past season has no poll and shows none. */
   if(String((_polls&&_polls.season)||'')!==String(getSeason())) return '';
-  if(!pollWeeks().length) return '';
+  if(!pollChartWeeks().length) return '';
   /* .sec-head, not .lh-sec-head. League History hides its section headings on
      desktop because sub-tab buttons name the view instead; on Standings there
      are no sub-tabs and the heading has to show, and be jumpable, at every
@@ -13722,7 +13772,7 @@ function sosCol(v,lo,hi){
   return '#'+ch(1)+ch(3)+ch(5);
 }
 function pollSosHTML(owner){
-  const rows=cpMineIn()?pollSosRows():null;
+  const rows=(cpMineIn()||pollNoBallot())?pollSosRows():null;
   /* ── THE SAME HEADING EVERY OTHER SECTION ON THE PAGE HAS ────────────────
      .sec + .sec-head, and nothing else: a sec-head carrying only an icon and
      its words is turned into the centred, stacked, ruled heading sitewide by
@@ -13730,7 +13780,7 @@ function pollSosHTML(owner){
      this one is the same two class names, which is the point -- this was a
      hand-rolled heading sitting between two standard ones. */
   const head=`<div class="sec-head"><i class="fa fa-weight-hanging"></i>Strength of Schedule</div>`;
-  if(!cpMineIn()) return `<div class="sec sos-sec">${head}<div class="sos-gate">
+  if(!cpMineIn()&&!pollNoBallot()) return `<div class="sec sos-sec">${head}<div class="sos-gate">
     <i class="fa fa-lock"></i>Fill in your Coaches' Poll ballot to see this.</div></div>`;
   if(!rows) return '';
   /* each column against its own spread — see sosCol */
@@ -21679,7 +21729,7 @@ function ntRankBadge(owner,week){
   try{ r=pollRanksAt(w)[pollTeamIdOf(owner)]||0; }catch(e){ r=0; }
   if(!r) return '';
   return `<span class="cp-bdg nt-bdg" style="--cpb:${pollRampColor(r,(_teams||[]).length||12)}"
-    title="Coaches' Poll #${r} in week ${w}">${r}</span>`;
+    title="${pollRankTitle(r,w)}">${r}</span>`;
 }
 /* Which week a card dated by a TIMESTAMP belongs to — a trade, a parlay, a
    plant. The Tuesdays that close each week are already computed, so this is the
@@ -24865,7 +24915,7 @@ const NT_BIG4_OWNER='bft';
 const NT_BIG4_FROM=5;
 function ntBig4(out){
   const w=cpWeek();
-  if(!(w>=NT_BIG4_FROM)) return;
+  if(!(w>=NT_BIG4_FROM)||pollNoBallot()) return;
   if(!(_cpRows||[]).length||!(_teams||[]).length) return;
   const row=(_cpRows||[]).find(p=>p&&p.id===NT_BIG4_OWNER);
   if(!row) return;
@@ -25577,7 +25627,7 @@ const HOME_TODO=[
   /* the awards ballot (awards.js): outstanding until your ballot is sent */
   {id:'aw-sec', done:()=>typeof awDone!=='function'||awDone()},
   /* closed counts as done: there is nothing left on it to do */
-  {id:'cp-sec', done:()=>_cpJustSent || cpLocked() || !!(_cpRows||[]).find(p=>_me&&p.id===_me.k1&&p[cpKey()])},
+  {id:'cp-sec', done:()=>_cpJustSent || cpLocked() || pollNoBallot() || !!(_cpRows||[]).find(p=>_me&&p.id===_me.k1&&p[cpKey()])},
   /* Cleared notifications have nothing to show but "all caught up", so once
      they are seen they go to the very bottom, under Ball Knowledge, rather
      than holding a slot above the picks. */
@@ -26051,7 +26101,7 @@ function renderCoachesPoll(){
   cpSync();
   cpDropStaleDraft();
   const sec=document.getElementById('cp-sec');
-  if(!_teams.length){ if(sec) sec.style.display='none'; return; }
+  if(!_teams.length||pollNoBallot()){ if(sec) sec.style.display='none'; return; }
   if(sec) sec.style.display='';
   const {ballots,rank}=cpTally();
   const total=_franchises.length||_teams.length;

@@ -90,7 +90,8 @@ ok('Lebron lost week 12', res(7).find(x => x.w === 12).m < 0, true);
 ok('Miners 0-3 start', rec(9, 3), '0-3');
 ok('Miners 6-8', rec(9, 14), '6-8');
 // the Coaches Poll lines, against the saved polls: a poll's week is the one it was cast before
-const PL = JSON.parse(fs.readFileSync(`public/data/polls-${SEASON}.json`, 'utf8')).weeks;
+/* the regular season's polls only: the playoffs have none (user 12-22), and 2026's week-15 poll on file is never read */
+const PL = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(`public/data/polls-${SEASON}.json`, 'utf8')).weeks).filter(([w]) => Number(w) <= 14));
 const pr = (t, w) => (PL[w].rank.find(x => x.teamId === t) || {}).rank;
 ok('Bismuth 11th at 3-5, 5th by week 13', [pr(4, 9), pr(4, 13)], [11, 5]);
 has('comeback', 4, '11th in the Coaches Poll at 3-5, 5th by week 13');

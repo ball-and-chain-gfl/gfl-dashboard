@@ -104,12 +104,12 @@ const gm = (w, done) => ({ matchupPeriodId: w, winner: done ? 'HOME' : 'UNDECIDE
 const year = (upTo, drawn, set = {}) => ({ settings: { scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6, ...set } },
   schedule: Array.from({ length: drawn }, (_, i) => gm(i + 1, i + 1 <= upTo)) });
 ok('week 14 over, week 15 being played: still week 14', A.newestFinished(year(14, 15)), 14);
-ok('week 15 over: week 15', A.newestFinished(year(15, 16)), 15);
+ok('week 15 over: still week 14, no poll in the playoffs (user 12-22)', A.newestFinished(year(15, 16)), 14);
 ok('a bye, with one side only, does not hold the week up',
-  A.newestFinished({ ...year(15, 16), schedule: [...year(15, 16).schedule, { matchupPeriodId: 15, home: { teamId: 3 } }] }), 15);
-ok('the final over: week 17', A.newestFinished(year(17, 17)), 17);
-ok('and nothing past the final', A.newestFinished(year(18, 18)), 17);
-ok('a four-team field is two rounds', A.newestFinished(year(18, 18, { playoffTeamCount: 4 })), 16);
+  A.newestFinished({ ...year(15, 16, { matchupPeriodCount: 15 }), schedule: [...year(15, 16).schedule, { matchupPeriodId: 15, home: { teamId: 3 } }] }), 15);
+ok('the final over: week 14', A.newestFinished(year(17, 17)), 14);
+ok('and nothing past the final', A.newestFinished(year(18, 18)), 14);
+ok('a four-team field ends the same way', A.newestFinished(year(18, 18, { playoffTeamCount: 4 })), 14);
 ok('mid-season as before', A.newestFinished(year(6, 14)), 6);
 
 /* ── the homepage card reopens ────────────────────────────────────────────── */

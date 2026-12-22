@@ -19,21 +19,34 @@ const M = assemble(lifter(new URL('../public/app.js', import.meta.url)), [
      every manager has already voted in — so the harness carries it too. With
      _cpRows null below it short-circuits to the archive alone, which is what
      every assertion in sections 1-3 is about. */
+  /* playoff weeks are ranked by seed and the season ends on its final standings (user 12-22) */
+  'const pollSeason=',
+  'const pollRegEnd=',
+  'function pollSeedEntry(){',
+  'function pollSeedWeeks(){',
+  'function pollFinalRanks(sn){',
   'function pollLiveWeekEntry(){',
   'function pollWeeksData(){',
   'const pollWeeks=',
+  'const pollChartWeeks=',
   'const POLL_RAMP=',
   'function pollRampColor(rank,n){',
   'function pollRankNow(){',
+  'function pollChartRankEnd(){',
   'function pollColor(teamId){',
   'const pollTeam=',
   'function pollLogoOf(teamId){',
-  'const POLL_WEEKS_MAX=',
-  'const POLL_PLAYOFF_WEEKS=',
   'function pollSeasonWeeks(){',
   'function pollChartHTML(){',
 ], ['pollChartHTML', 'pollRampColor', 'pollSeasonWeeks', 'pollColor', 'pollRankNow',
-    'POLL_RAMP', 'POLL_WEEKS_MAX', 'setUp', 'setLogo', 'pollLogoOf'], `
+    'POLL_RAMP', 'setUp', 'setLogo', 'pollLogoOf', 'setPlayoffs', 'setFinal', 'pollWeeksData'], `
+/* the playoffs: the regular season over, the seed table, the live week, the season done */
+let _regOver=false, _seedT=[], _wk=1, _done=false;
+const poRegOver=()=>_regOver, poSeedTable=()=>_seedT, poSeasonDone=()=>_done, poFinalWeek=()=>17, cpWeek=()=>_wk;
+const getSeason=()=>'2026';
+function setPlayoffs(seeds,wk,done){ _regOver=!!seeds; _wk=wk||1; _done=!!done;
+  _seedT=(seeds||[]).map((id,i)=>({id,seed:i+1,w:12-i,l:2+i,t:0})); }
+function setFinal(order){ const T={}; order.forEach((id,i)=>{ T[id]={rank:i+1}; }); _seasonMeta['2026'].teams=T; }
 let _logoFile={}; let _polls={weeks:{}}, _teams=[], _franchises=[], _ownerMap={};
 let _cpRows=null;                 /* no ballots here: archive-only behaviour */
 let _seasonMeta={}; const ALL_SEASONS=['2026'];
@@ -140,24 +153,24 @@ console.log(nl + '2. A TEAM IS COLOURED BY WHERE IT SITS NOW');
 console.log(nl + '3. THE WHOLE SEASON IS DRAWN FROM WEEK ONE');
 {
   M.setUp({ 1: seq(12) });
-  ok('a fourteen week regular season is a seventeen week chart',
-     M.pollSeasonWeeks() === 17, M.pollSeasonWeeks());
+  ok('a fourteen week regular season is a fourteen week chart, F after it (user 12-22)',
+     M.pollSeasonWeeks() === 14, M.pollSeasonWeeks());
 
   /* THE BUG THIS FIXES. ESPN publishes the regular season the day the league
      is set up and does not add the playoff brackets until seeding is known --
      so all autumn the schedule stops at 14, and reading the axis off it drew
      a fourteen week chart for a seventeen week season. */
   M.setUp({ 1: seq(12) }, 14, 12, 14);
-  ok('a schedule carrying no playoff rows yet still lays them out',
-     M.pollSeasonWeeks() === 17, M.pollSeasonWeeks());
+  ok('a schedule carrying no playoff rows yet is the same chart',
+     M.pollSeasonWeeks() === 14, M.pollSeasonWeeks());
   M.setUp({ 1: seq(12) }, 14, 12, 17);
-  ok('and a finished season that has them reads the same',
-     M.pollSeasonWeeks() === 17);
+  ok('and a finished season that has them adds no columns for them',
+     M.pollSeasonWeeks() === 14, M.pollSeasonWeeks());
   M.setUp({ 1: seq(12) });
 
   const html = M.pollChartHTML();
   const weekLabels = (html.match(/text-anchor="middle" font-size="10"/g) || []).length;
-  ok('all seventeen weeks are labelled after one week of voting', weekLabels === 17,
+  ok('all fourteen weeks and F are labelled after one week of voting', weekLabels === 15,
      weekLabels + ' labels');
 
   /* the ones still to come are dimmed, so the chart shows how much season is
@@ -201,22 +214,54 @@ console.log(nl + '4. IT KEEPS ITS OWN WIDTH AND THE PANEL SCROLLS');
   /* a shorter season is a narrower chart, which is how an old archived season
      with a ten week regular season stays honest */
   M.setUp({ 1: seq(12) }, 10);
-  ok('a ten week regular season is a thirteen week chart', M.pollSeasonWeeks() === 13);
+  ok('a ten week regular season is a ten week chart', M.pollSeasonWeeks() === 10, M.pollSeasonWeeks());
   const short = M.pollChartHTML().match(/class="poll-plot" viewBox="[^"]*" width="(\d+)"/);
   ok('and it draws narrower', Number(short[1]) < Number(w[1]), short[1] + ' vs ' + w[1]);
 
   /* a poll week past all of that still gets a column rather than being drawn
      off the side */
   M.setUp({ 1: seq(12), 18: seq(12) }, 10);
-  ok('a week past the end of the season still gets one', M.pollSeasonWeeks() === 18);
+  ok('a poll filed past the regular season is not drawn (user 12-22: no poll in the playoffs)', M.pollSeasonWeeks() === 10, M.pollSeasonWeeks());
 
   /* a nonsense regular season length falls back rather than drawing a chart
      four pixels wide or four thousand */
   M.setUp({ 1: seq(12) }, 0);
-  ok('a zero week season falls back to seventeen', M.pollSeasonWeeks() === 17);
+  ok('a zero week season falls back to fourteen', M.pollSeasonWeeks() === 14, M.pollSeasonWeeks());
   M.setUp({ 1: seq(12) }, 99);
-  ok('and so does an absurd one', M.pollSeasonWeeks() === 17,
+  ok('and so does an absurd one', M.pollSeasonWeeks() === 14,
      M.pollSeasonWeeks());
+}
+
+console.log(nl + '4b. THE PLAYOFFS ARE SEEDS, THE END IS THE FINAL STANDINGS (user 12-22)');
+{
+  const J = JSON.stringify, eq = (name, got, want) => ok(name, J(got) === J(want), 'got ' + J(got) + ' want ' + J(want));
+  const wks = {}; for (let w = 1; w <= 15; w++) wks[w] = seq(12);
+  M.setUp(wks);
+  M.setPlayoffs(null, 16);
+  eq('before the regular season is over no playoff week is invented, and the week 15 poll on file is dropped',
+     Object.keys(M.pollWeeksData()).map(Number).sort((a, b) => a - b).pop(), 14);
+  const seeds = [10, 8, 3, 5, 1, 4, 6, 7, 9, 11, 2, 12];
+  M.setPlayoffs(seeds, 16);
+  const D = M.pollWeeksData();
+  eq('weeks 15 and 16, started, are the seeds; 17 is not drawn yet',
+     [!!D[15], !!D[16], !!D[17], D[15].seed, D[15].rank.map(e => e.teamId).join()], [true, true, false, true, seeds.join()]);
+  eq('the poll actually cast in week 15 is not what week 15 shows', D[15].ballots, 0);
+  eq('the badges read the seed', [M.pollRankNow()[10], M.pollRankNow()[12]], [1, 12]);
+  let html = M.pollChartHTML();
+  eq('but the chart ends at week 14, with F dimmed after it (user 12-22)', [/>F<\/text>/.test(html), (html.match(/<circle/g) || []).length, />15<\/text>/.test(html)], [true, 14 * 12, false]);
+  eq('and a line is coloured by where it ends on the chart, week 14, not by its seed', M.pollColor(10) === M.pollRampColor(10, 12), true);
+  M.setPlayoffs(seeds, 17, true);
+  eq('once the season is done every playoff week is drawn', Object.keys(M.pollWeeksData()).length, 17);
+  const fin = [8, 10, 3, 1, 5, 4, 6, 9, 7, 2, 11, 12];
+  M.setFinal(fin);
+  eq('the final standings rank every team once ESPN finalises', [M.pollRankNow()[8], M.pollRankNow()[10], M.pollRankNow()[12]], [1, 2, 12]);
+  html = M.pollChartHTML();
+  eq('and the lines end on F, straight after week 14', (html.match(/<circle/g) || []).length, 15 * 12);
+  eq('coloured by where they finished', M.pollColor(8) === M.pollRampColor(1, 12), true);
+  const heads = [...html.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="26"/g)].map(m => +m[1]);
+  eq('every crest sits on F, the last column', [new Set(heads).size, heads.length], [1, 12]);
+  M.setPlayoffs(null, 1);
+  M.setUp({ 1: seq(12) });
 }
 
 console.log(nl + '5. THE CREST RIDES THE FRONT OF THE LINE');
@@ -356,6 +401,7 @@ console.log(nl + '6. A WEEK EVERYONE HAS VOTED IN PUBLISHES WITHOUT WAITING FOR 
     'function pollLiveWeekEntry(){', 'function pollWeeksData(){',
   ], ['pollLiveWeekEntry', 'pollWeeksData', 'cpTally', 'setRows', 'setPolls', 'setTeams', 'setLocked'],
     ['let _liveInfo={week:2};', 'const getSeason=()=>2026;',
+     'const pollRegEnd=()=>14, pollSeedWeeks=()=>({});      /* the regular season: seeds are 4b\'s job */',
      'let _locked=false; const cpLocked=()=>_locked; const setLocked=v=>{_locked=v;};',
      'let _cpRows=null, _polls=null;',
      'let _teams=[];',
@@ -471,7 +517,7 @@ console.log(nl + '8. STANDINGS: ONE BUTTON A WEEK, TWO ROWS, ONE PANEL');
   const fs = await import('fs');
   const g3 = lifter(new URL('../public/app.js', import.meta.url));
   const W = assemble(g3, [
-    'function pollFinalRanks(){', 'function pollFinalPanelHTML(){',
+    'function pollFinalRanks(sn){', 'function pollFinalPanelHTML(){',
     'function pollWeekPanelHTML(w){', 'function pollWeekButtonsHTML(){',
   ], ['pollWeekButtonsHTML', 'pollWeekPanelHTML', 'pollFinalRanks', 'setWk', 'getWk', 'setData', 'setN', 'setFinal'],
     ['let _pollWk=null, _data={}, _n=17;',
@@ -481,6 +527,7 @@ console.log(nl + '8. STANDINGS: ONE BUTTON A WEEK, TWO ROWS, ONE PANEL');
      'let _teams=Array.from({length:12},(_,i)=>({id:i+1,name:"Team "+(i+1),wins:12-i,losses:i+2}));',
      'const pollWeeksData=()=>_data;',
      'const pollWeeks=()=>Object.keys(_data).map(Number).sort((a,b)=>a-b);',
+     'const pollChartWeeks=()=>pollWeeks();',
      'const pollSeasonWeeks=()=>_n;',
      'const pollTeam=id=>_teams.find(t=>t.id===Number(id))||null;',
      'const pollRampColor=()=>"#60a5fa";',
@@ -534,7 +581,12 @@ console.log(nl + '8. STANDINGS: ONE BUTTON A WEEK, TWO ROWS, ONE PANEL');
   ok('eighteen weeks and F is still two rows: ten and nine',
      W.pollWeekButtonsHTML().includes('--pwc:10'));
   W.setN(14);
-  ok('fourteen and F is eight and seven', W.pollWeekButtonsHTML().includes('--pwc:8'));
+  ok('fourteen and F is eight and eight, F taking two squares (user 12-22)',
+     W.pollWeekButtonsHTML().includes('--pwc:8') && /poll-wk-f poll-wk-f2/.test(W.pollWeekButtonsHTML()));
+  W.setN(17);
+  ok('an odd season fills both rows already, so F is one square', !/poll-wk-f2/.test(W.pollWeekButtonsHTML()));
+  ok('and the span is in the stylesheet', fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes('.poll-wk-f2{grid-column:span 2;}'));
+  W.setN(14);
   W.setN(17);
 
   console.log(nl + '   F: where the season actually finished');
