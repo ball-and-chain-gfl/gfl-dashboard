@@ -335,5 +335,13 @@ ok('setup: "Eliminated" under Seeding, for a group stage only, 0 up to what the 
   [src.includes("const cmax=R.seed!=='group'?0:auto?T_CUT_MAX:Math.max(0,Math.min(T_CUT_MAX,n-4))"), src.includes("${cmax?`<span class=\"qs-l\">Eliminated</span>${seg('cut'"), src.includes("R.seed==='group'&&+R.cut?{cut:+R.cut}:{}")], [true, true, true]);
 ok('the group table: yellow number above the bye line, red below a red cut line with no word on it, and no sentence under the group name when there is a cut',
   [src.includes("'<div class=\"tg-line tg-cut\"></div>'"), src.includes("${cut?'':`<small>"), fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('.tg-row.out .tg-pos{color:#ff6b7a;}')], [true, true, true]);
+{ /* NO GABE DAVIS IN A TOURNAMENT (user 12-22): the real four() from match.js, run on a pool where he is the only legend WR */
+  const m = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8'), at = m.indexOf('function four(pos,tier){'), fn = m.slice(at, m.indexOf(NL + '}', at) + 2);
+  const run = build => { const c = vm.createContext({ Math, Set, PVP_BUILD: build, DR: { got: [] }, LG: null, pvpActive: () => !!build, DEFS: [], TIER: p => p.t,
+      isPurp: p => p.id === 4243537, POOL: [{ id: 4243537, pos: 'WR', t: 'legend', n: 'Gabe' }, { id: 1, pos: 'WR', t: 'legend', n: 'A' }, { id: 2, pos: 'WR', t: 'legend', n: 'B' }] });
+    vm.runInContext(fn + NL + 'this.F=four;', c); return c.F('WR', 'legend').map(p => p.n).sort(); };
+  ok('a team built to join a tournament is never dealt Gabe Davis; head to head and a season still can be',
+    [run({ rules: { mode: 'spin', tour: true } }), run({ rules: { mode: 'spin' } }), run(null)], [['A', 'B'], ['A', 'B', 'Gabe'], ['A', 'B', 'Gabe']]);
+  ok('joining a tournament builds with the tour flag, and its saved rules are left alone', src.includes('pvpBuild(Object.assign({},T.rules,{tour:true}),async team=>'), true); }
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

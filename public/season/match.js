@@ -9,7 +9,10 @@ function four(pos,tier){
   const pvp=typeof pvpActive==='function'&&pvpActive();
   const used=new Set([...DR.got,...((!pvp&&typeof LG!=='undefined'&&LG&&LG.teams[0].bench)||[])].map(g=>g&&g.id));
   if(pos==='D/ST') return DEFS.filter(d=>TIER(d.r,1)===tier).sort(()=>Math.random()-.5).slice(0,4).map(d=>({id:'d'+d.id+'-'+d.season,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}));
-  return POOL.filter(p=>p.pos===pos&&TIER(p)===tier&&!used.has(p.id)).sort(()=>Math.random()-.5).slice(0,4);
+  /* NO GABE DAVIS IN A TOURNAMENT (user 12-22: "gabe davis shouldnt be an option to get in tournament mode"): a team
+     built to join one never sees him in a pack. The Gabe game still deals him, it doesn't come through here. */
+  const noGabe=typeof PVP_BUILD!=='undefined'&&!!PVP_BUILD&&!!PVP_BUILD.rules&&!!PVP_BUILD.rules.tour;
+  return POOL.filter(p=>p.pos===pos&&TIER(p)===tier&&!used.has(p.id)&&!(noGabe&&isPurp(p))).sort(()=>Math.random()-.5).slice(0,4);
 }
 /* ═══ THE SPARKS ═══ A layer over the draft for particles: square pixels and twinkling crosses in the tier's colours,
    thrown out from a pack or a card, falling under gravity and fading. It only runs while something is in the air. */

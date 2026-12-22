@@ -361,7 +361,7 @@ async function tourCancel(){ if(!confirm('Cancel this tournament?')) return;
 
 /* ═══ JOINING ═══ a team built under the tournament's rules; the last team in starts it */
 function tourJoin(){ const T=TOUR; if(!tourCanJoin(T)) return;
-  pvpBuild(T.rules,async team=>{ let made=[];
+  pvpBuild(Object.assign({},T.rules,{tour:true}),async team=>{ let made=[];   /* tour: no Gabe Davis in its packs (match.js four) */
     try{ const N=await tourWrite(F=>{ made=[]; const me=pvpTid(); if(!F||F.id!==T.id||F.status!=='join') throw new Error('closed'); if(F.teams[me]) return null;
         if(F.invite==='direct'&&!(F.invited||[]).includes(me)) throw new Error('closed'); if(F.order.length>=F.size) throw new Error('full');
         F.teams[me]={tid:me,name:ME.name,logo:ME.logo||null,abbrev:pvpAbbr(me)||null,team,at:Date.now()}; F.order.push(me); if(F.order.length>=F.size&&!F.auto) made=tBegin(F,Date.now()); return F; });   /* an Auto one waits for the BFT */
