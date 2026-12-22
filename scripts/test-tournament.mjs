@@ -25,7 +25,7 @@ const ok = (name, got, want) => {
 };
 const src = fs.readFileSync(new URL('../public/season/tour.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Date, URLSearchParams, location: { search: '' }, addEventListener: () => {} });
-vm.runInContext(src + NL + 'this.X={tTree,tRoundName,tBegin,tAdvance,tApply,tGroupRows,tGroupSeeds,tKnownPairs,tResOf,tLeaders,tSummary,tRecord,tGroupsFor,tByesFor};', ctx);
+vm.runInContext(src + NL + 'this.X={tTree,tRoundName,tBegin,tAdvance,tApply,tGroupRows,tGroupSeeds,tKnownPairs,tResOf,tLeaders,tSummary,tRecord,tGroupsFor,tByesFor,tKoSeeds,tCutN,tPlaces,tCoin};', ctx);
 const X = ctx.X;
 const ids = n => Array.from({ length: n }, (_, i) => 't' + (i + 1));
 const mkT = (n, seed) => ({ id: 'abc' + n + seed, size: n, seed, status: 'join', teams: Object.fromEntries(ids(n).map(t => [t, { tid: t, name: t, team: { five: [], dst: null } }])), order: ids(n), games: [] });
@@ -146,7 +146,7 @@ ok('the tournament has the quick game\'s spot on the menu', [season.includes('<s
 ok('the page loads the tournament', page.includes('<script src="tour.js"></script>'), true);
 ok('only the BFT can start one', src.includes("const tourAdmin=()=>window.ACCT==='bft';") && src.includes("const canNew=adm&&(!live||T.status==='done'), both=live&&canNew;") && src.includes("const start=canNew?`<button class=\"btn${live?'':' w'}\" id=\"tour-new\">${both?'Start new':'Start new tournament'}</button>`:'';"), true);
 ok('everyone else sees no tournament or View tournament', src.includes("'<span class=\"bt-none\">No tournament in progress</span>'") && src.includes("id=\"tour-view\" data-tour>${both?'View':'View tournament'}</button>"), true);
-ok('the BFT sets the quarter length and defense level (15 minutes and Legend to start; Gabe games stay Legend)', src.includes("const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz};") && src.includes("qlen:String(TOUR_QLEN)") && src.includes("dst:'legend',prize:'100'};") && src.includes('const TOUR_QLEN=900') && src.includes("seg('qlen',") && src.includes("seg('dst',"), true);
+ok('the BFT sets the quarter length and defense level (15 minutes and Legend to start; Gabe games stay Legend)', src.includes("const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz};") && src.includes("qlen:String(TOUR_QLEN)") && src.includes("dst:'legend',prize:'100',cut:'0'};") && src.includes('const TOUR_QLEN=900') && src.includes("seg('qlen',") && src.includes("seg('dst',"), true);
 ok('live scores: every drive puts the score and clock on the tournament, the groups and the bracket show them, the hub looks again while one is live', [fs.readFileSync(new URL('../public/season/pvp.js', import.meta.url), 'utf8').includes("g.tour&&typeof tourLiveScore==='function'?tourLiveScore(g):null;"), src.includes('G.live=live; return T;'), src.includes("Live · '+tLiveTxt(G.live)"), src.includes('esc(tLiveTxt(L))'), src.includes('tourLivePoll(T);')], [true, true, true, true, true]);
 { const c = vm.createContext({ Math, Number, String }); vm.runInContext('const TOUR_QLEN=900; ' + src.slice(src.indexOf('const tClock='), src.indexOf('let TOUR_POLL')) + ' this.f=tGameLeft; this.q=tLiveTxt;', c);
   ok('live games show the quarter clock and how much of the game is left', [c.q({ q: 3, clock: 699.79 }), c.f({ q: 3, clock: 699.79 }, 900), c.f({ q: 1, clock: 420 }, 420), c.f({ q: 4, clock: 5 }, 900), c.f({ q: 5, clock: 300 }, 900)], ['Q3 11:40', '26:40 left', '28:00 left', '0:05 left', 'Overtime']); }
@@ -175,7 +175,7 @@ ok('tournament film is kept per drive for spectators, read first, and cleared wh
     ok('in the game: one-colour helmet, arms, socks and shoes of their own, and the home jersey kept dark', [k.plain, k.acc, k.sock[1], k.shoe[0], c.L(k.jersey[1]) <= .5], [1, '#111318', '#7a182c', '#ffffff', true]); }
   ok('the stats bars wear each team color, not gold', src.includes('data-tcol="${r.tid}"') && src.includes('tColorize(T);'), true); }
 ok('the bracket: round tabs on the round being played, full-width game cards, the whole bracket small with Watch and Play', [src.includes('<div class="br-rd${R.length'), src.includes('if(R[r].some(m=>!m.bye&&m.w==null)) return r;'), src.includes('class="br-m'), src.includes('class="kt-wrap"'), src.includes('function tBracketHero(T,proj)'), src.includes('data-play="${G.k}"')], [true, true, true, true, true, true]);
-ok('the bracket shows during the group stage, projected from the tables', src.includes("const P=Object.assign({},T,{seeds:tGroupSeeds(T)}), v=tBracketView(P,true); return tBracketHero(P,true)"), true);
+ok('the bracket shows during the group stage, projected from the tables, without the teams the cut takes', src.includes("const P=Object.assign({},T,{seeds:tKoSeeds(T).seeds}), v=tBracketView(P,true); return tBracketHero(P,true)"), true);
 ok('it lives under the test names in a test', src.includes("const tourDoc=()=>PVP_NS+'tour_cur';"), true);
 
 const eng = fs.readFileSync(new URL('../public/season/engine.js', import.meta.url), 'utf8'), mat = fs.readFileSync(new URL('../public/season/match.js', import.meta.url), 'utf8');
@@ -288,5 +288,52 @@ console.log(NL + 'auto (12-06): open to all, the BFT starts it when the count fi
   ok('only the BFT sees Start, greyed out until the count fits', [src.includes('adm&&T.auto?'), src.includes('id="tr-start"'), src.includes("'Start · needs '+T_SIZES_TXT") && src.includes("T_SIZES_TXT='4 to 8, 10 or 12'")], [true, true, true]);
   ok('the setup offers 5 and 7, as a 4x2 grid', [src.includes("seg('size',[['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['10','10'],['12','12'],['auto','Auto']])"), page.includes('.mu.pv .qs-seg[data-k=size]{grid-template-columns:repeat(4,minmax(0,1fr));}')], [true, true]);
   ok('Auto hides the invite choice and is always open', [src.includes("['12','12'],['auto','Auto']"), src.includes("invite:auto?'open':R.invite")], [true, true]); }
+
+console.log(NL + 'eliminated: the bottom of the group stage goes out (user 12-22)');
+ok('how many go out: group seeding only, never more than 4, and at least 4 always stay in',
+  [X.tCutN({ seed: 'group', cut: 1 }, 7), X.tCutN({ seed: 'group', cut: 3 }, 7), X.tCutN({ seed: 'group', cut: 4 }, 7), X.tCutN({ seed: 'group', cut: 2 }, 5), X.tCutN({ seed: 'group', cut: 2 }, 4),
+   X.tCutN({ seed: 'group', cut: 9 }, 12), X.tCutN({ seed: 'random', cut: 2 }, 8), X.tCutN({ seed: 'manual', cut: 2 }, 8), X.tCutN({ seed: 'group' }, 8), X.tCutN({ seed: 'group', cut: 0 }, 8)],
+  [1, 3, 3, 1, 0, 4, 0, 0, 0, 0]);
+/* the order the tables make, before any groupmate shuffling: a place at a time, record, differential, points, coin */
+const rawOrder = T => { const tabs = T.groups.map((_, gi) => X.tGroupRows(T, gi)), per = Math.max(...T.groups.map(g => g.length)), pct = r => r.w + r.l ? r.w / (r.w + r.l) : 0, out = [];
+  for (let q = 0; q < per; q++) out.push(...tabs.map(t => t[q]).filter(Boolean).sort((a, b) => pct(b) - pct(a) || (b.pf - b.pa) - (a.pf - a.pa) || b.pf - a.pf || X.tCoin(T, b.tid) - X.tCoin(T, a.tid)).map(r => r.tid));
+  return out; };
+const lowWins = (T2, g) => +g.a.slice(1) < +g.b.slice(1);
+const coinWins = (T2, g) => X.tCoin(T2, g.k + g.a) < .5;
+let allOk = true, bad = [];
+for (const n of [5, 6, 7, 8, 10, 12]) for (const cut of [0, 1, 2, 3, 4]) for (const pick of [lowWins, coinWins]) for (let rep = 0; rep < 4; rep++) {
+  const T = { ...mkT(n, 'group'), cut }; T.id = 'cut' + n + '-' + cut + '-' + rep + (pick === lowWins ? 'l' : 'c'); X.tBegin(T, 1e12); play(T, pick);
+  const c = Math.max(0, Math.min(cut, n - 4)), B = n - c, raw = rawOrder(T), out = T.out || [], ko = T.games.filter(g => g.grp == null), gone = new Set(out); const lost = new Set(); let late = 0;
+  ko.slice().sort((a, b) => a.r - b.r).forEach(g => { if (lost.has(g.a) || lost.has(g.b)) late++; lost.add(g.res.w === g.a ? g.b : g.a); });
+  const pl = X.tPlaces(T), want = {
+    done: 'done', seeds: B, out: c, sameSet: [...T.seeds, ...out].sort().join() === ids(n).sort().join(),
+    outAreBottom: out.slice().sort().join() === raw.slice(B).sort().join(), byesAreTop: X.tTree(T)[0].filter(m => m.bye).map(m => m.w).sort().join() === raw.slice(0, Math.max(0, (B <= 4 ? 4 : B <= 8 ? 8 : 16) - B)).sort().join(),
+    koGames: B - 1, outPlayKo: ko.some(g => gone.has(g.a) || gone.has(g.b)), late: 0, placesOut: out.every(t => pl[t] && pl[t].p === 'Group stage'), champIn: T.seeds.includes(T.champ) };
+  const got = { done: T.status, seeds: T.seeds.length, out: out.length, sameSet: want.sameSet, outAreBottom: want.outAreBottom, byesAreTop: want.byesAreTop, koGames: ko.length, outPlayKo: want.outPlayKo, late, placesOut: want.placesOut, champIn: want.champIn };
+  const exp = { done: 'done', seeds: B, out: c, sameSet: true, outAreBottom: true, byesAreTop: true, koGames: B - 1, outPlayKo: false, late: 0, placesOut: true, champIn: true };
+  if (JSON.stringify(got) !== JSON.stringify(exp)) { allOk = false; bad.push([n, cut, rep, got]); }
+}
+ok('every size, 0 to 4 out, 240 tournaments played out: the bottom goes out, the top gets the byes, the rest play to a champion, the out teams finish "Group stage"', allOk ? 'all fine' : bad.slice(0, 3), 'all fine');
+{ const same = [5, 6, 7, 8, 10, 12].every(n => [0, 1, 2].every(r => { const T = mkT(n, 'group'); T.id = 'same' + n + r; X.tBegin(T, 1e12); play(T, coinWins);
+    const U = JSON.parse(JSON.stringify(T)); return X.tGroupSeeds(U).join() === X.tKoSeeds(U).seeds.join() && !T.out; }));
+  ok('with nobody out, a tournament seeds exactly as before', same, true); }
+const shapeCut = (n, cut) => { const T = { ...mkT(n, 'group'), cut }; X.tBegin(T, 1e12); play(T, lowWins); const R = X.tTree(T);
+  return { byes: R[0].filter(m => m.bye).map(m => sn(T, m.w)), games: R[0].filter(m => !m.bye).map(m => [sn(T, m.a), sn(T, m.b)]), out: (T.out || []).map(t => +t.slice(1)).sort((a, b) => a - b) }; };
+ok('7 teams, 1 out: the 7th goes, 1 and 2 have byes, 4v5 and 3v6', shapeCut(7, 1), { byes: [1, 2], games: [[4, 5], [3, 6]], out: [7] });
+ok('7 teams, 2 out: 6th and 7th go, 1, 2 and 3 have byes, 4v5', shapeCut(7, 2), { byes: [1, 3, 2], games: [[4, 5]], out: [6, 7] });
+ok('7 teams, 3 out: semifinals 1v4 and 2v3', shapeCut(7, 3), { byes: [], games: [[1, 4], [2, 3]], out: [5, 6, 7] });
+ok('12 teams, 4 out: the 8 left play quarterfinals', shapeCut(12, 4).games.length, 4);
+{ const T = { ...mkT(8, 'group'), cut: 1 }; X.tBegin(T, 1e12); play(T, lowWins); const raw = rawOrder(T), R = X.tTree(T);
+  ok('8 teams in two groups, 1 out: the better group winner gets the one bye, the worse 4th place goes', [R[0].filter(m => m.bye).map(m => m.w), T.out], [[raw[0]], [raw[7]]]); }
+{ const G = { ...mkT(5, 'group'), auto: true, cut: 4 }; X.tBegin(G, 1); play(G, lowWins);
+  ok('an Auto one set to 4 out that starts with 5 teams cuts only 1', [G.seeds.length, (G.out || []).length], [4, 1]); }
+{ const T = { ...mkT(7, 'random'), cut: 2 }; X.tBegin(T, 1); play(T);
+  ok('random seeding ignores the setting: all 7 in the bracket', [T.seeds.length, !!T.out], [7, false]); }
+{ const T = { ...mkT(7, 'group'), cut: 1 }; X.tBegin(T, 1e12); const proj = X.tKoSeeds(T);
+  ok('before a game is played the projected bracket already leaves one team out', [proj.seeds.length, proj.out.length], [6, 1]); }
+ok('setup: "Eliminated" under Seeding, for a group stage only, 0 up to what the size allows (Auto: up to 4), saved only when above 0',
+  [src.includes("const cmax=R.seed!=='group'?0:auto?T_CUT_MAX:Math.max(0,Math.min(T_CUT_MAX,n-4))"), src.includes("${cmax?`<span class=\"qs-l\">Eliminated</span>${seg('cut'"), src.includes("R.seed==='group'&&+R.cut?{cut:+R.cut}:{}")], [true, true, true]);
+ok('the group table: yellow number above the bye line, red below a red cut line with no word on it, and no sentence under the group name when there is a cut',
+  [src.includes("'<div class=\"tg-line tg-cut\"></div>'"), src.includes("${cut?'':`<small>"), fs.readFileSync(new URL('../public/season/index.html', import.meta.url), 'utf8').includes('.tg-row.out .tg-pos{color:#ff6b7a;}')], [true, true, true]);
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

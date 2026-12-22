@@ -36,6 +36,11 @@ const T_POS={4:[1,4,2,3],8:[1,8,4,5,3,6,2,7],16:[1,16,8,9,4,13,5,12,2,15,7,10,3,
 const tGroupsFor=n=>({4:1,5:1,6:2,7:1,8:2,10:2,12:4})[n]||0;   /* 4: one group of four; 8: two of four (user 12-01: group play at every size) */
 const tByesFor=n=>({5:3,6:1,7:1,10:3,12:1})[n]||0;   /* byes per group */
 const tBracketP=n=>n<=4?4:n<=8?8:16;
+/* ELIMINATED (user 12-22: "a setting for number of elimnated teams", chosen at setup, Auto included): T.cut teams go
+   out when the group stage ends, the bottom of the seeds it makes, and the rest make the bracket. Group seeding only,
+   and at least four always make it, so an Auto one that starts small cuts fewer. 0 or missing is the old way. */
+const T_CUT_MAX=4, tCutN=(T,n)=>T&&T.seed==='group'&&tGroupsFor(n)?Math.max(0,Math.min(Math.round(Number(T.cut)||0),T_CUT_MAX,n-4)):0;
+function tKoSeeds(T){ const n=T.groups.reduce((a,g)=>a+g.length,0), B=n-tCutN(T,n), all=tGroupSeeds(T,B); return {seeds:all.slice(0,B),out:all.slice(B)}; }
 const T_SIZES=[4,5,6,7,8,10,12], tSizeOk=n=>T_SIZES.includes(n), T_AUTO_MAX=12, T_SIZES_TXT='4 to 8, 10 or 12';
 const tAutoJoin=T=>!!(T&&T.auto&&T.status==='join');   /* an Auto one still taking teams: no size yet */
 const tSizeTxt=T=>tAutoJoin(T)?'Auto':T.size+' teams';
@@ -63,12 +68,14 @@ function tKnownPairs(N){ const P=tBracketP(N), pos=T_POS[P], m=[], out=[]; for(l
   for(let i=0;i<m.length;i+=2){ const x=m[i], y=m[i+1]; if((x[0]>N||x[1]>N)&&(y[0]>N||y[1]>N)) out.push([Math.min(...x.filter(s=>s<=N)),Math.min(...y.filter(s=>s<=N))]); }
   return out; }
 /* the seeds a finished group stage makes */
-function tGroupSeeds(T){ const tabs=T.groups.map((_,gi)=>tGroupRows(T,gi)), per=Math.max(...T.groups.map(g=>g.length)), tiers=[], grp={};
+function tGroupSeeds(T,B){ const tabs=T.groups.map((_,gi)=>tGroupRows(T,gi)), per=Math.max(...T.groups.map(g=>g.length)), tiers=[], grp={};
   T.groups.forEach((g,gi)=>g.forEach(t=>grp[t]=gi));
   for(let p=0;p<per;p++) tiers.push(tabs.map(t=>t[p]).filter(Boolean).sort((a,b)=>tPct(b)-tPct(a)||(b.pf-b.pa)-(a.pf-a.pa)||b.pf-a.pf||tCoin(T,b.tid)-tCoin(T,a.tid)));
-  let seeds=tiers.flat().map(r=>r.tid); const pairs=tKnownPairs(seeds.length);
+  let seeds=tiers.flat().map(r=>r.tid); B=B||seeds.length; const pairs=tKnownPairs(B), lines=[tBracketP(B)-B,B];
+  /* keeping groupmates apart never moves a team across the bye line or the cut: those go by the standings alone */
+  const fair=(perm,idx)=>perm.every((from,i)=>lines.every(l=>(from<l)===(idx[i]<l)));
   let start=0; tiers.forEach((tier,ti)=>{ const n=tier.length, idx=Array.from({length:n},(_,i)=>start+i), top=start+n;
-    if(ti>0){ let best=null; tPerms(idx).forEach(perm=>{ const s=seeds.slice(); perm.forEach((from,i)=>s[idx[i]]=seeds[from]);
+    if(ti>0){ let best=null; tPerms(idx).forEach(perm=>{ if(!fair(perm,idx)) return; const s=seeds.slice(); perm.forEach((from,i)=>s[idx[i]]=seeds[from]);
         const bad=pairs.filter(([x,y])=>x<=top&&y<=top&&grp[s[x-1]]===grp[s[y-1]]).length, mv=perm.filter((f,i)=>f!==idx[i]).length;
         if(!best||bad<best.bad||(bad===best.bad&&mv<best.mv)) best={bad,mv,s}; }); seeds=best.s; }
     start=top; });
@@ -97,7 +104,7 @@ function tBegin(T,now){ const ids=T.order.slice(0,T.size), made=[];
 /* after a result: the group stage ends when its last game does; any match with both teams known gets its game; the
    final's winner is the champion */
 function tAdvance(T,now){ const made=[];
-  if(T.status==='groups'){ if(!T.games.filter(g=>g.grp!=null).every(g=>g.res)) return made; T.seeds=tGroupSeeds(T); T.status='ko'; }
+  if(T.status==='groups'){ if(!T.games.filter(g=>g.grp!=null).every(g=>g.res)) return made; const K=tKoSeeds(T); T.seeds=K.seeds; if(K.out.length) T.out=K.out; T.status='ko'; }
   if(T.status!=='ko') return made;
   const sn=t=>T.seeds.indexOf(t);
   tTree(T).forEach(rd=>rd.forEach(m=>{ if(!m.bye&&m.a!=null&&m.b!=null&&!m.game){ const hi=sn(m.a)<sn(m.b), G=tMkG(T,m.k,hi?m.a:m.b,hi?m.b:m.a,{r:m.r},now); T.games.push(G); made.push(G); } }));
@@ -131,6 +138,7 @@ function tSummary(T){ if(!T||T.status!=='done') return null; const R=tTree(T), f
 /* how far each team got: Champion, Runner-up, or the round it went out in; with its record and name then */
 function tPlaces(T,R){ R=R||tTree(T); const out={}, set=(t,p)=>{ if(t==null) return; const x=T.teams[t]||{}; out[t]={p,rec:tRecord(T,t),name:x.name||'',logo:x.logo||null}; };
   R.forEach((rd,r)=>rd.forEach(m=>{ if(m.bye||m.w==null) return; const lo=m.w===m.a?m.b:m.a; set(lo,r===R.length-1?'Runner-up':tRoundName(R,r)); }));
+  (T.out||[]).forEach(t=>set(t,'Group stage'));
   if(T.champ!=null) set(T.champ,'Champion'); return out; }
 /* the stats: every player's lines added up, and every team's defense from what the other side's offense did */
 function tLeaders(T){ const P={}, D={};
@@ -311,10 +319,11 @@ function tourBadge(){ const me=pvpTid(); let n=tourCanJoin(TOUR)?1:0; if(PVP_BOX
 
 /* ═══ STARTING ONE (the BFT) ═══ */
 function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
-  const R={size:'8',invite:'open',invited:[],seed:'random',qlen:String(TOUR_QLEN),mode:'spin',pos:['any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2},dst:'legend',prize:'100'};
+  const R={size:'8',invite:'open',invited:[],seed:'random',qlen:String(TOUR_QLEN),mode:'spin',pos:['any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2},dst:'legend',prize:'100',cut:'0'};
   const all=[pvpMe(),...pvpTeams()], TI=['any','bronze','silver','gold','legend'], TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
   const seg=(k,opts)=>`<div class="qs-seg" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="${R[k]===v?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const draw=()=>{ const auto=R.size==='auto', n=auto?T_AUTO_MAX:+R.size; R.invited=R.invited.filter(t=>all.some(o=>o.tid===t));
+    const cmax=R.seed!=='group'?0:auto?T_CUT_MAX:Math.max(0,Math.min(T_CUT_MAX,n-4)); if(+R.cut>cmax) R.cut=String(cmax);
     const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), inv=auto||R.invite==='open'||R.invited.length===n, ok=inv&&((R.mode!=='pack'&&R.mode!=='bank')||tot===5);
     const sc0=$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0;
     $('#scr-match').innerHTML=`<div class="mu pv tr-new"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Tournament</b><span></span></div>
@@ -322,6 +331,7 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
       ${auto?'':`<span class="qs-l">Invites</span>${seg('invite',[['open','Open'],['direct','Invite only']])}`}
       ${!auto&&R.invite==='direct'?`<div class="pv-opps">${all.map(o=>`<button type="button" class="pv-o${R.invited.includes(o.tid)?' on':''}" data-i="${o.tid}">${crest(o)}<b>${esc(o.name)}</b></button>`).join('')}</div><small class="tr-cnt${inv?'':' bad'}">${R.invited.length} of ${n}</small>`:''}
       <span class="qs-l">Seeding</span>${seg('seed',[['group','Group stage'],['random','Random'],['manual','Manual']])}
+      ${cmax?`<span class="qs-l">Eliminated</span>${seg('cut',Array.from({length:cmax+1},(_,i)=>[String(i),String(i)]))}`:''}
       <span class="qs-l">Winnings</span><label class="tr-prize-in"><span>$</span><input type="number" id="tr-prize" min="0" max="10000" step="5" inputmode="numeric" value="${esc(R.prize)}"><em>GFL Bucks</em></label>
       <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['720','12 min'],['900','15 min']])}
       <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['bank','Bank'],['gabe','Gabe game']])}
@@ -340,7 +350,7 @@ function tourNew(){ if(!tourAdmin()) return setupScreen(); screen('match');
     $('#tr-go').onclick=async()=>{ $('#tr-go').disabled=true; const now=Date.now(), id=now.toString(36)+Math.random().toString(36).slice(2,5);
       const dz=R.mode==='gabe'?'legend':R.dst, rules={qlen:+R.qlen||TOUR_QLEN,mode:R.mode,pos:R.pos.slice(0,5).concat(dz),pack:{...R.pack},dst:dz}; let old=null;
       try{ await tourWrite(F=>{ if(tourOn(F)) throw new Error('running'); old=F; const hist=((F&&F.hist)||[]).slice(), s=tSummary(F); if(s&&!hist.some(h=>h.id===s.id)) hist.push(s);
-          return Object.assign({id,v:1,created:now,by:pvpTid(),size:n,invite:auto?'open':R.invite,invited:!auto&&R.invite==='direct'?R.invited.slice():[],seed:R.seed,rules,prize:tPrize(R.prize),status:'join',teams:{},order:[],games:[],hist:hist.slice(-30)},auto?{auto:true}:{}); });
+          return Object.assign({id,v:1,created:now,by:pvpTid(),size:n,invite:auto?'open':R.invite,invited:!auto&&R.invite==='direct'?R.invited.slice():[],seed:R.seed,rules,prize:tPrize(R.prize),status:'join',teams:{},order:[],games:[],hist:hist.slice(-30)},auto?{auto:true}:{},R.seed==='group'&&+R.cut?{cut:+R.cut}:{}); });
         if(old&&old.status==='done') pvpPut(PVP_NS+'tour_'+old.id,old,PVP_NS+'tour').catch(()=>{});
         if(old&&old.id) tFilmSweep(old.id).catch(()=>{});
         tourNotify(TOUR).catch(()=>{}); TOUR_TAB=null; return tourView(); }
@@ -442,7 +452,7 @@ function tBracketTab(T){ const adm=tourAdmin();
   if(T.status==='seeding'){ if(!adm) return `<div class="sh">Teams <b>· ${T.size}</b></div>${tTeamsList(Object.assign({},T,{invite:'open'}),false)}`;
     if(!TOUR_ORDER||TOUR_ORDER.length!==T.size) TOUR_ORDER=(T.seeds||T.order).slice(0,T.size);
     return `<div class="sh">Seeds</div>${tTeamsList(T,true)}<button class="btn w tr-act" id="tr-lock">Lock the bracket</button><button class="btn tr-act" id="tr-cancel">Cancel tournament</button>`; }
-  if(T.status==='groups'){ const P=Object.assign({},T,{seeds:tGroupSeeds(T)}), v=tBracketView(P,true); return tBracketHero(P,true)+'<!--/hero-->'+v.pills+v.list+'<div class="sh">Full <b>bracket</b></div>'+v.tree; }
+  if(T.status==='groups'){ const P=Object.assign({},T,{seeds:tKoSeeds(T).seeds}), v=tBracketView(P,true); return tBracketHero(P,true)+'<!--/hero-->'+v.pills+v.list+'<div class="sh">Full <b>bracket</b></div>'+v.tree; }
   const champ=T.status==='done'?T.teams[T.champ]:null, s=champ?tSummary(T):null;
   return (champ?`<div class="tr-champ">${sceneImg('champ')}<canvas class="trophy big"></canvas><span class="tag">Champions</span><div class="tr-cw">${crest(champ)}<b>${esc(champ.name)}</b></div>${s&&s.final?`<em>${s.final.ff?'Won the final by forfeit':'Won the final '+s.final.m+'–'+s.final.t} over ${esc(s.opp.name)}</em>`:''}${tPrize(T.prize)?`<span class="tr-won">+${tPrizeTxt(T)} GFL Bucks</span>`:''}</div>`+tMvpHTML(T):'')
     +(champ?'':tBracketHero(T,false))+'<!--/hero-->'+(v=>`${champ?'<div class="sh">Playoff <b>bracket</b></div>':''}${v.pills}${v.list}<div class="sh">Full <b>bracket</b></div>${v.tree}`)(tBracketView(T,false))+(adm&&T.status==='done'?'<button class="btn w tr-act" id="tr-new">Start new tournament</button>':''); }
@@ -526,15 +536,19 @@ function tGameCard(T,x,lab){ const me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, r=
     if(r) return `<b>${esc(nm(r.w).name)}</b> win by ${d}`; if(L) return d?`<b>${esc(nm(w).name)}</b> lead by ${d}`:'All square'; return 'Yet to kick off'; };
   const btn=!mine&&(L||(r&&!r.ff))?`<button type="button" class="${tWatchCls(x)}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
   return `<div class="br-m tg-g${mine?' mine':''}${L?' live':''}"><div class="br-h"><span>${lab}</span>${st}</div>${row(x.a)}${row(x.b)}<div class="br-f"><span>${say()}</span>${tBtns(btn,!r&&tourAdmin()?tEndBtn(x):'')}</div></div>`; }
-function tGroupsHTML(T){ const me=pvpTid(), k=tByesFor(T.size)||0, nm=t=>T.teams[t]||{name:'?'}, sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0';
+function tGroupsHTML(T){ const me=pvpTid(), cut=tCutN(T,T.size), k=cut?0:tByesFor(T.size)||0, nm=t=>T.teams[t]||{name:'?'}, sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0';
   if(TOUR_GRP_ID!==T.id){ TOUR_GRP_ID=T.id; TOUR_GRP=null; }
   if(TOUR_GRP==null||TOUR_GRP>=T.groups.length){ const m=T.groups.findIndex(g=>g.includes(me)); TOUR_GRP=m>=0?m:0; }
   const liveIn=i=>T.games.some(x=>x.grp===i&&!x.res&&x.live), gi=TOUR_GRP, rows=tGroupRows(T,gi), L=T_GL[gi];
+  /* a cut (user 12-22): where each row sits in the seeds the tables make now. Yellow number above the bye line, red below
+     the cut line; no sentence under the group's name */
+  const K=cut?tKoSeeds(T):null, at=K?K.seeds.concat(K.out):[], nB=K?K.seeds.length:0, nBye=K?tBracketP(nB)-nB:0, st=t=>{ const i=at.indexOf(t); return i<nBye?'bye':i>=nB?'out':''; };
   const pills=T.groups.length>1?`<div class="br-rd eq">${T.groups.map((g,i)=>`<button type="button" data-grp="${i}" class="${i===gi?'on':''}">${liveIn(i)?'<i class="br-dot"></i>':''}Group ${T_GL[i]}</button>`).join('')}</div>`:'';
-  const table=`<div class="tg-card"><div class="tg-hd"><span class="tg-ltr">${L}</span><div><b>Group ${L}</b><small>${k?(k===1?'The winner gets a bye':'The top '+k+' get byes'):'Everyone goes through to the bracket'}</small></div></div>
+  const table=`<div class="tg-card"><div class="tg-hd"><span class="tg-ltr">${L}</span><div><b>Group ${L}</b>${cut?'':`<small>${k?(k===1?'The winner gets a bye':'The top '+k+' get byes'):'Everyone goes through to the bracket'}</small>`}</div></div>
     <div class="tg-th"><span></span><span>Team</span><span>W–L</span><span>PF</span><span>PA</span><span>+/–</span></div>
-    ${rows.map((r,i)=>{ const d=r.pf-r.pa; return `<div class="tg-row${r.tid===me?' me':''}${i<k?' bye':''}"><span class="tg-pos">${i+1}</span><span class="tg-nm">${crest(nm(r.tid))}<b>${esc(nm(r.tid).name)}</b></span><span class="tg-wl">${r.w}–${r.l}</span><span>${r.pf}</span><span>${r.pa}</span><span class="tg-pm${d>0?' pos':d<0?' neg':''}">${sgn(d)}</span></div>`
-      +(k&&i===k-1&&i<rows.length-1?'<div class="tg-line"><span>Bye line</span></div>':''); }).join('')}</div>`;
+    ${rows.map((r,i)=>{ const d=r.pf-r.pa, c=cut?st(r.tid):i<k?'bye':'', nx=cut&&rows[i+1]?st(rows[i+1].tid):''; return `<div class="tg-row${r.tid===me?' me':''}${c?' '+c:''}"><span class="tg-pos">${i+1}</span><span class="tg-nm">${crest(nm(r.tid))}<b>${esc(nm(r.tid).name)}</b></span><span class="tg-wl">${r.w}–${r.l}</span><span>${r.pf}</span><span>${r.pa}</span><span class="tg-pm${d>0?' pos':d<0?' neg':''}">${sgn(d)}</span></div>`
+      +((cut?c==='bye'&&nx!=='bye'&&i<rows.length-1:k&&i===k-1&&i<rows.length-1)?'<div class="tg-line"><span>Bye line</span></div>':'')
+      +(cut&&c!=='out'&&nx==='out'?'<div class="tg-line tg-cut"></div>':''); }).join('')}</div>`;
   const all=T.games.filter(x=>x.grp===gi), num=new Map(all.map((x,i)=>[x.k,i+1])), ord=x=>x.res?2:x.live?0:1, games=all.slice().sort((a,b)=>ord(a)-ord(b)||num.get(a.k)-num.get(b.k));
   return pills+table+(games.length?`<div class="sh">Group ${L} <b>games</b></div><div class="br-list">${games.map(x=>tGameCard(T,x,'Game '+num.get(x.k))).join('')}</div>`:''); }
 function tLeadersHero(T){ const n=(T.games||[]).filter(g=>g.res&&!g.res.ff).length;
