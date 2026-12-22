@@ -39,6 +39,7 @@ html[data-look=galaxy][data-tabaccent=home]{
   /* these four are the dots'. They are named --t-* so they can never land on one of the app's own (--red, --green,
      --blue are the app's, and mean bad, good and so on wherever it uses them) */
   --t-orange:#FF8E1C; --t-yellow:#F0CE26; --t-red:#D9325E; --t-sky:#4C9EFF;
+  --t-green:#3FCF8E; --t-violet:#9D7BFF; --t-pink:#F06CC8; --t-teal:#2BC4C4;
   --serif:Cardo,'Iowan Old Style',Georgia,serif;
   --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
   --dots:url(/theme/site/dots.svg);
@@ -67,8 +68,11 @@ html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-fc{--dc:va
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-cp{--dc:var(--t-yellow);}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-pk{--dc:var(--t-sky);}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-pe{--dc:var(--t-red);}
-html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-bk{--dc:rgba(253,254,252,.55);}
-html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-nt{--dc:var(--t-sky);}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-bk{--dc:var(--t-teal);}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-nt{--dc:var(--t-pink);}
+/* EVERY SECTION ITS OWN COLOUR (user 12-22: "a lot of the sections have similar or the same color to them. id like
+   them all to be different"). Down the page: forecast orange, root for green (rootfor.css), awards violet (awards.css),
+   poll yellow, notifications pink, picks sky, pick'em red, ball knowledge teal. Neighbours sit far apart on the wheel. */
 /* something still to do: the dots run deeper and a rule of the colour marks the edge; done, they sit back */
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.home-todo{box-shadow:inset 2px 0 0 var(--dc)!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .sec.home-todo::before{height:230px;opacity:1;}
@@ -376,6 +380,7 @@ html[data-look=galaxy]{
   --border:#272727;
   --ln:#272727; --tile:#1E1E1E;
   --t-orange:#FF8E1C; --t-yellow:#F0CE26; --t-red:#D9325E; --t-sky:#4C9EFF;
+  --t-green:#3FCF8E; --t-violet:#9D7BFF; --t-pink:#F06CC8; --t-teal:#2BC4C4;
   --serif:Cardo,'Iowan Old Style',Georgia,serif;
   --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
   --dots:url(/theme/site/dots.svg);

@@ -1,5 +1,5 @@
 /* ── WHO TO ROOT FOR ── the homepage section in rootfor.js. Every class is rf-. */
-html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-rf{--dc:var(--t-sky);}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-rf{--dc:var(--t-green);}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-rf[hidden]{display:none!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-rf .sec-head::after{content:"This week"!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-rf.rf-live .sec-head::after{content:"Live"!important;background:#E8557E!important;color:#171717!important;}

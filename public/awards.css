@@ -3,7 +3,7 @@
    each award. The frame (marquee, Cast button) is gold; each award wears its
    own colour, handed in as --ac/--ac2/--acs/--acbg by theme() in awards.js.
    Flat fills, no washes; the only glow is a soft shadow on what is picked. */
-html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw{--dc:#E0B24A;}
+html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw{--dc:var(--t-violet);}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw[hidden]{display:none!important;}
 html[data-look=galaxy][data-tabaccent=home] #page-home#page-home .mod-aw::after{animation-duration:5.1s;animation-delay:-2.2s;}
 .mod-aw[hidden]{display:none!important;}
