@@ -23,20 +23,18 @@ const PKS=(()=>{
   function light(tier,on){ const d=$('#dk'); if(!d) return; d.classList.remove('t-bronze','t-silver','t-gold','t-legend','hot'); if(tier) d.classList.add('t-'+tier); if(on) d.classList.add('hot'); }
   /* (a Legend keeps its burst, its longer glint, its light and the cheer; the screen itself never flashes: 12-10) */
 
-  /* ── THE FOIL ── a pack is 75 by 105 pixels of crimped foil, painted once for each tier in eight tones of its metal. The
-     season's pack is plain graphite: it says nothing about what is inside until it opens. */
+  /* ── THE PACK ── 75 by 105 pixels, painted once for each tier: a dark panel of dots framed in the tier's colour, with a bar across
+     it where it tears (12-24, Bryan of the crimped foil it had for a day: "a little too realistic", he liked it "more video game-ish").
+     The season's pack is framed in grey: it says nothing about what is inside until it opens. RAMP: the light that comes out of one. */
+  const INK={neutral:'#8B95A5',legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
   const RAMP={neutral:['#0C0F14','#1A1F28','#2A313D','#3F4857','#5B6678','#828EA2','#B4BECD','#F1F5FA'],legend:['#050F20','#0A1D3E','#103063','#184A90','#2266C2','#3E8CF0','#86BDFF','#E6F2FF'],
     gold:['#1C1303','#392706','#61440A','#92690E','#C69616','#EEC825','#FBE67C','#FFFADF'],silver:['#12151A','#242931','#3B424D','#586170','#7C8697','#A5AFBE','#CFD7E1','#FCFDFF'],bronze:['#170C05','#301909','#512B14','#764320','#9E6134','#C48656','#E3B48B','#FBEBDB']};
-  const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5], FW=75, FH=105, CUT=12, FO={}, FU={};
-  function foil(t){ if(FO[t]) return FO[t]; const c=document.createElement('canvas'); c.width=FW; c.height=FH; const x=c.getContext('2d',{willReadFrequently:true}), im=x.createImageData(FW,FH), R=(RAMP[t]||RAMP.neutral).map(hexRgb), n=R.length, r=seedRng('foil:'+t);
-    const cr=[]; for(let i=0;i<14;i++) cr.push([r()*FW,r()<.5?9:FH-10,(r()-.5)*1.5,5+r()*9,r()<.5?.16:-.16]);
-    for(let Y=0;Y<FH;Y++) for(let X=0;X<FW;X++){ const u=(X-37)/37, i=(Y*FW+X)*4; let v, a=255;
-      if(Y<9||Y>=FH-9){ const k=Y<9?Y:FH-1-Y; v=.46+(X%3===0?-.2:X%3===1?.2:0)-.16*Math.max(0,Math.abs(u)-.6)/.4; if(k===8) v-=.24; if(k===7) v+=.12; if(k===0&&X%4>1) a=0; }
-      else { v=.33+.3*Math.pow(Math.max(0,1-Math.abs(u+.26)/1.1),1.5)-.2*Math.max(0,Math.abs(u)-.7)/.3; const d=(X*.92+Y*.6)%58; v+=d<6?.3:d<9?.13:d>26&&d<29?.16:0; const e=Math.min(Y-9,FH-10-Y); if(e<8) v-=.13*(1-e/8);
-        for(const [cx,cy,sl,len,dv] of cr){ const dy=Math.abs(Y-cy); if(dy<len&&Math.abs(X-(cx+sl*dy))<.8) v+=dv*(1-dy/len); }
-        if(Y>64&&X%4===1&&Y%4===1) v+=.06+.3*(Y-64)/32; }
-      const q=Math.max(0,Math.min(n-1,Math.round(v*(n-1)+(BAY[(Y%4)*4+X%4]/16-.5)*.85))), C=R[q]; im.data[i]=C[0]; im.data[i+1]=C[1]; im.data[i+2]=C[2]; im.data[i+3]=a; }
-    x.putImageData(im,0,0); return FO[t]=c; }
+  const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5], FW=75, FH=105, CUT=19, FO={}, FU={};
+  function foil(t){ if(FO[t]) return FO[t]; const c=document.createElement('canvas'); c.width=FW; c.height=FH; const x=c.getContext('2d'), P=(X,Y,w,h,k)=>{ x.fillStyle=k; x.fillRect(X,Y,w,h); }, C=INK[t]||INK.neutral;
+    P(0,0,FW,FH,'#15181D'); x.globalAlpha=.09; P(0,0,FW,FH,C); x.globalAlpha=t==='bronze'||t==='neutral'?.42:.5; for(let Y=5;Y<FH-3;Y+=4) for(let X=5;X<FW-3;X+=4) P(X,Y,1,1,C);
+    x.globalAlpha=1; P(2,CUT-1,FW-4,2,C); P(0,0,FW,2,C); P(0,FH-2,FW,2,C); P(0,0,2,FH,C); P(FW-2,0,2,FH,C);
+    [[0,0,1,1],[FW-1,0,-1,1],[0,FH-1,1,-1],[FW-1,FH-1,-1,-1]].forEach(([X,Y,dx,dy])=>{ for(let i=0;i<4;i++) for(let k=0;k<4;k++){ const q=i<2&&k<2; if(q) x.clearRect(X+i*dx,Y+k*dy,1,1); else if(i<4&&k<4&&(i<2||k<2)||i<4&&k<4) P(X+i*dx,Y+k*dy,1,1,C); } });
+    return FO[t]=c; }
   const foilURL=t=>FU[t]||(FU[t]=foil(t).toDataURL());
   /* the light that comes out of a torn pack: beams fanning up from its mouth, white at the root, the tier's own colour above */
   function raysURL(t){ const K='rays:'+t; if(FU[K]) return FU[K]; const W=104, H=104, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d'), im=x.createImageData(W,H), R=(RAMP[t]||RAMP.silver).map(hexRgb), r=seedRng(K), hot=t==='legend'?1:t==='gold'?.92:.74, B=[];
@@ -53,7 +51,7 @@ const PKS=(()=>{
   /* (12-24) the first pack of a season tears open without a hitch: its foil, its light and the backs are drawn one at a time while the leagues are looked at */
   const warm=()=>[()=>foilURL('neutral'),()=>raysURL('legend'),backURL].forEach((f,i)=>setTimeout(()=>{ try{ f(); }catch(e){} },300+i*140));
   /* the small pack on the wheel and in the bank */
-  const small=t=>`<div class="pk t-${t}" style="background-image:url(${foilURL(t)})"><b>GFL</b><i class="fpk-c">${crest(ME)}</i><span>${t}</span></div>`;
+  const small=t=>`<div class="pk t-${t}" style="background-image:url(${foilURL(t)})"><b>GFL</b><span>${t}</span></div>`;
 
   /* ── A CARD THAT TURNS ── its back (your crest, the spot he plays), his card on the other side, and edges between the two so
      it has a thickness as it goes round. Face down until it gets the class "up". */
@@ -83,8 +81,8 @@ const PKS=(()=>{
   let from=null;
   function open(o){ const gen=DR.gen, [W,H]=dims(), dp=window.devicePixelRatio||1, u=Math.max(2,Math.floor(Math.min(W*.61/FW,(H-104)/FH)*dp)/dp), w=FW*u, h=FH*u, n=o.backs.length;
     place('pack',o.t==='neutral'?null:o.t);
-    $('#stage').innerHTML=`<span class="q">${o.title}</span><div class="fpk-w"><div class="fpk t-${o.glow}" id="fpk" role="button" tabindex="0" aria-label="Open the pack" style="--u:${u}px"><i class="fpk-l" style="background-image:url(${raysURL(o.glow)})"></i><div class="fpk-n">${o.backs.map((b,i)=>`<div class="fcd" style="--z:${(w*.8/148).toFixed(3)};z-index:${n-i}"><div class="fcd-in">${backHTML(b)}</div></div>`).join('')}</div>
-      <div class="fpk-b"><canvas class="fpk-bc"></canvas><canvas class="fpk-ec"></canvas><b>GFL</b><i class="fpk-c">${crest(ME)}</i><span>${o.lab}</span></div><canvas class="fpk-s"></canvas><canvas class="fpk-s"></canvas><i class="fpk-g"></i></div></div><span class="tag">Tap to open</span>`;
+    $('#stage').innerHTML=`<span class="q">${o.title}</span><div class="fpk-w"><div class="fpk t-${o.glow}" id="fpk" role="button" tabindex="0" aria-label="Open the pack" style="--u:${u}px;--ink:${INK[o.t]||INK.neutral}"><i class="fpk-l" style="background-image:url(${raysURL(o.glow)})"></i><div class="fpk-n">${o.backs.map((b,i)=>`<div class="fcd" style="--z:${(w*.8/148).toFixed(3)};z-index:${n-i}"><div class="fcd-in">${backHTML(b)}</div></div>`).join('')}</div>
+      <div class="fpk-b"><canvas class="fpk-bc"></canvas><canvas class="fpk-ec"></canvas><b>GFL</b><span>${o.lab}</span></div><canvas class="fpk-s"></canvas><canvas class="fpk-s"></canvas></div></div><span class="tag">Tap to open</span>`;
     const P=$('#fpk'), wrap=P.parentNode, [A,B]=P.querySelectorAll('.fpk-s'), bc=P.querySelector('.fpk-bc'), ec=P.querySelector('.fpk-ec'), body=P.querySelector('.fpk-b'), glow=P.querySelector('.fpk-l'), C=[...P.querySelectorAll('.fpk-n .fcd')], tag=$('#stage .tag');
     /* the tear is a little different every time */
     const jag=[]; let j=1; for(let X=0;X<FW;X++){ if(Math.random()<.42) j=Math.max(-1,Math.min(3,j+(Math.random()<.5?-1:1))); jag.push(CUT+j); }
@@ -93,7 +91,7 @@ const PKS=(()=>{
     let st=0, t=0, dir=1, x0=0, raf=0; const Q=[], live=()=>gen===DR.gen&&P.isConnected;
     const tear=k=>{ t=k; const tip=k*w, off=w-tip, a=dir>0?`inset(-40px ${off}px 0 0)`:`inset(-40px 0 0 ${off}px)`, b=dir>0?`inset(0 0 0 ${tip}px)`:`inset(0 ${tip}px 0 0)`, ox=dir>0?tip:off; A.style.clipPath=ec.style.clipPath=a; B.style.clipPath=b;
       A.style.transformOrigin=`${ox}px ${CUT*u}px`; A.style.transform=`rotate(${dir*(5+24*k)*Math.min(1,k*6)}deg)`; glow.style.transformOrigin=dir>0?'0 100%':'100% 100%'; glow.style.transform=`scale(${k},${.35+.4*k})`; glow.style.opacity=Math.min(1,k*3); };
-    const lean=e=>{ if(rm()||st>1) return; const r=wrap.getBoundingClientRect(), kx=(e.clientX-r.left)/r.width-.5, ky=(e.clientY-r.top)/r.height-.5; P.style.transform=`perspective(900px) rotateY(${(kx*20).toFixed(1)}deg) rotateX(${(-ky*16).toFixed(1)}deg)`; P.style.setProperty('--gx',(50+kx*70).toFixed(0)+'%'); };
+    const lean=e=>{ if(rm()||st>1) return; const r=wrap.getBoundingClientRect(), kx=(e.clientX-r.left)/r.width-.5, ky=(e.clientY-r.top)/r.height-.5; P.style.transform=`perspective(900px) rotateY(${(kx*20).toFixed(1)}deg) rotateX(${(-ky*16).toFixed(1)}deg)`; };
     const end=()=>{ if(st===3||!live()) return; st=3; cancelAnimationFrame(raf); Q.forEach(a=>{ try{ a.cancel(); }catch(e){} }); o.then(); };
     const run=()=>{ if(st>1||!live()) return; st=2; P.classList.add('go'); P.style.transform=''; if(tag) tag.style.visibility='hidden'; $('#stage .q').style.visibility='hidden'; snd('rip',o.glow); if(rm()) return end();
       const t0=performance.now(), k0=t, D=Math.max(90,300*(1-k0)); const step=now=>{ if(!live()||st!==2) return; const q=Math.min(1,(now-t0)/D); tear(k0+(1-k0)*(q*q*(3-2*q))); if(q<1) raf=requestAnimationFrame(step); else burst(); }; raf=requestAnimationFrame(step); };
@@ -112,7 +110,7 @@ const PKS=(()=>{
     if(from&&!rm()){ const r=wrap.getBoundingClientRect(), [fx,fy]=mid(from), [cx,cy]=mid(r); wrap.animate([{transform:`translate(${fx-cx}px,${fy-cy}px) scale(${from.width/r.width})`},{transform:'none'}],{duration:460,easing:E.back}); } from=null;
     P.addEventListener('pointerdown',e=>{ if(st) return; st=1; x0=e.clientX; try{ P.setPointerCapture(e.pointerId); }catch(x){} P.classList.add('held'); lean(e); });
     P.addEventListener('pointermove',e=>{ lean(e); if(st!==1) return; const dx=e.clientX-x0; if(!t&&Math.abs(dx)<9) return; const r=wrap.getBoundingClientRect(); if(!t){ dir=dx>0?1:-1; snd('shake'); } const k=dir>0?(e.clientX-r.left)/r.width:(r.right-e.clientX)/r.width; tear(Math.max(t,Math.min(1,Math.max(.02,k)))); if(t>.9) run(); });
-    const up=()=>{ if(st===1) run(); }; P.addEventListener('pointerup',up); P.addEventListener('pointercancel',up); P.addEventListener('click',()=>{ if(!st) run(); });
+    const up=()=>{ if(st===1) run(); }; ['pointerup','pointercancel','lostpointercapture','touchend','touchcancel'].forEach(k=>P.addEventListener(k,up)); P.addEventListener('click',()=>{ if(st<2) run(); });   /* (12-24) however the phone says the finger is gone, it opens */
     let once=0; $('#stage').onpointerdown=e=>{ if(st===2&&++once) end(); }; tear(0); glow.style.opacity=0; }
   /* how the cards behind the top one sit: each a little higher and a little smaller */
   const DY=12, sit=(d,h)=>[-(7*d+.018*d*h),1-.036*d], rest=(d,h)=>{ const [y,s]=sit(d,h); return `translateY(${y.toFixed(1)}px) scale(${s})`; };

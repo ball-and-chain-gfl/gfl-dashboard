@@ -396,6 +396,7 @@ const fdLen=k=>{ const q=window.FLUID3&&FLUID3.SEQ[k]; return (q?q.s.len:2.2)+.0
 /* the states a man catches the ball in: the ball is drawn at his hands */
 const CATCHING=new Set(['catch','catchLow','reach','oneHand','oneHandX','tiptoe','leap','basket','backShoulder','cradle','slide','juggle','tdFall']);
 const LYING=new Set(['down','downB','dive','fallF','fallB','slip']);
+const HEADTOP=33;   /* the top of a standing man's helmet over his feet, in units of SC */
 const TIERC={legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
 /* (12-10) a tag's plate, baked once per tag, colour and size: the icon (tag-icons.mjs, as window.TAG_ICONS) in the cards' dark on
      the tier colour, corners stepped like the card's. Null until its picture has loaded; the next frame has it. */
@@ -2855,7 +2856,7 @@ function makeGame(){
         ctx.fillStyle='rgba(8,9,11,.8)'; ctx.fillRect(bx-1,by-1,w+2,h+2); ctx.fillStyle=v>.6?'#4ade80':v>.3?'#F0CE26':'#D9325E'; ctx.fillRect(bx,by,Math.max(1,Math.round(w*v)),h); }
       /* (12-10) HIS KIND OF PLAYER under his ring: his tag's icon, dark on a small plate in his tier's colour, as on his card (below the stamina bar when it shows) */
       if(p.tag&&(p.side==='o'||p.them)&&!LYING.has(st)&&!upW&&(!S.ret||p===S.ret.R)){ const sz=Math.max(13,Math.round(17*SC/1.5)), pl=tagPlate(p.tag,p.purp?PURPC:TIERC[TIER(p.r)],sz); if(pl){ const ringB=y+1+4.5*SC/1.5, staB=STA_ON&&p.ri!=null?Math.round(y+7.5*SC/1.5)+Math.max(3,Math.round(3.2*SC/1.5))+1:ringB; const x0=Math.round(x-sz/2), y0=Math.round(Math.max(ringB,staB)+2); ctx.drawImage(pl,x0,y0,sz,sz); if(p.skl){ const p2=tagPlate(p.skl,p.purp?PURPC:TIERC[TIER(p.r)],sz,true); if(p2) ctx.drawImage(p2,x0+(p.sklS||1)*(sz+1),y0,sz,sz); } } }   /* never smaller than 13px, so it reads on a phone. (try-out) his skill beside it, dark, on the side where nobody stands (the plays lie over the grass under it) */
-      if(p.ktag&&p.side==='d'&&!S.ret&&(S.phase==='pre'||S.phase==='motion'||S.phase==='regroup'||S.phase==='live'&&S.t<1.2)&&!LYING.has(st)){ const sz=Math.max(13,Math.round(17*SC/1.5)), pl=tagPlate(p.ktag,TIERC[TIER(p.r)],sz); if(pl) ctx.drawImage(pl,Math.round(Math.max(3,Math.min(W-sz-3,x-sz/2))),Math.round(y-24*SC-sz),sz,sz); }   /* (try-out kChar, kShadow) over his head: he faces you, and a man in front hides his feet; never off the edge of the picture, where the outside corners stand */
+      if(p.ktag&&p.side==='d'&&!S.ret&&(S.phase==='pre'||S.phase==='motion'||S.phase==='regroup'||S.phase==='live'&&S.t<1.2)&&!LYING.has(st)){ const sz=Math.max(13,Math.round(17*SC/1.5)), pl=tagPlate(p.ktag,TIERC[TIER(p.r)],sz); if(pl) ctx.drawImage(pl,Math.round(Math.max(3,Math.min(W-sz-3,x-sz/2))),Math.round(y-HEADTOP*SC-sz),sz,sz); }   /* (try-out kChar, kShadow) over his head, clear of the helmet (12-24, Bryan: "covering up the players' heads"): he faces you, and a man in front hides his feet; never off the edge of the picture, where the outside corners stand */
       /* the ball stays in his arms, wherever his body is: falling, down, on his back, laid out */
       if(S.ball.holder===p&&S.phase!=='pre'&&!(window.paintedBall&&paintedBall(st,fr))){ const d=face==='left'||face==='upL'||face==='upLeft'||face==='downLeft'?-1:1, side=face==='left'||face==='right'||/^(up|down)(Left|Right)$/.test(face), q=null;
         const bb=S.bobble&&S.bobble.r===p&&S.t-S.bobble.t0<.45?(S.t-S.bobble.t0)/.45:-1;
@@ -3106,7 +3107,8 @@ function makeGame(){
     if(S.on&&S.P&&S.P.length&&!FP) frame(rdt);
     try{ if(S.on&&FP){ filmTick(rdt); feel(); show(); } else if(S.on){ const slow=S.t<(S.slow||0), dt=rdt*(S.hold||(S.press&&S.press.hold&&(S.phase==='live'||S.phase==='ret'))?.65:1)*(slow?.4:readSlow()?.6:1), M=MATCH;   /* (user 12-13: "speed up the slow mo on the qb passing, and choosing a running lane") holding to throw or to pick a lane 65% speed (was 45%), the read and the back picking his hole 60% (was 40%); a callout's own slow moment as it was */
       if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(M&&M.liveTick) M.liveTick(dt); }
-      else if(S.phase==='regroup'){ const h=S.hurry?HURRY:1; runRegroup(rdt*h); if(M&&M.preTick) M.preTick(S.phase==='regroup'?rdt*h:rdt); }
+      else if(S.phase==='regroup'&&typeof subsUp==='function'&&subsUp()){ /* (12-24) they wait while Subs is open */ }
+      else if(S.phase==='regroup'){ runRegroup(rdt); if(M&&M.preTick) M.preTick(rdt); }
       else if(S.phase==='motion') runMotion(rdt);
       else if(S.phase==='pre'){ if(M&&M.preTick) M.preTick(rdt); }
       else if(S.phase==='kick') runKick(rdt);
@@ -3125,7 +3127,7 @@ function makeGame(){
   function buttons(){
     /* (12-23) nothing has started yet and the match-up sheet was put away: the one thing to do is kick off */
     if(MATCH&&MATCH.waits&&MATCH.waits()){ corner(''); $('#calls').classList.add('off'); const el=$('#acts'); el.className='acts'; el._h=''; el.innerHTML='<i></i><button class="go" id="hike">Kick off</button><i></i>'; $('#hike').onclick=()=>MATCH.kickOff(); plays(true); return; }
-    if(S.phase==='kick'||S.phase==='ret'){ $('#acts').innerHTML=''; corner(''); plays(false); return; } const rg=S.phase==='regroup', acts=h=>{ const el=$('#acts'); el.className='acts'; if(el._h===h&&el.firstElementChild) return; el._h=h; el.innerHTML=h; };
+    if(S.phase==='kick'||S.phase==='ret'){ $('#acts').innerHTML=''; corner(''); plays(false); return; } const acts=h=>{ const el=$('#acts'); el.className='acts'; if(el._h===h&&el.firstElementChild) return; el._h=h; el.innerHTML=h; };
     /* (user 12-13: the plays were gone at the snap in head to head) a kick or a return hides the plays, and only a reset that
        still saw that kick or return brought them back; a replay in between (a clip, their drive) forgets the return, so the
        next drive had no plays to pick. Whenever the buttons are drawn and no kick or return is running, the plays show. */
@@ -3140,8 +3142,8 @@ function makeGame(){
       return; }
     const C=MATCH&&MATCH.clockUI?MATCH.clockUI():{run:false,tos:0,canSpike:false}, setting=pre||S.phase==='regroup';
     if(setting){ const fgd=S.goal+17, fgOk=fgd<=FGMAX&&MATCH&&MATCH.kick&&!(MATCH.M&&MATCH.M.conv);
-      acts(`<div class="grp"><button id="spk" ${C.canSpike&&pre?'':'disabled'}>Spike</button>${fgOk?`<button id="fgk" ${pre?'':'disabled'}>FG ${fgd}<small>${fgWord(fgd)}</small></button>`:''}</div>${rg?`<button class="go wk${S.hurry?' hu':''}" id="hike"><i></i><span>Hurry</span></button>`:'<button class="go" id="hike">Hike</button>'}<button id="tmo" ${C.run&&C.tos>0?'':'disabled'}>Timeout ${'●'.repeat(C.tos)}${'○'.repeat(Math.max(0,3-C.tos))}</button>`);
-      $('#hike').onclick=()=>S.phase==='regroup'?hurry():performance.now()-(S.setAt||-1e9)<SETWAIT?0:hike(); measure(); if(rg) walkBar(); $('#spk').onclick=()=>MATCH.spike(); $('#tmo').onclick=()=>MATCH.timeout(); const fk=$('#fgk'); if(fk) fk.onclick=()=>{ if(S.phase==='pre') fgStart(fgd); }; return; }
+      acts(`<div class="grp"><button id="spk" ${C.canSpike&&pre?'':'disabled'}>Spike</button>${fgOk?`<button id="fgk" ${pre?'':'disabled'}>FG ${fgd}<small>${fgWord(fgd)}</small></button>`:''}</div><button class="go" id="hike" ${pre?'':'disabled'}>Hike</button><button id="tmo" ${C.run&&C.tos>0?'':'disabled'}>Timeout ${'●'.repeat(C.tos)}${'○'.repeat(Math.max(0,3-C.tos))}</button>`);
+      $('#hike').onclick=hike; measure(); $('#spk').onclick=()=>MATCH.spike(); $('#tmo').onclick=()=>MATCH.timeout(); const fk=$('#fgk'); if(fk) fk.onclick=()=>{ if(S.phase==='pre') fgStart(fgd); }; return; }
     /* (12-23) live, the plays are away and only what he can do is there, in the corners; after the play Next, in the middle where Hike was */
     if(live){ if(qbHas&&S.phase==='live'&&!FP) corner((S.scram?'<i></i>':'<button type="button" id="scr">Scramble</button>')+'<button type="button" id="away">Throw away</button>'); }
     else { acts(`<i></i><button class="go" id="hike">Next</button>${done&&C.run&&C.tos>0?`<button id="tmo">Timeout ${'●'.repeat(C.tos)}${'○'.repeat(Math.max(0,3-C.tos))}</button>`:'<i></i>'}`); $('#hike').onclick=hike; } { const t=$('#tmo'); if(t) t.onclick=()=>MATCH.timeout(); }   /* user 11-25: call it on the result screen, before Next starts the clock */
@@ -3156,19 +3158,15 @@ function makeGame(){
   /* (12-23) the camera slides over to the next line of scrimmage instead of cutting to it (a cut as before for anyone who has asked for less motion, and in the bots) */
   function glide(c){ if(FEEL.off) return; S.cam={x:clamp(c.x,-14,14),y:clamp(c.y,-18,26)}; S.gl=true; }
   function regroup(yd,down,togo){ const old=S.P.map(p=>({side:p.side,pos:p.pos,x:p.x,y:p.y})), shift=S.yd-yd, FC0=FC, C0=S.cam, el=$('#res'), up=/\bshow\b/.test(el.className);
-    sitOnly(yd,down,togo,S.nx&&S.nx.r&&S.nx.at===[yd,down,togo].join()?S.nx:null); carry(old,shift,FC-FC0); S.phase='regroup'; glide({x:C0.x+FC-FC0,y:C0.y+shift}); S.rgT=0; S.hurry=false; if(up) el.className='result bye'; buttons(); hint('Getting set'); }
-  /* HURRY UP (12-23): the men walk back to the line in their own time; tap while they do and they run, 2.2 times as fast. The
-     game clock runs 2.2 times as fast with them, so the walk costs exactly what it always did: it saves your time, never the
-     game's. It never snaps by itself, and a second tap of the same thumb in the moment they get set doesn't either (SETWAIT) */
-  const HURRY=2.2, SETWAIT=250, walkLeft=()=>Math.max(0,Math.min(5-S.rgT,Math.max(0,...S.P.map(p=>(Math.hypot(p.x0-p.x,p.y0-p.y)-.15)/(p.side==='o'?5:4.4)))));
-  function hurry(){ if(S.phase!=='regroup'||S.hurry) return; S.hurry=true; buttons(); }
-  function walkBar(){ const b=$('#hike i'); if(!b) return; const l=walkLeft(), at=S.rgT/Math.max(.01,S.rgT+l); b.style.transition='none'; b.style.transform='scaleX('+at.toFixed(3)+')'; void b.offsetWidth; b.style.transition='transform '+(l/(S.hurry?HURRY:1)).toFixed(2)+'s linear'; b.style.transform='scaleX(1)'; }
+    sitOnly(yd,down,togo,S.nx&&S.nx.r&&S.nx.at===[yd,down,togo].join()?S.nx:null); carry(old,shift,FC-FC0); S.phase='regroup'; glide({x:C0.x+FC-FC0,y:C0.y+shift}); S.rgT=0; if(up) el.className='result bye'; buttons(); hint('Getting set'); }
+  /* the men walk back to the line in their own time, the clock at twice real time with them, and at six once they are set (v6-match.js). There was a
+     Hurry button for a day (12-23): gone (12-24, Bryan: "people would just press hurry every single time", "I kind of liked how it was before") */
   function runRegroup(dt){ S.rgT+=dt; let moving=0;
     S.P.forEach(p=>{ const dx=p.x0-p.x, dy=p.y0-p.y, d=Math.hypot(dx,dy);
       if(d>.15){ moving++; const sp=Math.min(d/dt,p.side==='o'?5:4.4); p.x+=dx/d*sp*dt; p.y+=dy/d*sp*dt; p.vx=dx/d*sp; p.vy=dy/d*sp;
         p.facing=face8(dx,dy,p.facing); p.state='run'; p.ph+=sp*dt*1.5; }
       else { p.x=p.x0; p.y=p.y0; p.vx=p.vy=0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; } });
-    if(!moving||S.rgT>5){ S.P.forEach(p=>{ p.x=p.x0; p.y=p.y0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; }); S.phase='pre'; if(S.hurry) S.setAt=performance.now(); S.hurry=false; buttons(); hint(preHint()); } }
+    if(!moving||S.rgT>5){ S.P.forEach(p=>{ p.x=p.x0; p.y=p.y0; p.state=p.home; p.facing=p.side==='o'?'up':'down'; }); S.phase='pre'; buttons(); hint(preHint()); } }
   const preHint=()=>S.fourth?'Fourth down':S.read?(S.read.kind==='read'?'Hike, then read the end: keep it or give it':'Hike, then read your man: throw it or hand it off'):S.jet?'Hike: motion, then tap beside him to cut':S.runCall?(LAB_CTL()?'Hike, then hold to wait for a hole':'Hike, then tap beside the back to cut'):drawOK()?'Draw a route from any receiver, or hike':'Hike, then tap to lob it, hold to zip it';
   /* THE DEFENSE LEARNS YOUR GAME (user 12-16: "how hard would it be for the defense to be smart, and to respond to how you
      play in game. I think the goal here is to make a balanced offense the best path. I still want managers to be able to do

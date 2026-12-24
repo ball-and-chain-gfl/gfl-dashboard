@@ -219,7 +219,7 @@ const HX=(()=>{
     all('.hx-m',t.el).forEach(b=>b.onclick=()=>subs(+b.dataset.i));
     all('.hx-al .hx-sc>.tc',t.el).forEach(c=>c.onclick=()=>{ if(busy) return; const q=pool.find(x=>keyOf(x)===c.parentNode.dataset.k), out=M.lineup[sel]; if(!q) return; if(!between()) return t.close(); busy=true;
       trade(t.el.querySelector('.hx-him .tc'),c,()=>{ if(!between()) return t.close(); if(out&&!isBackup(out)) out.sta=Math.round(GAME.stamina()[sel]); MATCH.subSlot(sel,q); GAME.reset(true); if(!t.el.dataset.gone) subs(sel); }); }); }
-  /* a man comes in between two plays and at no other time: the clock can run out under an open tray, and the down is over then */
+  /* a man comes in between two plays and at no other time: the clock waits under an open tray (12-24), and nothing else may start under it */
   const between=()=>['pre','regroup'].includes(GAME.S.phase)&&!$('#ban').classList.contains('show');
   let HX_SUB=false;
 

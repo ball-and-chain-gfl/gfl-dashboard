@@ -251,6 +251,8 @@ function startPlayer(j,k,quiet){ const me=LG.teams[0], B=me.bench||[], p=B[j], o
 /* SUBS MID-GAME */
 function subsAvail(){ return typeof LG!=='undefined'&&!!LG&&!QUICK&&!(typeof pvpActive==='function'&&pvpActive())&&MATCH&&MATCH.M&&!MATCH.M.pvp&&MATCH.M.lineup&&MATCH.M.lineup.length===5; }
 function openSubs(){ HX.subs(); }
+/* Subs is up (12-24): the game clock and the men walking back to the line wait until it is closed */
+function subsUp(){ return !!document.querySelector('#scr-game>.hx-tray:not(.out)'); }
 /* THE WAY OUT, from every pack screen and every game */
 function draftWhere(){ if(typeof pvpActive==='function'&&pvpActive()) return 'Head to head · your team'; if(RESPIN) return 'Add a player'; if(QUICK) return 'Quick game · your team'; if(SETUP) return 'New season · your team'; if(LG) return esc(LG.rounds[LG.cur].label)+' · your defense'; return 'Packs'; }
 function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpCancelBuild(); DR.gen=(DR.gen||0)+1; clearInterval(DR.rain);

@@ -4,8 +4,9 @@
    They lie on a few small files in snd/ (about 400 KB together) that come in after the first tap, one at a time and never while a play is
    on. Until a file is here, and if it never comes, the older sounds made in code stand in for it.
    It WATCHES the field (SND.watch, once a frame) instead of being called from every play, so a replay sounds the way the play did. The
-   first tap on the page starts it (phones allow no sound before one), it plays under whatever music is already on, an iPhone's silent
-   switch mutes it, and the speaker button turns it off for good on that phone. Android phones also buzz on contact; iPhones cannot.
+   first tap on the page starts it (phones allow no sound before one), it plays under whatever music is already on, and an iPhone's silent
+   switch mutes it, unless you turned it on with the speaker button yourself: whoever asks for it gets it (12-24, Bryan: "The sound does not
+   work for me"). The same button turns it off for good on that phone. Android phones also buzz on contact; iPhones cannot.
    NOTHING PLAYS ALL THE TIME (Bryan 12-23: "the constant wind isnt great"). Every sound answers something that happened; between plays the
    place is nearly silent. The packs, the buttons and the fight songs are still made in code. */
 const SND=(()=>{
@@ -25,13 +26,18 @@ const SND=(()=>{
   const AC=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext), KEY='gfl-snd', cl=(v,a,b)=>Math.max(a,Math.min(b,v)), db=x=>Math.pow(10,x/20);
   /* its own dice: the sound never touches the ones the game rolls */
   let sd=(Date.now()^0x5bd1e995)>>>0||1; const R=()=>{ sd^=sd<<13; sd^=sd>>>17; sd^=sd<<5; return (sd>>>0)/4294967296; }, rnd=(a,b)=>a+R()*(b-a);
-  let on=true; try{ on=localStorage.getItem(KEY)!=='0'; }catch(e){}
+  let on=true, asked=false; try{ const k=localStorage.getItem(KEY); on=k!=='0'; asked=k==='1'; }catch(e){}   /* asked: turned on by hand */
   let ac=null, main=null, fxB=null, crB=null, crM=null, wx=null, muB=null, far=null, white=null, song=null, SH=0, last=0, LOG=null;
   const log=(...a)=>{ if(LOG) LOG.push([ac?+(ac.currentTime+SH).toFixed(2):0,...a.map(x=>typeof x==='number'?+x.toFixed(2):x)]); };
   /* ── starting it ── */
-  function start(){ if(!AC||!on) return; if(!ac){ try{ if(navigator.audioSession) navigator.audioSession.type='ambient'; }catch(e){}
+  const session=()=>{ try{ if(navigator.audioSession) navigator.audioSession.type=asked?'playback':'ambient'; }catch(e){} };
+  /* (12-24) after a call, an alarm or a while in the background a phone can leave the sound dead: not running, or "running" with its clock standing
+     still. A tap that finds it so, when an earlier one has already asked for it back, starts a new one; the files are kept */
+  let tried=0, clk=-1, still=0; const dead=()=>!!tried&&performance.now()-tried>700&&(ac.state!=='running'||still>2);
+  function drop(){ const a=ac; ac=null; V.length=0; for(const n in H) delete H[n]; song=null; PW=null; tried=0; clk=-1; still=0; try{ a.close().catch(()=>{}); }catch(e){} }
+  function start(){ if(!AC||!on) return; if(ac&&dead()) drop(); if(!ac){ session();
       try{ ac=new AC({latencyHint:'interactive'}); }catch(e){ return; } wire(); setTimeout(load,900); } else load();
-    if(ac.state!=='running'&&ac.resume) ac.resume().catch(()=>{}); }
+    if((ac.state!=='running'||still>2)&&!tried) tried=performance.now(); if(ac.state!=='running'&&ac.resume) ac.resume().catch(()=>{}); }
   /* everything runs into one gate that keeps it from ever clipping. The hits go straight to it, so their snap comes through whole; the stands and
      the music are held together first, the way a microphone in a stadium does it. The crowd passes through the weather, and through how much
      stadium this screen has. far: the other stand throws a whistle, a bark or the band back a third of a second later */
@@ -44,7 +50,7 @@ const SND=(()=>{
     document.addEventListener('visibilitychange',()=>{ if(!ac) return; if(document.hidden) ac.suspend().catch(()=>{}); else if(on&&!away) ac.resume().catch(()=>{}); }); }
   /* (12-24) the app keeps this page alive behind its other tabs: out of sight, it is quiet, and a song does not play on over the standings */
   const seen=()=>{ try{ const f=window.frameElement; return !f||f.getClientRects().length>0; }catch(e){ return true; } }; let away=false;
-  if(AC) setInterval(()=>{ if(!ac) return; const s=seen(); if(!s&&!away){ away=true; if(song){ try{ song.g.disconnect(); }catch(e){} song=null; } ac.suspend().catch(()=>{}); } else if(s&&away){ away=false; if(on&&!document.hidden) ac.resume().catch(()=>{}); } },400);
+  if(AC) setInterval(()=>{ if(!ac) return; const s=seen(); if(ac.state==='running'){ if(ac.currentTime===clk) still++; else { still=0; tried=0; } clk=ac.currentTime; } if(!s&&!away){ away=true; if(song){ try{ song.g.disconnect(); }catch(e){} song=null; } ac.suspend().catch(()=>{}); } else if(s&&away){ away=false; if(on&&!document.hidden) ac.resume().catch(()=>{}); } },400);
   const T=()=>ac.currentTime+SH, live=()=>!!(on&&ac&&ac.state==='running');
 
   /* ── THE FILES ── */
@@ -302,7 +308,7 @@ const SND=(()=>{
 
   /* ── the speaker button ── */
   const ICON=()=>`<svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 6h3v4H1zM4 5h1v6H4zM5 4h1v8H5zM6 3h1v10H6z"/>${on?'<path d="M9 6h1v4H9zM11 4h1v2h-1zM12 6h1v4h-1zM11 10h1v2h-1z"/>':'<path d="M9 6h1v1H9zM10 7h1v2h-1zM11 6h1v1h-1zM9 9h1v1H9zM11 9h1v1h-1zM12 5h1v1h-1zM12 10h1v1h-1zM8 5h1v1H8zM8 10h1v1H8z"/>'}</svg>`;
-  function set(b){ on=!!b; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} if(on) start(); else if(ac){ hush(.05); ac.suspend().catch(()=>{}); } if(typeof document!=='undefined') document.querySelectorAll('[data-snd]').forEach(el=>{ el.innerHTML=ICON(); el.setAttribute('aria-pressed',on); }); }
+  function set(b){ on=!!b; asked=on; try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} if(on){ session(); start(); } else if(ac){ hush(.05); ac.suspend().catch(()=>{}); } if(typeof document!=='undefined') document.querySelectorAll('[data-snd]').forEach(el=>{ el.innerHTML=ICON(); el.setAttribute('aria-pressed',on); }); }
   const btn=cls=>`<button type="button" class="${cls||'sndb'}" data-snd aria-label="Sound" aria-pressed="${on}" onclick="event.stopPropagation();SND.toggle()">${ICON()}</button>`;
   /* which screen: the game has a stadium round it, the menus do not */
   function stadium(v){ if(v===want) return; want=v; if(crM) crM.gain.setTargetAtTime(v,T(),v?.12:.18); if(v){ side=R()<.5?-.75:.75; if(ac) load(); return; } E=G=0; hum=0; for(const n in H) hold(n,0,.12); V.forEach(c=>fade(c,.12)); V.length=0; }

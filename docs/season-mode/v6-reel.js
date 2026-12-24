@@ -1,8 +1,8 @@
 /* v6-reel.js: THEIR DRIVES, WITH REAL PLAYERS (12-23). makeSim() (v6-match.js) still decides every play of the other
    team's drive, exactly as before: how far, who takes it away, when they kick. This only shows it. A few hundred plays
    were recorded once with the no-browser bot on the real engine (reel.json); for each result the closest one is picked,
-   fitted to the yards, dressed in both teams' colours with their real cards, and played on the field quickly, straight
-   into the next line-up. Head to head doesn't come through here: that shows the other manager's own plays.
+   fitted to the yards, dressed in both teams' colours with their real cards, and played on the field at the speed it was
+   run (12-24, Bryan: "it's always fast forwarded"), straight into the next line-up; a tap ends the play, Skip the drive. Head to head doesn't come through here: that shows the other manager's own plays.
    No file yet, or nothing that fits: the bars, as before.
 
    reel.json: {hz, tail, d:[a man's looks: "state facing held backing"], f:[plays]}. A play: [kind, yards, who, whistle (1/100 s),
@@ -10,7 +10,7 @@
    furthest man up the field (yds), spots, looks, odd moments, ball and two-man scenes].
    Spots are tenths of a yard ten times a second, each the change in the change from the one before, one character apiece. */
 const REEL=(()=>{
-  const ON=true, PACE=1.27;   /* seconds a play may take: 1.34 is what one took with the bars, and the rest is for how a drive ends */
+  const ON=true;
   const HZ=30, SIDE=26.65, TAU=.5, clampR=(v,a,b)=>Math.max(a,Math.min(b,v)), q$=s=>document.querySelector(s);
   let LIB=null, loading=null, used=new Map(), nUsed=0, Z=null, on=false, raf=0, cur=null, log=[];
   /* its own dice: which film shows never touches the game's */
@@ -74,7 +74,7 @@ const REEL=(()=>{
       if(f>1.7||f<.55) c+=6; if(b>1.5||b<.6) c+=2;
       if(R[K.far]*f>g+9.3) c+=(R[K.far]*f-g-9.3)*1.2;                 /* nobody runs out of the back of the end zone */
       if(R[K.goal]<22&&g>30&&!td) c+=.7; if(R[K.goal]>=22&&g<16&&!td) c+=.35;
-      const T=R[K.T]/100; c+=Math.max(0,T-(big?2.4:1.9))*(big?.5:.9);
+      const T=R[K.T]/100; c+=Math.max(0,T-(big?3.4:2.8))*(big?.5:.9);
       if(st.togo<=2&&st.down>1&&!TIGHT.test(R[K.form])) c+=.45; if(st.togo>=8&&TIGHT.test(R[K.form])) c+=.2;
       if(want.def&&R[K.def]!==want.def) c+=2.5; if(want.form&&R[K.form]!==want.form) c+=1.6;
       if(used.has(i)) c+=9-Math.min(4,(nUsed-used.get(i))/40); const m=Math.abs(-R[K.fc]/10-bf)<=Math.abs(R[K.fc]/10-bf)?0:1; c+=rnd()*.9; if(c<bs){ bs=c; best={i,R,m,f,b,cut,cost:c,kind}; } });
@@ -106,10 +106,10 @@ const REEL=(()=>{
   const ease=k=>k*k*(3-2*k);
   function film(P,p,st,plan){ const F=[], R=P.R, S0=GAME.S, M=20, prev=cur&&cur.men, fc=P.fc, dx=cur?fc-cur.fc:0, dy=cur?cur.yd-st.yd:0, T=P.T, sit0=calm(), L=plan.lead, H=plan.hold, T0=L+H;
     const who=CAST||(CAST=cast()), at0=[], from=[]; for(let i=0;i<M;i++){ const x=P.spot(i*2,0), y=P.spot(i*2+1,0); at0.push([x,y]);
-      let fx,fy; if(prev){ fx=prev[i][0]+dx; fy=prev[i][1]+dy; const ddx=fx-x, ddy=fy-y, d=Math.hypot(ddx,ddy), mx=11; if(d>mx){ fx=x+ddx/d*mx; fy=y+ddy/d*mx; } } else { fx=x+(x-0)*.12; fy=y+(i<10?-4.2-(i%3)*.5:3.4+(i%3)*.5); }
+      let fx,fy; if(prev){ fx=prev[i][0]+dx; fy=prev[i][1]+dy; const ddx=fx-x, ddy=fy-y, d=Math.hypot(ddx,ddy), mx=7.5*L;   /* the last few steps up to the line, at a jog */ if(d>mx){ fx=x+ddx/d*mx; fy=y+ddy/d*mx; } } else { fx=x+(x-0)*.12; fy=y+(i<10?-4.2-(i%3)*.5:3.4+(i%3)*.5); }
       if(sit0){ fx=x; fy=y; } from.push([clampR(fx,fc-SIDE+.6,fc+SIDE-.6),fy]); }
     /* the film's own clock for each moment of real time */
-    const speed=t=>{ if(t>=T) return plan.after; if(!plan.slow) return plan.v; const k=clampR((t-(T-plan.slow))/.3,0,1); return plan.v+(plan.v2-plan.v)*k; };
+    const speed=()=>1;
     const rt=[], step=1/HZ; for(let r=0;r<T0-.001;r+=step) rt.push([r,r<L?-(T0-r):-(T0-r)]); let t=0, r=T0; if(!plan.still) rt.push([T0,0]); let rW=null, rE=null; const stop=T+1.3;
     while(!plan.still&&t<stop&&rt.length<900){ const v=speed(t); let n=t+v*step; r+=step; if(rW==null&&n>=T){ rW=r-(n-T)/v; } if(rE==null&&n>=T+TAU){ rE=r-(n-T-TAU)/v; } t=n; rt.push([r,t]); }
     /* and then nothing moves but what loops, for as long as a card is up */
@@ -123,7 +123,7 @@ const REEL=(()=>{
     const first={}; let shown=0;
     rt.forEach(([rr,tt],k)=>{ const real=Math.max(0,tt), fr={r:Math.round(rr*1000),t:Math.round(tt*1000)}, X=new Array(M*3), pc=[], sc={}; let any=0, mode=tt<0?(rr<L?'go':'set'):'play';
       for(let i=0;i<M;i++){ let x,y; if(mode==='play'){ x=P.spot(i*2,real); y=P.spot(i*2+1,real); } else if(mode==='set'){ [x,y]=at0[i]; } else { const d=i%4*.05, u=ease(clampR((rr/L-d)/(1-.15),0,1)); x=from[i][0]+(at0[i][0]-from[i][0])*u; y=from[i][1]+(at0[i][1]-from[i][1])*u; }
-        if(px){ const mv=Math.hypot(x-px[i*2],y-px[i*2+1]); ph[i]+=mv*(mode==='play'?1.5/Math.max(1,Math.sqrt(speed(real))):.8); }
+        if(px){ const mv=Math.hypot(x-px[i*2],y-px[i*2+1]); ph[i]+=mv*1.5; }
         X[i*3]=x*10; X[i*3+1]=y*10; X[i*3+2]=ph[i]*10;
         /* walking up to the line he runs the way he is going; from the snap he does what he did */
         let ch=null; if(!k) ch=Object.assign({},who[i]);
@@ -150,16 +150,11 @@ const REEL=(()=>{
   const SIDEC={'#D9325E':'#4ade80','#4ade80':'#D9325E'};
   const scn=q=>q?{k:q.side,si:q.si!=null?q.si:((q.num||0)*7)%SKIN.length}:null;
 
-  /* ── pace ── a drive takes no longer than the bars did: a routine play runs at about double speed, one that matters slows
-     to real time for its last second, and the time each one may take comes out of what the drive has saved so far */
-  function planOf(T,p,st,big,end){ const spare=clampR(budget,-1.5,1.5), lead=cur?.27:.4, hold=big?.06:0;
-    if(!big){ const w=clampR(.91+spare*.1,.84,1.1), v=clampR((T+TAU)/w,1.5,3); return {lead,hold,v,v2:0,slow:0,after:Math.min(v,2.4),big}; }
-    /* what matters: quick to begin with, then real time for as much of the end of it as there is time for */
-    const td=p.kind==='td'||p.kind==='to', after=end?1.25:2, v2=1.15, v=2.9, want=clampR((td?1.6:st.down>=3||p.to-p.from>=15?1.45:1.25)+spare*.5,1.05,2.4), slow=clampR((want-TAU/after-T/v)/(1/v2-1/v),.25,T-.15); return {lead,hold,v,v2,slow,after,big}; }
-
-  let budget=0;
+  /* ── pace ── every play at the speed it was run, never faster (until 12-24 a drive took no longer than the bars had: up to three times
+     as fast). Before it the last steps up to the line, and a moment to see how they stand */
+  const LEAD=.8, HOLD=.35;
   /* open the field for a drive; the field as you left it goes back when they are done */
-  function open(){ if(on) return; Z=GAME.snap(); on=true; cur=null; CAST=null; budget=0; q$('#sim').style.display='none'; q$('#fld').style.display=''; GAME.S.kick=null; GAME.show(true); }
+  function open(){ if(on) return; Z=GAME.snap(); on=true; cur=null; CAST=null; q$('#sim').style.display='none'; q$('#fld').style.display=''; GAME.S.kick=null; GAME.show(true); }
   function off(){ cancelAnimationFrame(raf); raf=0; act=null; lined=null; if(!on) return; on=false; if(GAME.filmPlaying()) GAME.filmAbort(); GAME.restore(Z); Z=null; cur=null; chart(null); }
   /* back to the bars from here on (Skip ahead) */
   function bars(){ if(!on) return; const v=GAME.S.on; off(); GAME.show(false); q$('#fld').style.display='none'; q$('#sim').style.display=''; }
@@ -168,15 +163,15 @@ const REEL=(()=>{
      want: {def:'b'|'m'|'z', form} asks for a film against that kind of defense */
   function show(p,st,whistle,next,want){ const s={yd:st.yd,goal:100-st.yd,down:st.down,togo:st.togo}, fg=p.kind==='fg', B=fg?{i:-1,f:1,cost:0}:pick(p,s,Object.assign({},lined&&{form:lined.form},want)); if(!B) return false;
     const end=p.kind==='td'||p.kind==='to'||(!fg&&st.down===4&&p.to-p.from<st.togo), big=important(p,s), P=fg?kickP(p,s.goal):unpack(B.R,B.m,B.f,B.b); if(B.cut) for(let t=.4;t<P.T;t+=.02) if(P.held(t)!=null&&P.ballAt(t)[1]>=s.goal-.2){ P.T=t; break; }
-    if(lined){ settled(); lined=null; } const plan=fg?{lead:.3,hold:.04,v:1.45,v2:0,slow:0,after:1.45,big:true}:planOf(P.T,p,s,big,end), Q=film(P,p,s,plan);
-    GAME.playFilm(Q.F,{hold:1e6,them:true}); const extra=end?(p.kind==='td'?.55:.35):0; act={p,P,Q,rW:Q.rW*1000,rE:(Q.rE+extra)*1000,whistle,next,done:0,s}; budget+=PACE-Q.rE; log.push({kind:p.kind,call:p.call,y:p.to-p.from,film:B.i,f:+B.f.toFixed(2),cost:+B.cost.toFixed(2),big,s:+Q.rE.toFixed(2)}); if(log.length>300) log.shift();
+    if(lined){ settled(); lined=null; } const plan={lead:LEAD,hold:HOLD,big:fg||big}, Q=film(P,p,s,plan);
+    GAME.playFilm(Q.F,{hold:1e6,them:true}); const extra=end?(p.kind==='td'?.55:.35):0; act={p,P,Q,rW:Q.rW*1000,rE:(Q.rE+extra)*1000,whistle,next,done:0,s}; log.push({kind:p.kind,call:p.call,y:p.to-p.from,film:B.i,f:+B.f.toFixed(2),cost:+B.cost.toFixed(2),big,s:+Q.rE.toFixed(2)}); if(log.length>300) log.shift();
     cancelAnimationFrame(raf); raf=requestAnimationFrame(poll); return true; }
   /* THE NEXT LINE-UP, HELD (for a question before the snap): they come up to the line and stand there until show() is called,
      which then runs a play from that line-up if there is one that fits. want: {form} (a name from forms()) or {tight:true|false}.
      Returns {form, tight}, what can be read off it, or null when nothing can be shown */
   let lined=null;
   function lineup(st,want){ if(!on) return null; want=want||{}; const s={yd:st.yd,goal:100-st.yd,down:st.down,togo:st.togo}, C=LIB.f.filter(R=>R[K.kind]<3&&(want.form?R[K.form]===want.form:want.tight==null||TIGHT.test(R[K.form])===want.tight)&&(s.goal>16||R[K.goal]<30)); if(!C.length) return null;
-    const R=C[Math.floor(rnd()*C.length)], P=unpack(R,rnd()<.5,1,1), Q=film(P,{kind:'run',from:st.yd,to:st.yd},s,{lead:cur?.34:.42,hold:.1,v:2,v2:0,slow:0,after:2,big:false,still:true}); act=null; cancelAnimationFrame(raf); GAME.playFilm(Q.F,{hold:1e6,them:true}); lined={form:R[K.form],P,s}; return {form:R[K.form],tight:TIGHT.test(R[K.form])}; }
+    const R=C[Math.floor(rnd()*C.length)], P=unpack(R,rnd()<.5,1,1), Q=film(P,{kind:'run',from:st.yd,to:st.yd},s,{lead:LEAD,hold:.1,big:false,still:true}); act=null; cancelAnimationFrame(raf); GAME.playFilm(Q.F,{hold:1e6,them:true}); lined={form:R[K.form],P,s}; return {form:R[K.form],tight:TIGHT.test(R[K.form])}; }
   const settled=()=>{ keep({P:lined.P,s:lined.s}); cur.hash=clampR(-lined.P.fc,-6.67,6.67); }, forms=()=>LIB?[...new Set(LIB.f.map(R=>R[K.form]))]:[];
   function poll(){ if(!on||!act) return; const a=act, r=GAME.filmAt();
     if(r==null){ act=null; cur=null; if(!a.done){ a.done=1; a.whistle(); if(!on) return; } a.next(); return; }   /* the film was stopped by something else: the drive goes on all the same */
