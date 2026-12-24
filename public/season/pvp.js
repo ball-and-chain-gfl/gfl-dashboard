@@ -133,22 +133,18 @@ function pvpLeave(doc){ pvpSpecEnd(); if(!(doc&&doc.tour&&typeof tourOpen==='fun
   try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; return tourOpen(); }
 async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null;
   screen('match'); const back=()=>{ DR.i=0; DR.got=[]; setupScreen(); };
-  $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Head to head</b><button class="btn w" id="pv-new">New game</button></div><div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div></div>`;
-  $('#pv-back').onclick=back; $('#pv-new').onclick=()=>pvpNew();
+  $('#scr-match').innerHTML=`<div class="mu pv mn-pg">${mnHead('Head to head','faceoff')}<div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div>${mnFoot('<button class="btn w" id="pv-new">New game</button>')}</div>`;
+  paintArt(); $('#pv-back').onclick=back; $('#pv-new').onclick=()=>pvpNew();
   let box=null; try{ box=await pvpBoxGet(pvpTid()); }catch(e){ if($('#pv-list')) $('#pv-list').innerHTML='<div class="lg-empty">Couldn’t load your games</div>'; return; }
   PVP_BOX=box; const me=pvpTid();
   try{ if(window.parent!==window) parent.postMessage({gfl:'season-pvpbox',tid:me,games:box.games,tour:box.tour},location.origin); }catch(e){} if(!$('#pv-list')) return;   /* the list was left before it loaded */
   const hh=box.games.filter(x=>!x.tour);   /* tournament games live only in the tournament (user 12-01) */
-  if(hh.every(pvpGone)){ $('#pv-list').innerHTML='<div class="lg-empty">No games going</div>'; return; }
+  if(hh.every(pvpGone)){ const F=pvpTeams(); $('#pv-list').innerHTML=F.length?'<span class="qs-l">Opponent</span>'+mnOpps(F,()=>false,'data-new'):'<div class="lg-empty">No games going</div>';   /* (12-24) nothing going yet: the managers themselves, a tap picks him for a new game */
+    document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>pvpNew(b.dataset.new)); return; }
   const live=hh.filter(x=>x.st!=='done'&&x.st!=='declined'), old=hh.filter(x=>(x.st==='done'||x.st==='declined')&&!pvpGone(x));
-  const rec={}; box.games.forEach(x=>{ if(x.st!=='done'||!x.score||x.tour) return; const k=x.opp.tid, o=rec[k]||(rec[k]={opp:x.opp,w:0,l:0,t:0,pf:0,pa:0}), a=x.score[x.role]||0, b=x.score[x.role==='a'?'b':'a']||0;
-    o[x.ff?(x.ff===x.role?'l':'w'):a>b?'w':a<b?'l':'t']++; if(!x.ff){ o.pf+=a; o.pa+=b; } });   /* a forfeit counts as a loss for whoever forfeited, whatever the score */
-  const recs=Object.values(rec), row=x=>{ const yours=x.turn===me, sc=x.score?`${x.score[x.role]}–${x.score[x.role==='a'?'b':'a']}`:'';
-    const st=(x.st==='invited'?(x.role==='b'?'Invited you':'Invite sent'):x.st==='declined'?'Declined':x.st==='done'?(x.ff?(x.ff===x.role?'You forfeited':'They forfeited'):'Final '+sc):x.toss?(yours?'Coin toss · your call':'Coin toss'):yours?'Your move':'Their move');   /* no score till it's final (user 12-07) */
-    const act=x.st==='invited'&&x.role==='b'?`<button class="btn w" data-acc="${x.id}">See terms</button><button class="btn" data-dec="${x.id}">Decline</button>`:x.st==='active'||x.st==='done'?`<button class="btn${yours?' w':''}" data-open="${x.id}">${x.st==='done'?'See it':yours?'Play':'Watch'}</button>`:'';
-    return `<div class="pv-g${yours&&x.st!=='done'?' you':''}"><span class="pv-c">${crest(x.opp)}</span><span class="pv-t"><b>${esc(x.opp.name)}</b><small>${st}</small></span><span class="pv-a">${act}</span></div>`; };
+  const row=gmRow;   /* (12-23) each game its own plate: v6-menus.js */
   $('#pv-list').innerHTML=(live.length?`<span class="qs-l">Games</span>${live.map(row).join('')}`:'')+(old.length?`<span class="qs-l">Finished</span>${old.map(row).join('')}`:'');
-  old.filter(x=>x.st==='declined').forEach(pvpMarkDeclined);
+  paintArt(); old.filter(x=>x.st==='declined').forEach(pvpMarkDeclined);
   document.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>pvpAccept(b.dataset.acc));
   document.querySelectorAll('[data-dec]').forEach(b=>b.onclick=()=>pvpDecline(b.dataset.dec));
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>pvpOpen(b.dataset.open)); }
@@ -171,30 +167,23 @@ async function pvpRecordsHTML(){ const box=await pvpBoxGet(pvpTid()), rec={};
 /* ═══ THE INVITE ═══ the opponent, the time, the weather, and how both teams are built */
 /* ONE GAME AT A TIME with each manager: an open one (invited or under way) with them blocks another */
 const pvpOpenWith=(box,tid,except)=>((box&&box.games)||[]).find(x=>x&&!x.tour&&x.opp&&String(x.opp.tid)===String(tid)&&(x.st==='invited'||x.st==='active')&&x.id!==except);
-async function pvpNew(){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
+async function pvpNew(opp){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
   const opps=pvpTeams().map(o=>Object.assign(o,{busy:!!pvpOpenWith(PVP_BOX,o.tid)})), free=opps.filter(o=>!o.busy);
   if(!opps.length) return toastS('Nobody else can play yet'); if(!free.length) return toastS(opps.length>1?'You already have a game going with everyone':'You already have a game going with '+opps[0].name);
-  const R={opp:free[0].tid,time:'night',wx:'clear',qlen:'420',mode:'spin',pos:['any','any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2},dst:'any'};
-  const TI=['any','bronze','silver','gold','legend'], TL={any:'Random',bronze:'Bronze',silver:'Silver',gold:'Gold',legend:'Legend'};
-  const seg=(k,opts)=>`<div class="qs-seg" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="${R[k]===v?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  const draw=()=>{ const tot=Object.values(R.pack).reduce((a,b)=>a+b,0), sc0=$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0, wy0=window.scrollY;
-    $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>New game</b><span></span></div>
-      <span class="qs-l">Opponent</span><div class="pv-opps">${opps.map(o=>`<button type="button" class="pv-o${R.opp===o.tid?' on':''}${o.busy?' busy':''}" data-o="${o.tid}">${crest(o)}<b>${esc(o.name)}</b></button>`).join('')}</div>
-      <span class="qs-l">Time</span>${seg('time',[['day','Day'],['dusk','Dusk'],['night','Night']])}
+  const R={opp:(free.find(o=>String(o.tid)===String(opp))||free[0]).tid,time:'night',wx:'clear',qlen:'420',mode:'spin',pos:['any','any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2},dst:'any'}, PK=mnFive(R.pack);
+  const seg=(k,opts)=>`<div class="qs-seg" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="${R[k]===v?'on':''}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  let drawn=false; const draw=()=>{ const sc0=drawn&&$('#scr-match .mu.pv'), y0=sc0?sc0.scrollTop:0, wy0=window.scrollY; drawn=true;   /* it opens at its top, wherever the list stood */
+    $('#scr-match').innerHTML=`<div class="mu pv mn-pg">${mnHead('New game','faceoff')}
+      <span class="qs-l">Opponent</span>${mnOpps(opps,o=>R.opp===o.tid,'data-o')}
+      <span class="qs-l">Time</span>${mnTime(R)}
+      <span class="qs-l">Weather</span>${mnSky(R)}
       <span class="qs-l">Quarter length</span>${seg('qlen',[['240','4 min'],['300','5 min'],['420','7 min'],['600','10 min'],['720','12 min'],['900','15 min']])}
-      <span class="qs-l">Weather</span>${seg('wx',[['clear','Clear'],['rain','Rain'],['snow','Snow']])}
-      <span class="qs-l">Teams</span>${seg('mode',[['spin','Spin every spot'],['pos','Pick per spot'],['pack','One pack'],['bank','Bank'],['gabe','Gabe game']])}
-      ${R.mode==='pos'?`<div class="pv-pos">${SLOTS.slice(0,5).map((s,i)=>`<label><span>${s}</span><select data-i="${i}">${TI.map(t=>`<option value="${t}"${R.pos[i]===t?' selected':''}>${TL[t]}</option>`).join('')}</select></label>`).join('')}</div>`:''}
-      ${R.mode==='pack'||R.mode==='bank'?`<div class="pv-pack">${['legend','gold','silver','bronze'].map(t=>`<div class="t-${t}"><span>${TL[t]}</span><button type="button" data-m="${t}">−</button><b>${R.pack[t]}</b><button type="button" data-p="${t}">+</button></div>`).join('')}<small class="${tot===5?'':'bad'}">${tot} of 5</small></div>`:''}
-      ${R.mode==='gabe'?'':`<span class="qs-l">Defense</span>${seg('dst',TI.map(t=>[t,TL[t]]))}`}
-      <button class="btn w" id="pv-go"${(R.mode==='pack'||R.mode==='bank')&&tot!==5?' disabled':''}>${R.mode==='gabe'?'Send invite':'Build my team'}</button></div>`;
+      ${mnTeams(R,PK)}
+      ${mnFoot(`<button class="btn w" id="pv-go">${R.mode==='gabe'?'Send invite':'Build my team'}</button>`)}</div>`;
     { const sc=$('#scr-match .mu.pv'); if(sc) sc.scrollTop=y0; if(window.scrollY!==wy0) window.scrollTo(0,wy0); }
-    $('#pv-back').onclick=()=>pvpHub();
-    document.querySelectorAll('.pv-o').forEach(b=>b.onclick=()=>{ const o=opps.find(x=>x.tid===b.dataset.o); if(o&&o.busy) return toastS('You already have a game going with '+o.name); R.opp=b.dataset.o; draw(); });
-    document.querySelectorAll('.qs-seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{ R[g.dataset.k]=b.dataset.v; draw(); }));
-    document.querySelectorAll('.pv-pos select').forEach(s=>s.onchange=()=>{ R.pos[+s.dataset.i]=s.value; });
-    document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ if(Object.values(R.pack).reduce((a,c)=>a+c,0)<5){ R.pack[b.dataset.p]++; draw(); } });
-    document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ if(R.pack[b.dataset.m]>0){ R.pack[b.dataset.m]--; draw(); } });
+    $('#pv-back').onclick=()=>pvpHub(); mnWire(R,PK,draw);
+    /* (12-23) a manager you have a game with: it opens. Your own invite to him, still waiting, is on the list */
+    document.querySelectorAll('.mn-op [data-o]').forEach(b=>b.onclick=()=>{ const x=pvpOpenWith(PVP_BOX,b.dataset.o); if(x) return x.st==='active'?pvpOpen(x.id):x.role==='b'?pvpAccept(x.id):pvpHub(); R.opp=b.dataset.o; draw(); });
     $('#pv-go').onclick=async()=>{ try{ const bx=await pvpBoxGet(pvpTid()); if(pvpOpenWith(bx,R.opp)) return toastS('You already have a game going with '+(opps.find(x=>x.tid===R.opp)||{}).name); }catch(e){}
       const rules={qlen:+R.qlen||420,mode:R.mode,pos:R.pos.slice(0,5).concat(R.dst),pack:{...R.pack},dst:R.mode==='gabe'?'legend':R.dst}, o=opps.find(x=>x.tid===R.opp);
       pvpBuild(rules,async team=>{ const g={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),v:1,created:Date.now(),status:'invited',time:R.time,wx:R.wx,rules,
@@ -250,10 +239,7 @@ function pvpTermsHTML(g){ const R=g.rules||{}, TL={any:'Random',bronze:'Bronze',
     ${row('Teams',team)}${row('Defense',R.mode==='gabe'?'Legend, all ten men 99':TL[R.dst||(R.pos||[])[5]||'any'])}${row('Overtime','Until somebody wins')}</div>${spots}`; }
 async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||g.status!=='invited') return pvpHub();
   let crossed=null; try{ const bx=await pvpBoxGet(pvpTid()), o=pvpOpenWith(bx,g.a.tid,id); if(o&&o.st==='active') return toastS('Finish your game with '+g.a.name+' first'); if(o) crossed=o.id; }catch(e){}
-  screen('match'); $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Invite</b><span></span></div>
-    <div class="pv-g"><span class="pv-c">${crest(g.a)}</span><span class="pv-t"><b>${esc(g.a.name)}</b><small>Wants a game</small></span><span></span></div>
-    <span class="qs-l">Their terms</span>${pvpTermsHTML(g)}
-    <div class="pv-acts"><button class="btn" id="pv-dec">Decline</button><button class="btn w" id="pv-acc">Accept · build my team</button></div></div>`;
+  screen('match'); $('#scr-match').innerHTML=mnInvite(g); paintArt();   /* (12-23) the invite as its game: v6-menus.js */
   $('#pv-back').onclick=()=>pvpHub(); $('#pv-dec').onclick=()=>pvpDecline(id);
   $('#pv-acc').onclick=()=>pvpBuild(g.rules,async team=>{ try{ const f=await pvpLoad(id); f.b=Object.assign(f.b,{team,name:ME.name,logo:ME.logo||f.b.logo}); f.status='active'; f.next='a'; await pvpSave(f); await pvpBoxes(f); toastS(f.toss?'Game on: they call the toss':'Game on: their ball first');
       if(crossed){ try{ const c=await pvpLoad(crossed); if(c&&c.status==='invited'){ c.status='declined'; await pvpSave(c); await pvpBoxes(c,{turn:''}); } }catch(e){} } }catch(e){ toastS('Couldn’t accept'); } pvpHub(); }); }
@@ -276,11 +262,11 @@ const pvpTossSaw=(id,v)=>{ if(pvpTossV(id)<(v||2)) try{ localStorage.setItem(pvp
 const PVP_HT={heads:'Heads',tails:'Tails'};
 function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(op.name);
   screen('match');
-  const draw=(head,body,acts,face)=>{ $('#scr-match').innerHTML=`<div class="mu pv"><div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Coin toss</b><span></span></div>
+  const draw=(head,body,acts,face)=>{ $('#scr-match').innerHTML=`<div class="mu pv cnt">${PKS.groundHTML(g)}<div class="pv-top"><button class="btn" id="pv-back">Back</button><b>Coin toss</b><span></span></div>
     <div class="pv-toss"><div class="pv-tz-cr"><span class="pv-c">${crest(g.a)}</span><small>vs</small><span class="pv-c">${crest(g.b)}</span></div>
-      <div class="pv-tz-air"><div class="pv-coin" style="transform:rotateX(${face==='tails'?180:0}deg)"><i class="h">H</i><i class="t">T</i></div></div><span class="pv-tz-sh"></span>
+      <div class="pv-tz-air">${PKS.coinHTML(face)}</div><span class="pv-tz-sh"></span>
       <b class="pv-tz-h">${head}</b><p class="pv-tz-p">${body}</p><div class="pv-tz-a">${acts||''}</div></div></div>`;
-    $('#pv-back').onclick=()=>pvpHub(); };
+    paintArt(); $('#pv-back').onclick=()=>pvpHub(); };
   /* the flip: up and over, eight and a half turns or eight, landing on res */
   const flip=res=>new Promise(done=>{ const air=$('.pv-tz-air'), c=$('.pv-coin'), sh=$('.pv-tz-sh'); if(!c) return done();
     c.style.transform='rotateX(0deg)'; void c.offsetWidth; air.classList.add('go'); sh.classList.add('go');
@@ -291,7 +277,7 @@ function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(o
     f.toss.pick=pick; f.toss.first=pick==='recv'?role:(role==='a'?'b':'a'); f.next=f.toss.first;
     try{ await pvpSave(f,true); await pvpBoxes(f); }catch(e){ toastS('Couldn’t save that · try again'); return pvpOpen(g.id); }
     pvpTossSaw(g.id); pvpOpen(g.id); };
-  const pickActs=`<button class="btn w" data-pk="recv">Receive</button><button class="btn" data-pk="defer">Defer</button>`;
+  const pickActs=`<button class="btn w" data-pk="recv">Receive</button><button class="btn w" data-pk="defer">Defer</button>`;
   const pickWire=()=>document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{ document.querySelectorAll('[data-pk]').forEach(x=>x.disabled=true); choose(b.dataset.pk); });
   const pickBody='Receive and you have the ball first. Defer and you get it to start the second half.';
   const callBy=role==='a'?'You':'They';
@@ -299,7 +285,7 @@ function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(o
   /* nobody has called it */
   if(!T.call){
     const why=T.by==='seed'?'the higher seed':T.by==='home'?'the home team':null;
-    if(role!=='a') return draw('Waiting on the toss',why?`They’re ${why}, so they call it.`:`${oN} sent the invite, so they call it.`,'<button class="btn" id="pv-tz-bk">Back to games</button>'),$('#pv-tz-bk').onclick=()=>pvpHub();
+    if(role!=='a') return draw('Waiting on the toss',why?`They’re ${why}, so they call it.`:`${oN} sent the invite, so they call it.`,'<button class="btn w" id="pv-tz-bk">Back to games</button>'),$('#pv-tz-bk').onclick=()=>pvpHub();
     draw('Call it',why?`You’re ${why}, so you call heads or tails.`:'You sent the invite, so you call heads or tails.','<button class="btn w" data-call="heads">Heads</button><button class="btn w" data-call="tails">Tails</button>');
     document.querySelectorAll('[data-call]').forEach(b=>b.onclick=async()=>{ document.querySelectorAll('[data-call]').forEach(x=>x.disabled=true);
       let f; try{ f=await pvpLoad(g.id); }catch(e){ toastS('Couldn’t load the game'); return pvpOpen(g.id); }
@@ -312,11 +298,11 @@ function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(o
       $('.pv-tz-h').textContent='You called '+PVP_HT[call].toLowerCase(); $('.pv-tz-p').textContent=' '; $('.pv-tz-a').innerHTML='';
       await flip(res); g.toss=f.toss; g.next=f.next;
       if(win==='a'){ draw('You won the toss','It’s '+PVP_HT[res].toLowerCase()+'. '+pickBody,pickActs,res); pickWire(); }
-      else { pvpTossSaw(g.id,1); draw('They won the toss','It’s '+PVP_HT[res].toLowerCase()+'. '+oN+' will choose to receive or defer.','<button class="btn" id="pv-tz-bk">Back to games</button>',res); $('#pv-tz-bk').onclick=()=>pvpHub(); } });
+      else { pvpTossSaw(g.id,1); draw('They won the toss','It’s '+PVP_HT[res].toLowerCase()+'. '+oN+' will choose to receive or defer.','<button class="btn w" id="pv-tz-bk">Back to games</button>',res); $('#pv-tz-bk').onclick=()=>pvpHub(); } });
     return; }
   /* called, not yet chosen */
   if(!T.pick){
-    const wait=()=>{ draw('They won the toss','It’s '+PVP_HT[T.res].toLowerCase()+'. '+oN+' will choose to receive or defer.','<button class="btn" id="pv-tz-bk">Back to games</button>',T.res); $('#pv-tz-bk').onclick=()=>pvpHub(); };
+    const wait=()=>{ draw('They won the toss','It’s '+PVP_HT[T.res].toLowerCase()+'. '+oN+' will choose to receive or defer.','<button class="btn w" id="pv-tz-bk">Back to games</button>',T.res); $('#pv-tz-bk').onclick=()=>pvpHub(); };
     if(T.win!==role){ if(pvpTossV(g.id)>=1) return wait(); draw(callBy+' called '+PVP_HT[T.call].toLowerCase(),' ','',null); pvpTossSaw(g.id,1); return void flip(T.res).then(wait); }
     const show=()=>{ draw('You won the toss',(role==='b'?oN+' called '+PVP_HT[T.call].toLowerCase()+'. ':'')+'It’s '+PVP_HT[T.res].toLowerCase()+'. '+pickBody,pickActs,T.res); pickWire(); };
     if(pvpTossV(g.id)>=1||role==='a') return show();

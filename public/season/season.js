@@ -97,8 +97,8 @@ function subFor(pos,lineup,team){ const inL=new Set((lineup||[]).filter(Boolean)
 function gameLineup(t){ const L=[]; t.roster.forEach(p=>L.push(p.inj||onBye(p)?subFor(p.pos,[...L,...t.roster],t):p)); return L; }
 function hurt(p,inj){ p.inj={n:inj.n,g:inj.w,fresh:1,wk:LG.rounds[LG.cur].label}; }
 /* a simulated game wears a team the same way: every carry, catch and sack is a hit, some of them big */
-function simWear(t,L,lineup){ lineup.forEach((p,k)=>{ if(!p||isBackup(p)) return; const l=L[k]||{}; let s=p.sta??100;
-    const hits=k===0?(l.sk||0)+(l.car||0):(l.car||0)+(l.rec||0);
+function simWear(t,L,lineup,w){ lineup.forEach((p,k)=>{ if(!p||isBackup(p)) return; const l=L[k]||{}; let s=p.sta??100;
+    const hits=Math.round((k===0?(l.sk||0)+(l.car||0):(l.car||0)+(l.rec||0))*(w||1));
     for(let h=0;h<hits;h++){ const big=Math.random()<.14;
       if(!p.inj&&Math.random()<(big?.018:.0065)*(1+3*Math.pow(1-s/100,1.5))) hurt(p,rollInjury(big));
       s=Math.max(0,s-(big?9.5:2.9)*(.75+Math.random()*.5)); }
@@ -151,35 +151,29 @@ function roundRobin(ids){ const a=ids.slice(); if(a.length%2) a.push(null); cons
 /* THE SEASON PACK. Every team starts from the same spread: one legend, one gold, one silver and two bronze, dealt to the
    five spots at random. Yours come out of one pack, face down; tap each to turn it over. The defense is spun each week. */
 const SPREAD_T=['legend','gold','silver','bronze','bronze'], dealSpread=()=>SPREAD_T.slice().sort(()=>Math.random()-.5);
-function seasonPack(tz0){ DR.i=0; DR.got=[]; DR.gen=(DR.gen||0)+1; const gen=DR.gen, tz=tz0||dealSpread(); OSLOTS.forEach((pos,k)=>{ DR.got[k]=four(pos,tz[k])[0]; }); DR.deal=DR.got.slice(0,5); DR.got=[];   /* dealt now, shown as each is turned over */
-  screen('draft'); slotsHTML();
-  $('#stage').innerHTML=`<span class="q">${typeof PVP_BUILD!=='undefined'&&PVP_BUILD?'Your pack':'Your season pack'}</span><div id="bp" class="t-legend"><div class="rays"></div>${packHTML('legend',true).replace('<span>legend</span>','<span>season</span>')}</div><span class="tag">Tap to open</span>`;
-  const pk=$('#bp .pk'), sp=setInterval(()=>PFX.rain(pk,'legend',4),260); DR.rain=sp;
-  pk.addEventListener('click',()=>{ if(pk.classList.contains('shake')) return; clearInterval(sp); pk.classList.add('shake');
-    setTimeout(()=>{ pk.classList.add('rip'); $('#bp').classList.add('pop','lit'); PFX.burst(pk,'legend',140,{sp:400,up:140,life:1.4});
-      setTimeout(()=>{ if(gen===DR.gen) seasonDeal(gen); },800); },520); }); }
-function seasonDeal(gen){ const five=DR.deal;
-  $('#stage').innerHTML=`<span class="q">Tap each card</span><div class="deal">${five.map((p,k)=>`<div class="fc"><div class="fc-back"><b>GFL</b><span>${OSLOTS[k]}</span></div>${cardHTML(p)}</div>`).join('')}</div><button class="btn w" id="next" style="width:220px;visibility:hidden">${typeof PVP_BUILD!=='undefined'&&PVP_BUILD?'Next: Defense':'Your roster'}</button>`;
-  const fcs=[...document.querySelectorAll('#stage .fc')]; let left=fcs.length;
-  fcs.forEach((f,i)=>f.addEventListener('click',()=>{ if(f.classList.contains('open')) return; f.classList.add('open'); DR.got[i]=five[i]; slotsHTML(); const c=f.querySelector('.cd'), t=TIER(five[i].r);
-    setTimeout(()=>{ if(gen!==DR.gen) return; c.classList.add('in'); PFX.burst(c,t,t==='legend'?110:t==='gold'?70:36,{sp:t==='legend'?320:240,up:110,life:1.2});
-      const rt=c.querySelector('.rt'); setTimeout(()=>{ rt.classList.add('flip'); setTimeout(()=>rt.textContent=rt.dataset.r,200); c.querySelectorAll('.at .hi-w').forEach(x=>x.className='hi'); c.querySelectorAll('.at em, .spd em').forEach(e=>e.textContent=e.dataset.v); c.querySelectorAll('.at b').forEach(b=>b.style.width=((+b.dataset.v-50)/49*100)+'%'); },260);
-      if(--left===0){ const n=$('#next'); n.style.visibility='visible'; n.onclick=()=>{ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD){ DR.i=5; return stageSpin(); } DR.i=SLOTS.length; stageRoster(); }; } },180); })); }
+function seasonPack(tz0){ DR.i=-1; DR.got=[]; DR.gen=(DR.gen||0)+1; const gen=DR.gen, tz=tz0||dealSpread(); OSLOTS.forEach((pos,k)=>{ DR.got[k]=four(pos,tz[k])[0]; }); DR.deal=DR.got.slice(0,5); DR.got=[];   /* dealt now, shown as each is turned over */
+  screen('draft'); slotsHTML(); const five=DR.deal, pvp=typeof PVP_BUILD!=='undefined'&&PVP_BUILD;
+  /* (12-23) the pack is plain foil: only the light that comes out of it, in the colour of the best of the five, says anything */
+  PKS.open({t:'neutral',lab:pvp?'Your team':'Season',glow:PKS.best(five),title:pvp?'Your pack':'Your season pack',backs:five.map(()=>''),z:PKS.deckZ(),then:()=>seasonDeal(gen)}); }
+/* the five, one at a time; when the last is turned over they take the field (his numbers light as he is turned: v6-screens.js) */
+function seasonDeal(gen){ const five=DR.deal; PKS.turn({cards:five,done:()=>{ if(gen!==DR.gen) return; DR.i=typeof PVP_BUILD!=='undefined'&&PVP_BUILD?5:SLOTS.length; stageRoster(); }}); }
 async function newLeague(preset){
   const P=PRESETS.find(p=>p.id===preset)||PRESETS[1], opp=leaguePool().sort(()=>Math.random()-.5).slice(0,P.teams-1);
   const used=new Set((DR.got||[]).slice(0,5).filter(Boolean).map(p=>p.id+'-'+p.season)), teams=[ME,...opp].map((t,i)=>({name:t.name,logo:t.logo||null,teamId:t.teamId,first:t.first,
     roster:i===0?DR.got.slice(0,5).map(slim):(tz=>OSLOTS.map((pos,k)=>pickTier(pos,used,tz[k])))(dealSpread()),dst:i===0?DR.got[5]:pickDST(),col:null,st:blank(),faab:100,bench:['QB','RB','WR','TE'].map(pos=>pickTier(pos,used,'bronze'))}));
   const cols=await Promise.all(teams.map((t,i)=>{ const k=typeof kitCols==='function'&&kitCols(i===0?pvpTid():t.teamId); return k?Promise.resolve(k):logoColors(t); })); teams.forEach((t,i)=>t.col=cols[i]);   /* a team's chosen colours first (12-03) */
   const order=teams.map((_,i)=>i).sort(()=>Math.random()-.5);
-  LG={v:1,preset:P.id,name:P.name,po:P.po,teams,rounds:roundRobin(order).map((g,i)=>({kind:'reg',label:'Week '+(i+1),games:g.map(x=>({...x,s:null}))})),cur:0,dstRound:0,byes:['long','gfl'].includes(P.id)?makeByes(teams.length-1):null,
+  LG={v:1,wi:1,preset:P.id,name:P.name,po:P.po,teams,rounds:roundRobin(order).map((g,i)=>({kind:'reg',label:'Week '+(i+1),games:g.map(x=>({...x,s:null}))})),cur:0,dstRound:0,byes:['long','gfl'].includes(P.id)?makeByes(teams.length-1):null,
     ps:[0,1,2,3,4].map(()=>({g:0,att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,fum:0})),dst:[],alive:null,champ:null,phase:'reg',wire:[]};
   save(); }
 
 /* a game neither side is yours: each offence against the other's defense, scored like the games you play */
 const bin=(n,p)=>{ let k=0; for(let i=0;i<n;i++) if(Math.random()<p) k++; return k; };
-function simSide(o,d){ const adv=(offR(o)-d.dst.r)/10, td=pois(clamp(1.15+adv*.45,.25,3.2)), fg=pois(.85), tot=Math.max(70,Math.round(250+adv*38+gauss()*45)), py=Math.round(tot*clamp(.56+gauss()*.07,.3,.8));
-  const tdP=bin(td,.58), give=pois(1.1), ints=bin(give,.6);
-  return {pts:td*7+fg*3,py,ry:tot-py,give,sk:pois(1.6),tdP,tdR:td-tdP,ints,fum:give-ints}; }
+/* (12-24) the scores of a whole game now, about 23 a side: they were still those of the short games of November (10), next to your 25 or 30. A better team wins as often as it did, and WEAR keeps what a game takes out of the men the same */
+const WEAR=.75;
+function simSide(o,d){ const adv=(offR(o)-d.dst.r)/10, td=bin(10,clamp(.26+adv*.06,.05,.6)), fg=pois(1.6), tot=Math.max(110,Math.round(335+adv*45+gauss()*58)), py=Math.round(tot*clamp(.56+gauss()*.07,.3,.8));
+  const tdP=bin(td,.58), give=pois(1.2), ints=bin(give,.6);
+  return {pts:td*7+fg*3,py,ry:tot-py,give,sk:pois(2.1),tdP,tdR:td-tdP,ints,fum:give-ints}; }
 /* PLAYERS' LINES. A team's offense in a game, shared out the way a real box score falls: the quarterback throws it all;
    the back carries most of the runs and the quarterback the rest; each catch goes to a receiver by his rating and spot
    (receivers most, then the tight end, then the back), and each catch is a different length. */
@@ -204,13 +198,20 @@ function addD(ti,dst,S){ LG.dl=LG.dl||{}; const o=LG.dl[ti+':'+dst.id]||(LG.dl[t
 function record(g,H,A){ const T=LG.teams, add=(t,me,them)=>{ const s=t.st; s.g++; s.pf+=me.pts; s.pa+=them.pts; s.py+=me.py; s.ry+=me.ry; s.ya+=them.py+them.ry; s.give+=me.give; s.take+=them.give; s.sk+=them.sk;
     if(me.pts>them.pts) s.w++; else if(me.pts<them.pts) s.l++; else s.t++; };
   g.s=[H.pts,A.pts]; add(T[g.h],H,A); add(T[g.a],A,H); }
-function simGame(g,mustWin){ const T=LG.teams, H=simSide(T[g.h],T[g.a]), A=simSide(T[g.a],T[g.h]);
+/* (12-24) THE OTHER GAMES AT THE HALF: a week's other games are played out when your halftime asks for them and kept in PRE, in memory only, until the round is booked (simGame), so what you saw
+   at the half is where those games really stood; leave your game and nothing of it was ever written down. half: each score of the game fell before or after the half on a coin toss, overtime never */
+const PRE=new WeakMap();
+function simBox(g){ const T=LG.teams, H=simSide(T[g.h],T[g.a]), A=simSide(T[g.a],T[g.h]), cut=s=>{ const td=s.tdP+s.tdR; return 7*bin(td,.5)+3*bin(Math.round((s.pts-7*td)/3),.5); }; return {H,A,half:[cut(H),cut(A)]}; }
+function leagueAtHalf(){ const R=LG&&LG.rounds[LG.cur]; if(!R) return ''; const me=myGame(R), rank=standings().map(x=>x.i), my=rank.indexOf(0), near=g=>Math.min(...[g.h,g.a].map(i=>Math.abs(rank.indexOf(i)-my)));
+  const L=R.games.filter(g=>g!==me&&!g.s).sort((a,b)=>near(a)-near(b)); if(!L.length) return ''; const side=(i,n,o)=>`<span class="${n<o?'l':''}">${crest(LG.teams[i])}<b>${n}</b></span>`;
+  return `<div class="arl" style="--n:${L.length}">${L.map(g=>{ let q=PRE.get(g); if(!q) PRE.set(g,q=simBox(g)); const [h,a]=q.half; return `<div>${side(g.a,a,h)}${side(g.h,h,a)}</div>`; }).join('')}</div>`; }
+function simGame(g,mustWin){ const T=LG.teams, {H,A}=PRE.get(g)||simBox(g); PRE.delete(g);
   if(H.pts===A.pts){   /* college overtime: always a winner (user 11-25) */ const w=Math.random()<.5+(offR(T[g.h])-offR(T[g.a]))/60?H:A; w.pts+=Math.random()<.65?3:6; g.ot=1; } else if(H.pts===A.pts) g.ot=1;
   record(g,H,A); const LH=gameLineup(T[g.h]), LA=gameLineup(T[g.a]), lh=linesFrom(LH,H), la=linesFrom(LA,A);
-  addLines(g.h,lh,LH); addLines(g.a,la,LA); simWear(T[g.h],lh,LH); simWear(T[g.a],la,LA); addD(g.h,T[g.h].dst,A); addD(g.a,T[g.a].dst,H); }
+  addLines(g.h,lh,LH); addLines(g.a,la,LA); simWear(T[g.h],lh,LH,WEAR); simWear(T[g.a],la,LA,WEAR); addD(g.h,T[g.h].dst,A); addD(g.a,T[g.a].dst,H); }
 
 const pct=s=>s.g?(s.w+s.t*.5)/s.g:0;
-function standings(){ return LG.teams.map((t,i)=>({i,t,s:t.st})).sort((a,b)=>pct(b.s)-pct(a.s)||(b.s.pf-b.s.pa)-(a.s.pf-a.s.pa)||b.s.pf-a.s.pf); }
+function standings(st){ return LG.teams.map((t,i)=>({i,t,s:st?st[i]:t.st})).sort((a,b)=>pct(b.s)-pct(a.s)||(b.s.pf-b.s.pa)-(a.s.pf-a.s.pa)||b.s.pf-a.s.pf); }
 const myGame=r=>(r||LG.rounds[LG.cur]).games.find(g=>g.h===0||g.a===0);
 
 /* THE PLAYOFFS: the top teams by record, seeded. Six: the top two sit out the wild-card round. Then the best seed left
@@ -242,30 +243,14 @@ function startRespin(pos){ const i=OSLOTS.indexOf(pos); RESPIN={i,save:DR.got[i]
 function respinDone(none){ const i=RESPIN.i, got=DR.got[i]; DR.got[i]=RESPIN.save; RESPIN=null; DR.i=6;
   if(!none&&got){ const me=LG.teams[0]; (me.bench=me.bench||[]).push(slim(got)); LG.newIds=[got.id+'-'+got.season]; LG.respin=LG.cur; save(); return hub('team'); }
   save(); hub('next'); }
-/* let a bench player go, for good */
-function releasePlayer(j){ const me=LG.teams[0], p=(me.bench||[])[j]; if(!p) return; if(!confirm('Release '+p.n+'? He goes back into the pool.')) return; me.bench.splice(j,1); save(); hub('team'); }
-let LSEL=null;
-function pickCard(id){ const me=LG.teams[0], B=me.bench||[], R=me.roster, posOf=x=>x[0]==='s'?R[+x.slice(1)].pos:B[+x.slice(1)].pos;
-  const can=sel=>sel?(sel[0]==='s'?B.map((p,j)=>p.pos===posOf(sel)?'b'+j:null):R.map((p,k)=>p.pos===posOf(sel)?'s'+k:null)).filter(Boolean):[];
-  if(LSEL&&LSEL!==id&&can(LSEL).includes(id)){ const s=LSEL[0]==='s'?LSEL:id, b=LSEL[0]==='b'?LSEL:id; LSEL=null; return startPlayer(+b.slice(1),+s.slice(1)); }
-  LSEL=LSEL===id?null:id; const ok=new Set(can(LSEL));
-  document.querySelectorAll('.tcs').forEach(g=>g.classList.toggle('picking',!!LSEL));
-  document.querySelectorAll('.tc').forEach(c=>{ const k=c.dataset.pick; c.classList.toggle('sel',!!LSEL&&k===LSEL); c.classList.toggle('can',!!k&&ok.has(k)); }); }
+/* tap a card on Your team: the tray with him and whoever could take his place (v6-hub.js) */
+function pickCard(id){ if(id==='d'){ const d=$('#hx-def'); return d&&d.scrollIntoView({behavior:'smooth',block:'start'}); } HX.swap(id); }
 /* start a bench player in a spot: the two swap */
-function startPlayer(j,k){ const me=LG.teams[0], B=me.bench||[], p=B[j], out=me.roster[k]; if(!p||!out||p.pos!==out.pos) return;
-  me.roster[k]=p; B.splice(j,1,out); DR.got[k]=p; LG.newIds=(LG.newIds||[]).filter(x=>x!==p.id+'-'+p.season); save(); hub('team'); }
+function startPlayer(j,k,quiet){ const me=LG.teams[0], B=me.bench||[], p=B[j], out=me.roster[k]; if(!p||!out||p.pos!==out.pos) return;
+  me.roster[k]=p; B.splice(j,1,out); DR.got[k]=p; LG.newIds=(LG.newIds||[]).filter(x=>x!==p.id+'-'+p.season); save(); if(!quiet) hub('team'); }
 /* SUBS MID-GAME */
 function subsAvail(){ return typeof LG!=='undefined'&&!!LG&&!QUICK&&!(typeof pvpActive==='function'&&pvpActive())&&MATCH&&MATCH.M&&!MATCH.M.pvp&&MATCH.M.lineup&&MATCH.M.lineup.length===5; }
-function openSubs(){ if(!subsAvail()) return; const M=MATCH.M, me=LG.teams[0], st=GAME.stamina(), inL=new Set(M.lineup.map(keyOf)), pool=[...me.roster,...(me.bench||[])];
-  const bar=v=>`<i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i>`;
-  const rows=M.lineup.map((p,i)=>{ const v=Math.round(st[i]), alt=pool.filter(q=>q.pos===p.pos&&!q.inj&&!(M.out||[]).includes(keyOf(q))&&!inL.has(keyOf(q)));
-    return `<div class="sb-r"><div class="sb-on"><span>${OSLOTS[i]}</span><b>${esc(isBackup(p)?p.n:lastN(p.n))} <em>${p.r}</em></b><div class="sb-s">${bar(v)}<em>${v}</em></div></div>
-      <div class="sb-alt">${alt.length?alt.map(q=>{ const w=Math.round(q.sta??100); return `<button data-i="${i}" data-k="${keyOf(q)}"><b>${esc(lastN(q.n))} <em>${q.r}</em></b><div class="sb-s">${bar(w)}<em>${w}</em></div></button>`; }).join(''):'<span class="sb-none">No one on the bench here</span>'}</div></div>`; }).join('');
-  let el=$('#subs'); if(!el){ el=document.createElement('div'); el.id='subs'; $('#fw').appendChild(el); }
-  el.className='subs show'; $('#ctrl').classList.add('lock'); el.innerHTML=`<div class="sb-bx"><div class="sb-h"><b>Substitutions</b><button class="lv" id="sb-x">✕</button></div><div class="sb-list">${rows}</div></div>`;
-  $('#sb-x').onclick=()=>{ el.className='subs'; $('#ctrl').classList.remove('lock'); };
-  el.querySelectorAll('.sb-alt button').forEach(b=>b.onclick=()=>{ const i=+b.dataset.i, q=pool.find(x=>keyOf(x)===b.dataset.k), out=M.lineup[i]; if(!q) return;
-    if(out&&!isBackup(out)) out.sta=Math.round(GAME.stamina()[i]); MATCH.subSlot(i,q); GAME.reset(true); openSubs(); }); }
+function openSubs(){ HX.subs(); }
 /* THE WAY OUT, from every pack screen and every game */
 function draftWhere(){ if(typeof pvpActive==='function'&&pvpActive()) return 'Head to head · your team'; if(RESPIN) return 'Add a player'; if(QUICK) return 'Quick game · your team'; if(SETUP) return 'New season · your team'; if(LG) return esc(LG.rounds[LG.cur].label)+' · your defense'; return 'Packs'; }
 function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpCancelBuild(); DR.gen=(DR.gen||0)+1; clearInterval(DR.rain);
@@ -276,7 +261,7 @@ function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpC
   DR.i=0; DR.got=[]; setupScreen(); }
 /* THE ✕ IN A HEAD-TO-HEAD GAME (user 12-04): a menu, Leave game or Forfeit, and a forfeit is confirmed first. Watching
    someone else's game, it just leaves. */
-function pvpLeaveNow(){ SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; return pvpLeave(MATCH.M.pvp.doc); }
+function pvpLeaveNow(){ SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); return pvpLeave(MATCH.M.pvp.doc); }
 function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement('div'); el.id='gmenu'; $('#fw').appendChild(el); }
   const P=MATCH.M&&MATCH.M.pvp, close=()=>{ el.className='subs gm'; $('#ctrl').classList.remove('lock'); }; if(!P) return close();
   el.className='subs gm show'; $('#ctrl').classList.add('lock');
@@ -288,9 +273,11 @@ function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement(
   const lv=$('#gm-leave'); if(lv) lv.onclick=()=>{ if(P.mine) return gameMenu('leave'); close(); pvpLeaveNow(); };
   const ff=$('#gm-ff'); if(ff) ff.onclick=()=>gameMenu('ff');
   const yes=$('#gm-yes'); if(yes) yes.onclick=()=>{ if(step==='leave'){ close(); return pvpLeaveNow(); } yes.disabled=true; yes.textContent='Forfeiting'; MATCH.forfeit().finally(close); }; }
-function leaveGame(){ if(MATCH.M&&MATCH.M.pvp){ if(MATCH.M.pvp.spec) return pvpLeaveNow(); return gameMenu(); }
-  if(!confirm(QUICK?'Leave this quick game?':'Leave this game? It won\'t count, and you can play it from the hub.')) return;
-  SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner';
+function leaveGame(){ if(LG&&!QUICK&&!(MATCH.M&&MATCH.M.pvp)&&MATCH.waits()) return leaveNow();   /* (12-24) a season game that has not kicked off yet: nothing to lose, so nothing is asked */
+  if(MATCH.M&&MATCH.M.pvp){ if(MATCH.M.pvp.spec) return pvpLeaveNow(); return gameMenu(); }
+  ask({title:QUICK?'Leave this quick game?':'Leave this game?',img:askVs(ME,CPU),yes:'Leave',no:'Keep playing',danger:true},leaveNow); }
+function leaveNow(){
+  SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift');
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }
 /* finish the round without you: every game left gets simulated */
 function simRound(){ const R=LG.rounds[LG.cur]; R.games.forEach(g=>{ if(!g.s) simGame(g,R.kind==='po'); }); advance(); }
@@ -299,7 +286,7 @@ function simRound(){ const R=LG.rounds[LG.cur]; R.games.forEach(g=>{ if(!g.s) si
 function kickoff(){
   const R=LG.rounds[LG.cur], g=myGame(R), home=g.h===0, them=LG.teams[home?g.a:g.h], me=LG.teams[0];
   me.dst=DR.got[5]; const myT=pvpTid(), [hk,ak]=dressTeams(home?me.col:them.col,home?them.col:me.col,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
-  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
+  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,arrive:arriveFor(R,g),event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
 /* the final whistle: your line goes in the book, then the rest of the round */
 function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) return; const home=g.h===0, st=M.st, fum=M.ps.reduce((s,p)=>s+p.fum,0);
   const mine={pts:M.score[0],py:st.py,ry:st.ry,give:st.int+fum,sk:st.sk}, theirs={pts:M.score[1],py:M.opp.py||0,ry:M.opp.ry||0,give:M.dst.int+M.dst.fum,sk:M.dst.sk};
@@ -314,6 +301,9 @@ function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) ret
   LG.dst.push({round:R.label,n:DR.got[5].n,season:DR.got[5].season,r:DR.got[5].r,sk:M.dst.sk,take:M.dst.int+M.dst.fum,pa:M.score[1],ya:M.opp.yds});
   save(); }
 function seasonContinue(){ simRound(); hub('next'); }
+/* (12-24) his game this week is in the book and the week has not moved on: he closed the app on the final screen. The rest of the round is played when he
+   comes back; he used to be asked to play the same game again, for nothing */
+function gamePlayed(){ if(!LG||LG.phase==='done') return false; const R=LG.rounds&&LG.rounds[LG.cur], g=R&&myGame(R); return !!(g&&g.s); }
 
 /* ═══ THE HUB ═══ */
 const recTxt=s=>s.w+'–'+s.l+(s.t?'–'+s.t:'');
@@ -321,145 +311,42 @@ const tm=(i,cls)=>{ const t=LG.teams[i]; return `<span class="tmn ${cls||''}"><i
 let HUBTAB='next', LGTAB='table';
 function hub(tab){ const same=!tab||tab===HUBTAB, B0=$('#scr-hub .hb-body'), y0=same&&B0?B0.scrollTop:0, C0=$('#scr-hub .lgc'), x0=C0?C0.scrollLeft:0;
   if(tab) HUBTAB=tab; screen('hub'); const R=LG.rounds[LG.cur], me=LG.teams[0], tabs=[['next',LG.phase==='done'?'Final':'Next'],['sched','Schedule'],['team','Your team'],['league','League']];
-  $('#scr-hub').innerHTML=`<div class="hb-top g" style="--tcol:${teamCol(me)}"><div class="fade"><div class="dots"></div></div>
-      <div class="hb-me"><div class="hv-c">${crest(me)}</div><div><span class="tag">${esc(LG.name)} season · ${LG.phase==='done'?'Over':esc(R.label)}</span><b>${esc(me.name)}</b>
-        <div class="hb-chips"><span class="c-rec">${recTxt(me.st)}</span><span>${ordinal(standings().findIndex(x=>x.i===0)+1)} of ${LG.teams.length}</span><span class="c-faab">$${me.faab??100}</span></div></div>
-        ${titles().length?`<button class="hb-tro" id="hb-tro"><canvas class="trophy"></canvas><b>${titles().length}</b></button>`:''}
-        <div class="hb-tl">${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="hb-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}<button class="home-btn" id="hb-menu" aria-label="Main menu">${HOME_ICON}</button></div></div></div>
-    <div class="hb-body">${({next:hubNext,sched:hubSched,team:hubTeam,league:hubLeague})[HUBTAB]()}</div>
+  $('#scr-hub').innerHTML=`${HX.top()}
+    <div class="hb-body">${({next:hubNext,sched:HX.sched,team:HX.team,league:hubLeague})[HUBTAB]()}</div>
     <div class="hb-tabs gnav">${tabs.map(([k,l])=>`<button data-k="${k}" class="${k===HUBTAB?'on':''}">${pxIcon(k)}<span>${l}</span></button>`).join('')}</div>`;
   document.querySelectorAll('.hb-tabs button').forEach(b=>b.onclick=()=>hub(b.dataset.k));
-  const act=$('#hb-go'); if(act) act.onclick=()=>{ const g=myGame();
-    if(LG.phase==='done') return newSeason();
-    if(g&&!(LG.dstRound===LG.cur&&DR.got[5])){ DR.i=5; DR.got[5]=null; screen('draft'); return stageSpin(); }
-    if(wireOpen()){ const mine=runWaivers(); if(mine.length){ HUBTAB='next'; hub('next'); const w=$('#wv-sec'); if(w) w.scrollIntoView({block:'start'}); return; } }
-    if(!g) return (simRound(),hub('next'));
-    if(LG.dstRound===LG.cur&&DR.got[5]) return kickoff();
-    DR.i=5; DR.got[5]=null; screen('draft'); stageSpin(); };
   const qb=$('#hb-quick'); if(qb) qb.onclick=()=>quickGame(false); const qm=$('#hb-quickmix'); if(qm) qm.onclick=()=>quickGame(true); const hp=$('#hb-pvp'); if(hp){ hp.onclick=()=>pvpHub(); pvpBadge(); }
   const rs=$('#hb-respin'); if(rs) rs.onclick=respinPick;
   const hm=$('#hb-menu'); if(hm) hm.onclick=()=>setupScreen(); const ha=$('#hb-ach'); if(ha) ha.onclick=()=>openAch('hub');
-  const ns=$('#hb-new'); if(ns) ns.onclick=()=>{ if(confirm('Start a new season? This one will be gone.')) newSeason(); };
+  const ns=$('#hb-new'); if(ns) ns.onclick=()=>leaguePicker();   /* (12-23) the old one goes at Open Season Pack, not here */
   document.querySelectorAll('.lgc button').forEach(b=>b.onclick=()=>{ LGTAB=b.dataset.k; hub('league'); });
-  const tb=$('#hb-team'); if(tb) tb.onclick=()=>hub('team');
   paintScenes(); paintArt(); paintTrophies(); [$('#hb-tro'),$('#hb-tro2')].forEach(b=>{ if(b) b.onclick=()=>openTrophies('hub'); });
-  const wr=$('#wv-run'); if(wr) wr.onclick=()=>{ runWaivers(); hub('next'); const w=$('#wv-sec'); if(w) w.scrollIntoView({block:'start'}); };
-  if(HUBTAB==='team') shareWarm('team','t'+LG.cur+JSON.stringify(LG.teams[0].roster.map(p=>p.id+p.r))+recTxt(LG.teams[0].st)+(DR.got[5]?DR.got[5].id:''),()=>cardTeam(teamShareData()));
+  if(HUBTAB==='team') HX.teamPic();
   if(HUBTAB==='sched'||(HUBTAB==='next'&&LG.phase==='done')) shareWarm('season','s'+LG.cur+LG.phase+recTxt(LG.teams[0].st),()=>cardSeason(seasonShareData()));
-  const wb=$('#hb-wv'); if(wb) wb.onclick=()=>{ const w=$('#wv-sec'); if(w) w.scrollIntoView({block:'start',behavior:'smooth'}); };
-  document.querySelectorAll('.tbl .th button').forEach(b=>b.onclick=()=>{ LGSORT={tab:LGTAB,k:+b.dataset.s}; hub('league'); });
-  /* a bid: the buttons step it, the box takes a number; never more than you have */
-  const setBid=(k,v)=>{ const f=LG.teams[0].faab??100; v=Math.max(0,Math.min(f,Math.round(v)||0)); LG.bids=LG.bids||{}; if(v) LG.bids[k]=v; else delete LG.bids[k]; save();
-    const inp=document.querySelector('.wv-bid input[data-k="'+k+'"]'); if(inp) inp.value=v?'$'+v:''; const tot=myBids().reduce((a,b)=>a+b,0), bt=$('#bidtot'); if(bt) bt.textContent='$'+tot; const go=$('#hb-go'); if(go&&go.dataset.base) go.textContent=myBids().length?'Run waivers':go.dataset.base; };
-  document.querySelectorAll('.wv-bid button').forEach(b=>b.onclick=()=>{ const k=b.dataset.k; setBid(k,((LG.bids||{})[k]||0)+(+b.dataset.d)); });
-  document.querySelectorAll('.wv-bid input').forEach(i=>i.onchange=()=>setBid(i.dataset.k,+String(i.value).replace(/[^0-9]/g,'')));
+  HX.on();
   const B1=$('#scr-hub .hb-body'); if(B1&&y0) B1.scrollTop=y0; const C1=$('#scr-hub .lgc'); if(C1){ C1.scrollLeft=x0; const on=C1.querySelector('.on'); if(on){ const a=on.offsetLeft, w=on.offsetWidth; if(a<C1.scrollLeft||a+w>C1.scrollLeft+C1.clientWidth) C1.scrollLeft=a-14; } } }
 const ordinal=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
-function hubNext(){
-  if(LG.phase==='done') return titleHTML();
-  const R=LG.rounds[LG.cur], g=myGame(R), me=LG.teams[0], wo=wireOpen(), nb=myBids().length;
-  const goLabel=lab=>wo&&nb?'Run waivers':lab;
-  let top;
-  if(g){ const home=g.h===0, o=home?g.a:g.h, t=LG.teams[o], needD=!(LG.dstRound===LG.cur&&DR.got[5]), myD=needD?null:DR.got[5], LM=gameLineup(me), LT=gameLineup(t);
-    const rt2=(r,o,d)=>`<b class="rtg t-${TIER(r,d)}${o!=null&&r<o?' lo':''}">${r}</b>`;
-    const row=(lab,a,b,cls)=>`<div class="${cls||''}"><div class="me${a?'':' q'}${a&&a.sub?' sub':''}">${a?`<b>${esc(a.s||lastN(a.n))}</b>${rt2(a.r,b&&b.r,a.d)}`:'<b>Spin to see</b>'}</div><span>${lab}</span><div class="th${b&&b.sub?' sub':''}">${b?`${rt2(b.r,a&&a.r,b.d)}<b>${esc(b.s||lastN(b.n))}</b>`:''}</div></div>`;
-    const mark=(L,T)=>L.map((p,k)=>p===T.roster[k]?p:Object.assign({},p,{sub:1,s:isBackup(p)?'Backup':lastN(p.n)}));
-    const dn=d=>d&&{n:d.n,s:d.n,r:d.r,d:1};
-    const outs=me.roster.filter(p=>p.inj).map(p=>`<span><b>Out</b> ${esc(lastN(p.n))} · ${esc(p.inj.n)} · ${injShort(p.inj)}</span>`);
-    const sc=sceneFor(R,g), [hl,deck]=headlineFor(R,g), side=(T,lab,i)=>`<div class="hv-t"><div class="hv-c">${crest(T)}</div><b>${lab}</b><span>${recTxt(T.st)} · ${ordinal(standings().findIndex(x=>x.i===i)+1)}</span><em class="t-${TIER(offR(T))}">OFF ${offR(T)}</em></div>`;
-    top=`<div class="hero">${sceneImg(sc.art,sc.home,sc.rain,sc.snow&&sc.art!=='snow')}<div class="hero-in">
-        <div class="hv-tags"><span>${esc(R.label)}</span><span>${home?'Home':'Away'}</span><span>${esc(sc.label)}</span></div>
-        <div class="hv">${side(me,'You',0)}<i>${home?'VS':'AT'}</i>${side(t,esc(t.name),o)}</div></div></div>
-      <div class="hb-acts hero-acts"><button class="btn w" id="hb-go" data-base="${needD?'Spin your defense':'Kick off'}">${goLabel(needD?'Spin your defense':'Kick off')}</button>
-        <button class="btn" id="hb-team">Set lineup</button><button class="btn" id="hb-wv">Waivers${wo?' · open':''}</button></div>
-      <div class="hl news"><span class="tag">B&amp;C News</span><b>${esc(hl)}</b><p>${esc(deck)}</p></div>
-      <div class="hb-card hb-mu">
-      <div class="h2h">${row('OFF',{s:'Offense',r:offR(me)},{s:'Offense',r:offR(t)},'ovr')}${mark(LM,me).map((p,k)=>row(OSLOTS[k],p,mark(LT,t)[k])).join('')}${row('D/ST',dn(myD),dn(t.dst))}</div>
-      ${outs.length?`<div class="hb-inj">${outs.join('')}</div>`:''}</div>`; }
-  else top=`<div class="hb-card"><span class="tag">${esc(R.label)}</span><h3>${LG.phase==='po'?(R.bye&&R.bye.includes(0)?'You have a bye':'You\'re out'):'No game this week'}</h3>
-      <button class="btn w" id="hb-go">${goLabel('Sim '+esc(R.label.toLowerCase()))}</button></div>`;
-  const last=LG.cur>0?LG.rounds[LG.cur-1]:null;
-  return top+bracketHTML()+wireHTML()+injuryHTML()+(last?`<div class="sh">${esc(last.label)} <b>results</b></div>${gamesHTML(last,true)}`:'')+`<div class="hb-row"><button class="btn" id="hb-new">New season</button></div>`; }
-/* THE END OF A SEASON. Win it, and it's a title: the stadium lit up with fireworks and confetti, the trophy, CHAMPIONS,
-   the MVP, the five who won it, and the numbers. Don't, and it's the final table and who won. */
-function titleHTML(){ const me=LG.teams[0], won=LG.champ===0, c=LG.teams[LG.champ], place=standings().findIndex(x=>x.i===0)+1;
-  const fin=LG.rounds[LG.rounds.length-1], fg=fin&&fin.games[0], P=Object.values(LG.pl||{}).filter(p=>p.ti===0&&!isBackup(p)&&p.id).sort((a,b)=>shScore(b)-shScore(a)), m=P[0];
-  const sc={seed:LG.name+'title',home:teamCol(won?me:c),away:teamCol(won?me:c),time:'night',fireworks:won,confetti:won,champ:won};
-  const lines=m?shLines(m,m):null, lead=[['py','Pass yds'],['ry','Rush yds'],['recy','Rec yds']].map(([k,l])=>{ const b=P.slice().sort((x,y)=>(y[k]||0)-(x[k]||0))[0]; return b&&b[k]?[b[k],l+' · '+lastN(b.n)]:null; }).filter(Boolean);
-  const finTxt=fg&&fg.s?`${LG.teams[fg.h].name} ${fg.s[0]}, ${LG.teams[fg.a].name} ${fg.s[1]}${fg.ot?' (OT)':''}`:'';
-  return `<div class="hero title${won?' won':''}">${sceneImg(won?'champ':'night',teamCol(won?me:c))}${won?confettiHTML():''}<div class="hero-in">
-      <div class="hv-tags"><span>${esc(LG.name)} season</span><span>Final</span></div>
-      ${won?'<canvas class="trophy big"></canvas>':''}<h2 class="ttl">${won?'Champions':'Season over'}</h2>
-      <div class="ttl-team"><div class="hv-c">${crest(won?me:c)}</div><div><b>${esc(won?me.name:c.name)}</b><span>${won?recTxt(me.st)+' · '+LG.teams.length+'-team league':'Your season: '+recTxt(me.st)+' · '+ordinal(place)}</span></div></div></div></div>
-    ${finTxt?`<div class="hl news"><span class="tag">The final</span><b>${esc(finTxt)}</b></div>`:''}
-    <div class="tiles ttl-tiles"><div><b>${recTxt(me.st)}</b><span>Record</span></div><div><b>${me.st.pf}</b><span>Points for</span></div><div><b>${me.st.pa}</b><span>Against</span></div><div><b>${ordinal(place)}</b><span>Seed</span></div></div>
-    ${m?`<div class="lead${won?' gold':''}" style="--p:${won?'#F0CE26':teamCol(me)}"><img class="ph" src="${SHOT(m.id)}" alt=""><div class="tx"><span class="tag">Season MVP</span><b>${esc(m.n)}</b><small>${m.pos} · ${m.season} · ${m.g} games</small><span class="big2">${esc(lines[0])}</span></div></div>`:''}
-    ${lead.length?`<div class="tiles">${lead.map(([v,l])=>`<div><b>${v}</b><span>${esc(l)}</span></div>`).join('')}</div>`:''}
-    <div class="sh">${won?'The <b>champions</b>':'Your <b>five</b>'}</div><div class="tcs">${me.roster.map((p,k)=>tcHTML(p,{pos:OSLOTS[k]})).join('')}</div>
-    ${bracketHTML()}
-    <div class="hb-acts ttl-acts">${shareButton('season',won?'Share the title':'Share your season')}<button class="btn" id="hb-tro2">Seasons History</button><button class="btn w" id="hb-go">New season</button></div>`; }
-/* WAIVERS on the Next tab: open, the pool with your bids; run, who got whom and for how much */
-function wireHTML(){ const me=LG.teams[0], f=me.faab??100;
-  if(wireOpen()){ const tot=myBids().reduce((a,b)=>a+b,0);
-    const full=(me.bench||[]).length>=BENCH_CAP;
-    return `<div class="sh" id="wv-sec">Waivers</div><div class="faab"><div><b>$${f}</b><span>FAAB left</span></div><div><b id="bidtot">$${tot}</b><span>Your bids</span></div><div><b>${(me.bench||[]).length}/${BENCH_CAP}</b><span>Bench</span></div></div>${full?`<div class="hb-inj"><span>Bench full · release a player to bid</span></div>`:''}
-      <div class="tcs">${LG.wire.map(p=>{ const k=keyOf(p), u=upOver(me,p), b=(LG.bids||{})[k]||0;
-        const up=u.who?(u.d>0?'+'+u.d+' over '+lastN(u.who.n):'Depth behind '+lastN(u.who.n)):'';
-        return tcHTML(p,{stat:p.season+(up?' · '+up:''),cls:u.d>0?'up':'',extra:`<div class="wv-bid bidc"><input data-k="${k}" inputmode="numeric" value="${b?'$'+b:''}" placeholder="Bid $0" ${(me.bench||[]).length>=BENCH_CAP?'disabled':''}><div><button data-k="${k}" data-d="-5">−5</button><button data-k="${k}" data-d="-1">−1</button><button data-k="${k}" data-d="1">+1</button><button data-k="${k}" data-d="5">+5</button></div></div>`}); }).join('')}</div>
-      <button class="btn w" id="wv-run">Run waivers now</button>`; }
-  if(LG.wireDone===LG.cur&&LG.wireLog&&LG.wireLog.length){ const T=LG.teams;
-    return `<div class="sh" id="wv-sec">Waivers <b>· results</b></div><div class="lds">${LG.wireLog.map(x=>{ const t=x.t!=null?T[x.t]:null;
-      return `<div class="ld wr${x.t===0?' me':''}" style="--p:${t?tcol(t):'#333'}"><span class="rk">${x.p.pos}</span><i></i>${t?crest(t):'<span class="ini">–</span>'}<span class="nm"><b>${esc(x.p.n)} <small class="r">${x.p.r}</small></b><small>${t?(x.t===0?'You':esc(t.name))+(x.n>1?' · '+x.n+' bids, next $'+x.second:''):'No claims'}${x.mine&&x.t!==0?' · you bid $'+x.mine:''}</small></span><span class="v">${t?'$'+x.bid:''}</span></div>`; }).join('')}</div>`; }
-  return ''; }
-/* THE INJURY REPORT: everyone out, yours first */
-function injuryHTML(){ const L=LG.teams.flatMap((t,i)=>[...t.roster,...(t.bench||[])].filter(p=>p.inj).map(p=>({i,p,start:t.roster.includes(p)}))).sort((a,b)=>(a.i?1:0)-(b.i?1:0)||b.p.inj.g-a.p.inj.g);
-  if(!L.length) return ''; return `<div class="sh">Injury <b>report</b></div><div class="lds">${L.slice(0,12).map(({i,p,start})=>`<div class="ld inj${i===0?' me':''}" style="--p:${tcol(LG.teams[i])}"><span class="rk">${p.pos}</span><i></i>${crest(LG.teams[i])}<span class="nm"><b>${esc(p.n)}</b><small>${esc(p.inj.n)} · ${i===0?'You':esc(LG.teams[i].name)}${start?'':' · bench'}</small></span><span class="v">${injShort(p.inj)}</span></div>`).join('')}</div>`; }
+const hubNext=()=>LG.phase==='done'?HX.title():HX.next(), hubLeague=()=>HX.league(), bracketHTML=()=>HX.bracketHTML();   /* drawn in v6-hub.js */
 /* ═══ THE HUB, GAME-STYLE ═══ every piece reads like the field's own: scorebugs for games, rating tiles in the tier's
    colour, stat tiles in pixel numbers, win and loss chips, and one row shape for every list. */
 const tcol=t=>(t&&t.col)?t.col[0]:'#555';
-const rtg=r=>`<b class="rtg t-${TIER(r)}">${r}</b>`;
 const wkShort=R=>R.kind==='po'?({'Wild card':'WC','Semifinals':'SF','The final':'F'}[R.label]||'PO'):'W'+String(R.label).replace(/\D+/g,'');
 const myRes=g=>{ if(!g||!g.s) return null; const home=g.h===0, m=home?g.s[0]:g.s[1], t=home?g.s[1]:g.s[0]; return {k:m>t?'W':m<t?'L':'T',m,t}; };
-/* a game as a scorebug: the visitors over the home side, the winner bright, the loser dimmed */
-function gameCard(g){ const T=LG.teams, mine=g.h===0||g.a===0, w=g.s?(g.s[0]>g.s[1]?'h':g.s[1]>g.s[0]?'a':'t'):'', res=mine?myRes(g):null;
-  const side=(i,sc,k)=>`<div class="gc-t ${w&&w!=='t'?(w===k?'w':'l'):''}" style="--p:${tcol(T[i])}"><i></i>${crest(T[i])}<b>${i===0?'You':esc(T[i].name)}<small>${recTxt(T[i].st)}</small></b><em>${g.s?sc:''}</em></div>`;
-  return `<div class="gc${mine?' me':''}">${g.s||mine?`<div class="gc-h"><span>${g.s?'Final'+(g.ot?' · OT':''):'Your game'}</span>${res?`<span class="wl ${res.k}">${res.k}</span>`:''}</div>`:''}
-    ${side(g.a,g.s&&g.s[1],'a')}${side(g.h,g.s&&g.s[0],'h')}</div>`; }
-function gamesHTML(R,mineFirst){ const G=R.games.slice(); if(mineFirst) G.sort((x,y)=>((y.h===0||y.a===0)-(x.h===0||x.a===0)));
-  return `<div class="gcs">${G.map(gameCard).join('')}</div>`; }
-/* roster moves: who came in, who went out, by how much */
-function movesHTML(){ const M=LG.moves||[]; if(!M.length) return '';
-  return `<div class="sh">Roster <b>moves</b></div><div class="mvs">${M.map(m=>{ const t=LG.teams[m.t];
-    return `<div class="mv"><div class="mv-t" style="--p:${tcol(t)}"><i></i>${crest(t)}<b>${esc(t.name)}</b><span class="pos">${m.pos}</span><span class="dl">+${m.in.r-m.out.r}</span></div>
-      <div class="mv-p in"><span>In</span><b>${esc(m.in.n)}<small>${m.in.season||''}</small></b>${rtg(m.in.r)}</div>
-      <div class="mv-p out"><span>Out</span><b>${esc(m.out.n)}</b>${rtg(m.out.r)}</div></div>`; }).join('')}</div>`; }
-/* THE SCHEDULE: the season as a strip of squares, then a row a week; open one for the whole week's scores */
-function hubSched(){ const R=LG.rounds, strip=R.map((x,k)=>{ const r=myRes(myGame(x)); return `<i class="${r?r.k:k===LG.cur&&LG.phase!=='done'?'now':''}"></i>`; }).join('');
-  return `<div class="shr-row">${shareButton('season',LG.phase==='done'?'Share your season':'Share your season so far')}</div>${bracketHTML()}<div class="sh">Your <b>season</b></div><div><div class="ss" style="--n:${R.length}">${strip}</div><div class="ssl"><span>${wkShort(R[0])}</span><span>${recTxt(LG.teams[0].st)}</span><span>${wkShort(R[R.length-1])}</span></div></div>
-    <div class="wks">${R.map((x,k)=>{ const g=myGame(x), r=myRes(g), now=k===LG.cur&&LG.phase!=='done', open=now||(LG.phase==='done'&&k===R.length-1);
-      let mid, end='<i></i>';
-      if(!g) mid=`<span class="ha"></span><span></span><b class="dim">${x.bye&&x.bye.includes(0)?'Bye':'No game'}</b>`;
-      else { const home=g.h===0, o=LG.teams[home?g.a:g.h]; mid=`<span class="ha">${home?'vs':'at'}</span>${crest(o)}<b>${esc(o.name)}</b>`;
-        end=r?`<span class="res"><span class="wl ${r.k}">${r.k}</span>${r.m}–${r.t}${g.ot?' <small>OT</small>':''}</span>`:now?'<span class="nx">Next</span>':'<i></i>'; }
-      const bt=LG.byes&&x.kind==='reg'?Object.keys(LG.byes).filter(t=>LG.byes[t]===k).sort():[], mine=bt.length?[...LG.teams[0].roster,...(LG.teams[0].bench||[])].filter(p=>onBye(p,k)):[];
-      const byeRow=bt.length?`<div class="wk-bye"><span class="tag">Byes</span><span>${bt.join(' · ')}</span>${mine.length?`<b>Yours: ${mine.map(p=>esc(lastN(p.n))).join(', ')}</b>`:''}</div>`:'';
-      return `<details class="wk${now?' now':''}" ${open?'open':''}><summary><span class="wn">${wkShort(x)}</span>${mid}${end}</summary>${byeRow}${gamesHTML(x,true)}</details>`; }).join('')}</div>
-`; }
 /* YOUR TEAM: each player a card with his four ratings. Your lineup on top, then the bench: every player you've added,
    each with a button to start him in place of a starter at his position. Then your defense. */
-const ABR={'Arm':'Arm','Accuracy':'Acc','Legs':'Leg','Escape':'Esc','Speed':'Spd','Elusiveness':'Elu','Power':'Pow','Hands':'Hnd','Receiving':'Rec','Route running':'Rte','Contested':'Con','Blocking':'Blk','Pass rush':'Rush','Coverage':'Cov','Run stop':'Stop','Ball hawk':'Hawk'};
+const ABR={'Arm':'Arm','Accuracy':'Acc','Legs':'Leg','Escape':'Esc','Speed':'Spd','Elusiveness':'Elu','Power':'Pow','Hands':'Hnd','Receiving':'Rec','Route running':'Rte','Contested':'Con','After catch':'YAC','Blocking':'Blk','Pass rush':'Rush','Coverage':'Cov','Run stop':'Stop','Ball hawk':'Hawk'};
 const lastN=n=>{ const w=String(n).split(' ').filter(x=>!/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x)); return w[w.length-1]||n; };
 /* (user 12-11: "the GFL season section didn't get any of the updates") the season's cards are the new card (cardHTML's look,
    its numbers showing): the art with his overall over his slot, his season and his kind of player, his name, his four in a
    two-by-two with his best lit; then what only the season has: this week's line, stamina, an injury, his bye, the buttons */
 function tcHTML(p,o){ const d=p.pos==='D/ST', a=p.a||[70,70,70,70], L=ATTR[p.pos]||[], fx=CARD_FIX[p.pos]||[], lit=litOf(p,a,fx);
-  return `<div class="tc nc2 t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="" onerror="this.style.visibility='hidden'">`}
+  return `<div class="tc nc2 t-${TIER(p)}${PURP(p)}${o.isNew?' new':''}${p.inj&&!o.noInj?' hurt':''}${o.side?' tc-wide':''}"${o.pick?` data-pick="${o.pick}" onclick="pickCard('${o.pick}')"`:''}>${o.side?'<div class="tc-l">':''}<div class="nc-art"><div class="nc-dots"></div>${d?`<div class="nc-lg">${nflImg(p.n,'')}</div>`:`<img class="nc-ph" src="${SHOT(p.id)}" alt="" onerror="this.style.visibility='hidden'">`}
     <div class="nc-ovr"><b class="rt">${p.r}</b><span>${o.pos||p.pos}</span></div><div class="nc-tier">${p.season}</div>${p.tag?`<div class="nc-tag">${cardTag(p.tag)}<b>${esc(p.tag)}</b></div>`:''}</div>
     <div class="nc-nm"><b>${esc(p.n)}</b></div>
     <div class="tc-b">${o.stat?`<small${o.cls?' class="'+o.cls+'"':''}>${esc(o.stat)}</small>`:''}
     <div class="at nc-g">${L.map((l,k)=>{ const v=a[k]!=null?a[k]:70; return `<div${k===lit?' class="hi"':''}><span>${CARD_SH[l]||String(l).slice(0,4).toUpperCase()}</span><em>${v}</em><i><b style="width:${Math.max(4,(v-50)/49*100)}%"></b></i></div>`; }).join('')}</div>
     ${p.pos!=='D/ST'&&!o.noSta?(()=>{ const v=Math.round(p.sta??100); return `<div class="tc-s"><span>Stamina</span><i><b style="width:${v}%;background:${v>60?'var(--green)':v>30?'var(--yellow)':'var(--red)'}"></b></i><em>${v}</em></div>`; })():''}
-    ${p.inj?`<div class="tc-inj"><b>Out · ${injShort(p.inj)}</b><span>${esc(p.inj.n)}</span></div>`:''}
+    ${p.inj&&!o.noInj?`<div class="tc-inj"><b>Out · ${injShort(p.inj)}</b><span>${esc(p.inj.n)}</span></div>`:''}
     ${!o.noBye&&byeWeek(p)!=null&&p.pos!=='D/ST'?(onBye(p)?`<div class="tc-bye now"><b>On bye this week</b><span>${esc(p.tm)}</span></div>`:`<div class="tc-bye"><span>${esc(p.tm)} · bye ${esc(LG.rounds[byeWeek(p)].label)}</span></div>`):''}
     ${o.extra||''}
     ${o.go&&o.go.length?`<div class="tc-go">${o.go.join('')}</div>`:''}</div>${o.side?'</div>'+o.side:''}</div>`; }
@@ -480,50 +367,8 @@ function wheelOn(root){ (root||document).querySelectorAll('.whl').forEach(W=>{ i
   let raf=0; T.addEventListener('scroll',()=>{ if(!raf) raf=requestAnimationFrame(()=>{ raf=0; upd(); }); },{passive:true});
   C.forEach(c=>c.addEventListener('click',()=>T.scrollTo({left:c.offsetLeft+c.offsetWidth/2-T.clientWidth/2,behavior:'smooth'})));
   Dt.forEach((x,i)=>x.addEventListener('click',()=>C[i]&&C[i].click())); upd(); }); }
-const menHTML=d=>{ if(typeof GAME==='undefined'||!GAME.men||!d) return ''; const U=GAME.men(d);
-  return `<div class="tc-men">${['DL','LB','CB','S'].flatMap(k=>U[k]).map(m=>`<div><span>${m.lab||m.pos}</span><b style="color:${TCOL[TIER(m.r)]}">${m.r}</b></div>`).join('')}</div>`; };
-const menList=d=>{ if(typeof GAME==='undefined'||!GAME.men||!d) return ''; const U=GAME.men(d), L=GAME.dlab;
-  return `<div class="dmen">${['DL','LB','CB','S'].flatMap(k=>U[k]).map(m=>`<div class="dm">${m.name?`<span class="nm">${esc(m.name)}</span>`:''}<span class="p">${m.lab||m.pos}</span><b style="color:${TCOL[TIER(m.r)]}">${m.r}</b>${m.k.map(k=>`<i><small>${L[k]}</small><em>${m.s[k]}</em></i>`).join('')}</div>`).join('')}</div>`; };
-function hubTeam(){ LSEL=null; const me=LG.teams[0], B=me.bench||[], nw=new Set(LG.newIds||[]), P=LG.pl||{};
-  const line=(p,k)=>{ const s=P['0:'+p.id+'-'+p.season]||(k!=null&&P['0:'+k]&&P['0:'+k].id===p.id?P['0:'+k]:null);
-    if(!s||!s.g) return p.season+' · no games yet';
-    if(p.pos==='QB') return `${s.py} yds · ${s.ptd} TD · ${s.int} INT`; if(p.pos==='RB') return `${s.ry} yds · ${s.rushtd} TD`; return `${s.rec} rec · ${s.recy} yds · ${s.rtd} TD`; };
-  const dNow=DR.got[5]&&LG.dstRound===LG.cur?DR.got[5]:null;
-  const starters=me.roster.map((p,k)=>tcHTML(p,{pos:OSLOTS[k],stat:line(p,k),pick:'s'+k})).join('')+(dNow?tcHTML(dNow,{pos:'D/ST',stat:'This week',extra:menHTML(dNow)}):'');
-  const bench=B.map((p,j)=>tcHTML(p,{stat:line(p),isNew:nw.has(p.id+'-'+p.season),pick:'b'+j,go:[`<button class="rel" onclick="event.stopPropagation();releasePlayer(${j})">Release</button>`]})).join('');
-  const D=LG.dst, tot=D.reduce((a,d)=>({sk:a.sk+d.sk,take:a.take+d.take,pa:a.pa+d.pa}),{sk:0,take:0,pa:0}), cur=DR.got[5];
-  const tl=T=>`<div class="tiles">${T.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`;
-  return `<div class="shr-row">${shareButton('team','Share your team')}</div><div class="sh">Your <b>lineup</b></div><div class="tcs">${starters}</div>
-    <div class="sh">Your <b>bench · ${B.length} of ${BENCH_CAP}</b></div>${B.length?`<div class="tcs">${bench}</div>`:'<div class="lg-empty">Empty</div>'}
-    <div class="sh">Your <b>defense</b></div>${dNow?menList(dNow):''}
-    <div class="pcs"><div class="pc t-silver"><div class="pc-top"><span class="ini">D</span><div><b>Season</b><span>All defenses</span></div></div>
-      ${tl([[D.length,'Games'],[tot.sk,'Sacks'],[tot.take,'Takeaways'],[D.length?(tot.pa/D.length).toFixed(1):'0','Pts allowed/g']])}</div></div>
-    ${D.length?`<div class="sh">Week <b>by week</b></div><div class="lds">${D.slice().reverse().map(d=>`<div class="ld dlog"><span class="rk">${esc(String(d.round).replace(/^Week /,'W'))}</span>${nflImg(d.n,'lgo')||'<span class="ini">D</span>'}<span class="nm"><b>${d.season} ${esc(d.n)}</b><small>${d.sk} sack${d.sk===1?'':'s'} · ${d.take} takeaway${d.take===1?'':'s'} · ${d.ya} yds</small></span><span class="v">${d.pa}</span><span class="v2">pts</span></div>`).join('')}</div>`:''}`; }
-/* THE LEAGUE: one strip of chips; then a table. Every column sorts: tap its heading. The player views put the leader
-   in that column up top. */
+/* the column the league's table is sorted by: tap its heading */
 let LGSORT={tab:'',k:0};
-function hubLeague(){ const S=standings(), po=LG.phase==='reg'?LG.po:0, per=(v,g)=>g?v/g:0, f1=v=>v.toFixed(1), sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0';
-  if(LGTAB==='dst') LGTAB='def';
-  const TT=[['table','Standings'],['off','Offense'],['def','Defense']], PT=[['pass','Passing'],['rush','Rushing'],['recv','Receiving']];
-  const chips=`<div class="lgc">${TT.map(([k,l])=>`<button data-k="${k}" class="${k===LGTAB?'on':''}">${l}</button>`).join('')}<span class="gap"></span>${PT.map(([k,l])=>`<button data-k="${k}" class="${k===LGTAB?'on':''}">${l}</button>`).join('')}</div>`;
-  const P=Object.values(LG.pl||{}).filter(p=>!isBackup(p)), team=x=>({ti:x.i,name:x.t.name,sub:'',s:x.s});
-  /* [heading, value to sort by (higher first), what to show] */
-  const V={
-    table:{rows:S.map(team),cols:[['W–L',x=>pct(x.s)*1e4+(x.s.pf-x.s.pa),x=>recTxt(x.s)],['PF',x=>x.s.pf],['PA',x=>-x.s.pa,x=>x.s.pa],['+/–',x=>x.s.pf-x.s.pa,x=>sgn(x.s.pf-x.s.pa)],['FAAB',x=>LG.teams[x.ti].faab??100,x=>'$'+(LG.teams[x.ti].faab??100)]],note:po?`The top ${po} make the playoffs. FAAB: waiver money left.`:'Final regular-season standings.'},
-    off:{rows:S.map(team),cols:[['Pts/g',x=>per(x.s.pf,x.s.g),x=>f1(per(x.s.pf,x.s.g))],['Pass/g',x=>per(x.s.py,x.s.g),x=>Math.round(per(x.s.py,x.s.g))],['Rush/g',x=>per(x.s.ry,x.s.g),x=>Math.round(per(x.s.ry,x.s.g))],['Yds/g',x=>per(x.s.py+x.s.ry,x.s.g),x=>Math.round(per(x.s.py+x.s.ry,x.s.g))],['TO',x=>-x.s.give,x=>x.s.give]],note:'Per game. TO: turnovers.'},
-    def:{rows:S.map(team),cols:[['PA/g',x=>-per(x.s.pa,x.s.g),x=>f1(per(x.s.pa,x.s.g))],['Yds/g',x=>-per(x.s.ya,x.s.g),x=>Math.round(per(x.s.ya,x.s.g))],['Sacks',x=>x.s.sk],['Take',x=>x.s.take]],note:'Every defense the team has had this season, added up. Per game allowed. Take: takeaways.'},
-    pass:{rows:P.filter(p=>p.att>0),cols:[['Yds',p=>p.py],['Cmp%',p=>p.comp/p.att,p=>Math.round(p.comp/p.att*100)],['TD',p=>p.ptd],['Int',p=>-p.int,p=>p.int],['Y/A',p=>p.py/p.att,p=>f1(p.py/p.att)]],note:'Every quarterback.'},
-    rush:{rows:P.filter(p=>p.car>0),cols:[['Yds',p=>p.ry],['Car',p=>p.car],['Avg',p=>p.ry/p.car,p=>f1(p.ry/p.car)],['TD',p=>p.rushtd],['Fum',p=>-(p.fum||0),p=>p.fum||0]],note:'Backs and quarterbacks.'},
-    recv:{rows:P.filter(p=>p.rec>0),cols:[['Yds',p=>p.recy],['Rec',p=>p.rec],['Tgt',p=>p.tgt],['Avg',p=>p.recy/p.rec,p=>f1(p.recy/p.rec)],['TD',p=>p.rtd]],note:'Receivers, tight ends and backs.'}}[LGTAB];
-  const k=LGSORT.tab===LGTAB?LGSORT.k:-1, by=k<0?(LGTAB==='table'?null:0):k, cols=V.cols;
-  const rows=V.rows.slice(); if(by!=null) rows.sort((a,b)=>cols[by][1](b)-cols[by][1](a));
-  const isP=PT.some(t=>t[0]===LGTAB), nm=r=>isP?(String(r.n).split(' ').length>1?String(r.n)[0]+'. '+lastN(r.n):r.n):r.name, sub=r=>isP?r.pos+' · '+LG.teams[r.ti].name:'';
-  if(!rows.length) return chips+`<div class="lds"><div class="lg-empty">No games played yet</div></div>`;
-  let lead=''; if(isP){ const L0=rows[0], c=cols[by||0]; lead=`<div class="lead${L0.ti===0?' me':''}" style="--p:${tcol(LG.teams[L0.ti])}"><img class="ph" src="${SHOT(L0.id)}" alt=""><div class="tx"><span class="tag">League leader · ${c[0]}</span><b>${esc(L0.n)}</b><small>${esc(sub(L0))}</small><span class="big">${(c[2]||c[1])(L0)}<span>${c[0]}</span></span></div></div>`; }
-  const tbl=`<div class="tbl" style="--n:${cols.length}"><div class="tr th"><span>#</span><span>${isP?'Player':'Team'}</span>${cols.map((c,j)=>`<button data-s="${j}" class="${j===by?'on':''}">${c[0]}</button>`).join('')}</div>
-    ${rows.slice(0,40).map((r,i)=>`<div class="tr${r.ti===0?' me':''}${LGTAB==='table'&&by==null&&po&&i<po?' in':''}" style="--p:${tcol(LG.teams[r.ti])}"><span class="rk">${i+1}</span><span class="nm"><i></i>${isP?'':crest(LG.teams[r.ti])}<span><b>${esc(nm(r))}</b>${isP?`<small>${esc(sub(r))}</small>`:''}</span></span>${cols.map((c,j)=>`<span class="${j===by?'on':''}">${(c[2]||c[1])(r)}</span>`).join('')}</div>`
-      +(LGTAB==='table'&&by==null&&po&&i===po-1&&i<rows.length-1?'<div class="pline">Playoff line</div>':'')).join('')}</div>`;
-  return chips+lead+tbl; }
 
 /* ═══ SHARE PICTURES ═══
    Your team, a game's result and your season, each as a picture in the game's own look, drawn right here on a canvas
@@ -625,12 +470,12 @@ function seasonShareData(){ const me=LG.teams[0], place=standings().findIndex(x=
 function shareWarm(kind,key,make){ const s=SHARE[kind]; if(s&&s.key===key&&(s.file||s.busy)) return shareBtn(kind); SHARE[kind]={key,busy:true}; shareBtn(kind);
   make().then(c=>new Promise(r=>c.toBlob(r,'image/png'))).then(b=>{ if(!SHARE[kind]||SHARE[kind].key!==key) return; SHARE[kind]={key,file:new File([b],'gfl-season-mode-'+kind+'.png',{type:'image/png'})}; shareBtn(kind); })
     .catch(()=>{ if(SHARE[kind]&&SHARE[kind].key===key){ SHARE[kind]={key,err:1}; shareBtn(kind); } }); }
-function shareBtn(kind){ document.querySelectorAll('[data-share="'+kind+'"]').forEach(b=>{ const s=SHARE[kind]||{}; b.disabled=!s.file; b.textContent=s.file?b.dataset.label:s.err?'Picture unavailable':'Drawing picture…'; b.onclick=()=>shareGo(kind); }); }
+function shareBtn(kind){ document.querySelectorAll('[data-share="'+kind+'"]').forEach(b=>{ const s=SHARE[kind]||{}; b.disabled=!s.file; b.textContent=s.file?b.dataset.label:s.err?'Picture unavailable':b.dataset.wait||'Drawing picture…'; b.onclick=()=>shareGo(kind); }); }
 function shareGo(kind){ const s=SHARE[kind]; if(!s||!s.file) return; const f=s.file;
   if(navigator.share&&matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){ navigator.share({files:[f]}).catch(()=>{}); return; }
   const u=URL.createObjectURL(f), a=document.createElement('a'); a.href=u; a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),5000);
   document.querySelectorAll('[data-share="'+kind+'"]').forEach(b=>{ b.textContent='Picture saved'; setTimeout(()=>{ b.textContent=b.dataset.label; },1800); }); }
-const shareButton=(kind,label)=>`<button class="btn shr" data-share="${kind}" data-label="${label}" disabled>Drawing picture…</button>`;
+const shareButton=(kind,label,wait)=>`<button class="btn shr" data-share="${kind}" data-label="${label}"${wait?` data-wait="${wait}"`:''} disabled>${wait||'Drawing picture…'}</button>`;
 
 /* ═══ GAME-DAY SCENES ═══
    A stadium on game day, drawn as pixel art at a low resolution and blown up with hard edges: the sky (day, dusk or
@@ -683,6 +528,10 @@ const teamCol=t=>(t&&t.col&&t.col[0])||'#3f8fea';
 function sceneFor(R,g){ const k=LG.rounds.indexOf(R), reg=LG.rounds.filter(r=>r.kind==='reg').length, h=LG.teams[g?g.h:0], a=LG.teams[g?g.a:1], rnd=seedRng(LG.name+':'+k+':'+(g?g.h+'-'+g.a:'')), po=R.kind==='po', fin=R.label==='The final';
   const time=po?'night':['day','dusk','night'][Math.floor(rnd()*3)], snow=k>=reg*.6&&rnd()<.4, rain=!snow&&rnd()<.22;
   return {rain,art:fin?'playoff':po?'playoff':snow?'snow':time,seed:LG.name+k+(g?g.h+'v'+g.a:''),home:teamCol(h),away:teamCol(a),time,snow,fireworks:po,confetti:false,label:po?(fin?'Championship':R.label)+(snow?' · Snow':rain?' · Rain':''):snow?'Snow game':rain?'Rain game':time==='night'?'Night game':time==='dusk'?'Late kickoff':'Afternoon kickoff'}; }
+/* (12-23) WEATHER COMING IN: about one clear game in six, from the game's own seed, with the 2nd or the 3rd quarter so both teams play the same ones in it: rain, or late in the season
+   more often snow. A season started before this (no wi) keeps the weather it had. */
+function arriveFor(R,g){ if(!LG.wi||!g) return null; const s=sceneFor(R,g); if(s.snow||s.rain) return null; const k=LG.rounds.indexOf(R), reg=LG.rounds.filter(r=>r.kind==='reg').length, r=seedRng('in:'+LG.name+':'+k+':'+g.h+'-'+g.a);
+  if(r()>=1/6) return null; const q=r()<.5?2:3; return {q,w:k>=reg*.6&&r()<.6?'snow':'rain'}; }
 function paintScenes(){ document.querySelectorAll('canvas[data-scene]').forEach(c=>{ try{ pxScene(c,JSON.parse(c.dataset.scene)); }catch(e){} }); }
 /* pixel icons for the menu bar, drawn from rows of a 12x12 grid */
 const ICONS={next:['............','....####....','..##....##..','.#..#..#..#.','#..........#','#..######..#','#..........#','.#..#..#..#.','..##....##..','....####....','............','............'],
@@ -732,19 +581,6 @@ function headlineFor(R,g){ const me=LG.teams[0], home=g.h===0, oi=home?g.a:g.h, 
   if(k===0) H.push([45,`Season opener: ${you} ${at} ${them}`,`The ${LG.name} season starts here.`]);
   H.push([1,`${you} ${at} ${them}`,`${rm} against ${rt}.`]);
   H.sort((a,b)=>b[0]-a[0]); return [H[0][1],H[0][2]]; }
-/* THE BRACKET: every round of the playoffs, by seed; byes; the champion at the end */
-function bracketHTML(){ if(!LG.seeds||LG.phase==='reg') return ''; const T=LG.teams, po=LG.rounds.filter(r=>r.kind==='po'), n=LG.po, seed=i=>LG.seeds.indexOf(i)+1;
-  const names=n===6?['Wild card','Semifinals','The final']:n===4?['Semifinals','The final']:['The final'];
-  const row=(i,sc,w,l)=>i==null?`<div class="bk-t tbd"><i></i><span class="ini">?</span><b>To be decided</b><em></em></div>`
-    :`<div class="bk-t${w?' w':''}${l?' l':''}${i===0?' me':''}"><i>${seed(i)}</i>${crest(T[i])}<b>${i===0?'You':esc(T[i].name)}</b><em>${sc??''}</em></div>`;
-  const game=g=>{ if(!g) return `<div class="bk-g">${row(null)}${row(null)}</div>`; const w=g.s?(g.s[0]>g.s[1]?'h':'a'):'';
-    return `<div class="bk-g${g.h===0||g.a===0?' mine':''}">${row(g.h,g.s&&g.s[0],w==='h',w==='a')}${row(g.a,g.s&&g.s[1],w==='a',w==='h')}${g.ot?'<span class="bk-ot">OT</span>':''}</div>`; };
-  const cols=names.map(lab=>{ const R=po.find(r=>r.label===lab), cnt=lab==='The final'?1:2, G=R?R.games:Array(cnt).fill(null);
-    const byes=lab==='Wild card'&&po[0]?(po[0].bye||[]).map(b=>`<div class="bk-g bye">${row(b,'Bye')}</div>`).join(''):'';
-    return `<div class="bk-col"><span class="tag">${lab}</span>${byes}${G.map(game).join('')}</div>`; });
-  const ch=LG.champ!=null?T[LG.champ]:null;
-  cols.push(`<div class="bk-col ch"><span class="tag">Champion</span><div class="bk-champ${LG.champ===0?' me':''}">${ch?`${crest(ch)}<b>${LG.champ===0?'You':esc(ch.name)}</b>`:'<span class="ini">?</span><b>To be decided</b>'}</div></div>`);
-  return `<div class="sh">Playoff <b>bracket</b></div><div class="bk">${cols.join('')}</div>`; }
 /* THE TROPHY CASE: every title you win stays on this device, with the team that won it */
 const TROPHY_KEY='gfl-season-trophies';
 function trophies(){ try{ return JSON.parse(localStorage.getItem(TROPHY_KEY)||'[]'); }catch(e){ return []; } }
@@ -798,8 +634,6 @@ function openTrophies(from){ const body=from==='setup'?$('#scr-match'):$('#scr-h
   body.innerHTML=from==='setup'?`<div class="tro-wrap">${trophyCaseHTML('Back')}</div>`:trophyCaseHTML('Back to the season'); troPane();
   document.querySelectorAll('[data-trt]').forEach(b=>b.onclick=()=>{ TRO_TAB=b.dataset.trt; troPane(); });
   $('#tro-back').onclick=()=>from==='setup'?setupScreen():hub(HUBTAB); }
-/* a burst of confetti over the title screen */
-const confettiHTML=()=>`<div class="cft">${Array.from({length:42},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#F0CE26','#FDFEFC','#4ade80','#4C9EFF','#FF8E1C','#D9325E'][i%6]};animation-delay:${(i%14)*.18}s;animation-duration:${2.6+(i%5)*.5}s"></i>`).join('')}</div>`;
 
 /* ═══ STARTING OUT ═══ pick a size, build your team, then the hub */
 /* QUICK GAMES ONLY: an account let in just for quick games (Marathon Men) sees the quick game and its test team, and
@@ -813,10 +647,8 @@ function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen(
   const status=!L?'':L.phase==='done'?(fin?fin.f:'Season over')+' · '+recTxt(me.st):esc(R.label)+' · '+recTxt(me.st)+' · '+place;
   /* THE HOME (12-10, live v1056): one stadium picture behind the whole screen, each section a pixel glass tile a
      row tall with a big headline, its text and buttons on a dark side that fades into its picture, the bento centred */
-  $('#scr-match').innerHTML=`<div class="hm-sky" aria-hidden="true"></div><div class="mu menu hm"><div class="hm-fit"><div class="hm-wm" role="img" aria-label="GFL Seasons"><b class="hm-wm-g" aria-hidden="true"><i>GFL</i><i>GFL</i></b><span class="hm-wm-s" aria-hidden="true">Seasons</span></div><div class="bento${QUICK_ONLY?' q':''}">
-    ${QUICK_ONLY?'':`<section class="bt bt-season">${sceneImg('runout',tint)}<div class="bt-in"><div class="hm-hd"><h2 class="hm-h">GFL Season</h2></div>
-      <div class="bt-me"><div class="bt-crest">${crest(ME)}</div><div class="bt-nm"><b>${esc(ME.name)}</b>${status?`<small>${status}</small>`:''}</div></div>
-      <div class="bt-acts">${L?'<button class="btn w" id="bt-cont">Continue</button><button class="btn" id="bt-new">New season</button>':'<button class="btn w" id="bt-new">New season</button>'}</div></div></section>`}
+  $('#scr-match').innerHTML=`<div class="hm-sky" aria-hidden="true"></div><div class="mu menu hm">${typeof HOWTO!=='undefined'?HOWTO.btn():''}${typeof SND!=='undefined'?SND.btn():''}<div class="hm-fit"><div class="hm-wm" role="img" aria-label="GFL Seasons"><b class="hm-wm-g" aria-hidden="true"><i>GFL</i><i>GFL</i></b><span class="hm-wm-s" aria-hidden="true">Seasons</span></div><div class="bento${QUICK_ONLY?' q':''}">
+    ${QUICK_ONLY?'':mnSeason(L,status,tint)}
     <section class="bt bt-quick bt-tour">${sceneImg('bracket')}<div class="bt-in"><h2 class="hm-h">Tournament</h2><div class="bt-acts col" id="tour-acts">${typeof tourTile==='function'?tourTile():''}</div></div></section>
     <section class="bt bt-h2h">${sceneImg('faceoff')}<div class="bt-in"><h2 class="hm-h">Head to head</h2><div class="bt-acts col"><button class="btn w" id="qgpvp" data-pvp>Play a friend</button></div></div></section>
     <section class="bt bt-tro">${sceneImg('trophy',tint)}<div class="bt-in"><h2 class="hm-h">Seasons History</h2><div class="bt-acts"><button class="btn w" id="st-tro">View history</button>${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="bt-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}</div></div></section>
@@ -825,9 +657,10 @@ function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen(
   paintArt(); hmFit(); { const F=$('.hm .hm-fit'), show=()=>{ hmFit(); if(F) F.classList.add('ok'); window.__hmShown=1; }; if(window.__hmShown||!document.fonts) show(); else { requestAnimationFrame(()=>document.fonts.ready.then(show)); setTimeout(show,1500); } }   /* the first time, a frame for its fonts to be asked for */
   hmSay(); if(!window.__hmObs){ const s=$('#scr-match'); if(s){ window.__hmObs=new MutationObserver(()=>hmSay()); window.__hmObs.observe(s,{childList:true}); } }
   { const b=$('.hm .bento'); if(b&&window.ResizeObserver){ let h0=b.offsetHeight; new ResizeObserver(()=>{ const h=b.offsetHeight; if(h&&h!==h0){ h0=h; hmFit(); } }).observe(b); } }   /* a tile that changes later refits the column */   /* whatever else draws in this slot (history, invites) says so */
-  const nb=$('#bt-new'); if(nb) nb.onclick=()=>{ if(L&&L.phase!=='done'&&!confirm('Start a new season? This one will be gone.')) return; if(L) newSeason(true); leaguePicker(); };
+  const nb=$('#bt-new'); if(nb) nb.onclick=()=>leaguePicker();   /* (12-23) the old one goes at Open Season Pack, not here */
   const cb=$('#bt-cont'); if(cb) cb.onclick=()=>hub('next');
-  if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
+  { const hw=$('#hm-how'); if(hw) hw.onclick=()=>HOWTO.open(); }
+  mnTaps(); if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
 /* (user 12-11: "doesn't actually fit on my phone") the home fits the frame the app gives it under its nav: the wordmark
    shrinks first (down to 56px letters), then the whole column scales down (to 80%), so every tile and the players along
    the foot of the picture show without scrolling. Shorter than that, it scrolls. */
@@ -859,12 +692,7 @@ function leaguePicker(){ screen('match'); const tc=trophies().length, hero=lab=>
   if(QUICK_ONLY){ $('#scr-match').innerHTML=`<div class="mu setup st2">${hero('Quick game')}
     <div class="st-acts"><button class="btn w" id="qg">Quick game</button><button class="btn" id="qgmix">Quick game · test team</button><button class="btn" id="qgpvp" data-pvp>Head to head</button></div></div>`;
     paintScenes(); paintArt(); $('#qg').onclick=()=>quickGame(false); $('#qgmix').onclick=()=>quickGame(true); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); return; }
-  $('#scr-match').innerHTML=`<div class="mu setup st2"><button class="home-btn lp-back" id="lp-back" aria-label="Main menu">${HOME_ICON}</button>${hero('Pick your league')}
-    <div class="presets">${PRESETS.map((p,i)=>`<button class="${i===1?'on':''}" data-p="${p.id}"><b>${p.name}</b><span>${p.note}</span></button>`).join('')}</div>
-    <div class="st-acts"><button class="btn w" id="go">Open Season Pack</button></div></div>`;
-  paintScenes(); paintArt(); $('#lp-back').onclick=()=>setupScreen();
-  let pick='standard'; document.querySelectorAll('.presets button').forEach(b=>b.onclick=()=>{ pick=b.dataset.p; document.querySelectorAll('.presets button').forEach(x=>x.classList.toggle('on',x===b)); });
-  $('#go').onclick=()=>{ SETUP=pick; seasonPack(); };
+  HX.leagues(); PKS.warm();
 }
 /* for testing: skip the packs with one of every tier, in a random order across the six slots */
 function mixTeam(){ const tiers=['legend','gold','silver','bronze','gold','silver'].sort(()=>Math.random()-.5); DR.got=[]; DR.i=0;
@@ -874,17 +702,17 @@ function mixTeam(){ const tiers=['legend','gold','silver','bronze','gold','silve
    same odds, kits from both logos, home or away at random. Nothing goes in a season's book. */
 let QUICK=false;
 function quickGame(mix){ SETUP=null; QUICK=true; if(mix) return mixTeam(); DR.i=0; DR.got=[]; screen('draft'); stageSpin(); }
-function quickSetup(){ let tm='day', wq='clear';
-  const seg=(id,lab,opts,cur)=>`<span class="qs-l">${lab}</span><div class="qs-seg" id="${id}">${opts.map(([k,l])=>`<button type="button" class="${k===cur?'on':''}" data-k="${k}">${l}</button>`).join('')}</div>`;
-  $('#stage').innerHTML=`<span class="q">Game day</span>${seg('qs-time','Time',[['day','Day'],['dusk','Dusk'],['night','Night']],tm)}${seg('qs-wx','Weather',[['clear','Clear'],['rain','Rain'],['snow','Snow']],wq)}<button class="btn w" id="kick" style="width:220px">Kick off</button>`;
-  ['qs-time','qs-wx'].forEach(id=>$('#'+id).querySelectorAll('button').forEach(b=>b.onclick=()=>{ $('#'+id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); if(id==='qs-time') tm=b.dataset.k; else wq=b.dataset.k; }));
-  $('#kick').onclick=()=>quickKick(tm,wq); }
+function quickSetup(){ PKS.setup('day','clear',(tm,wq)=>quickKick(tm,wq)); }   /* (12-23) v6-screens.js */
 async function quickKick(tm,wq){ $('#kick').disabled=true; $('#kick').textContent='Finding an opponent';
   const pool=leaguePool(), t0=pool[Math.floor(Math.random()*pool.length)], used=new Set(DR.got.slice(0,5).map(p=>p.id+'-'+p.season));
   const them={name:t0.name,logo:t0.logo||null,teamId:t0.teamId,roster:OSLOTS.map(pos=>pickPlayer(pos,used)),dst:pickDST()};
-  const [mine,theirs]=await Promise.all([logoColors(ME),logoColors(them)]), home=Math.random()<.5;
+  quickStart({them,home:Math.random()<.5,tm,wq}); }
+/* (12-24) the game itself, and a rematch: the same six against the same team, at the other one's place */
+let QLAST=null;
+async function quickStart(q){ const {them,home}=QLAST=q, [mine,theirs]=await Promise.all([logoColors(ME),logoColors(them)]);
   const myT=pvpTid(), [hk,ak]=dressTeams(home?mine:theirs,home?theirs:mine,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
-  CPU=them; screen('game'); MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:'Quick game',mustWin:false,time:tm||'day',rain:wq==='rain',snow:wq==='snow'}); }
+  CPU=them; screen('game'); MATCH.start({team:them,dst:them.dst,off:offR(them),home,label:'Quick game',mustWin:false,time:q.tm||'day',rain:q.wq==='rain',snow:q.wq==='snow'}); }
+const quickRematch=()=>QUICK&&QLAST&&quickStart(Object.assign({},QLAST,{home:!QLAST.home}));
 /* after it: back to the season if there is one, otherwise the start */
 function quickDone(){ QUICK=false; resume(); setupScreen(); }
 
@@ -976,6 +804,7 @@ function resume(){ if(QUICK_ONLY){ LG=null; return false; } try{ LG=JSON.parse(l
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])), fresh=p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; else delete p.tag; } };   /* and his overall and his kind of player (12-11), from the new ratings */
     LG.teams.forEach(t=>{ t.roster.forEach(fresh); t.bench.forEach(fresh); }); LG.wire.forEach(fresh);
     const DA=new Map(DEFS.map(d=>['d'+d.id+'-'+d.season,d])); LG.teams.forEach(t=>{ const d=t.dst&&DA.get(t.dst.id); if(d){ t.dst.r=d.r; t.dst.a=d.a&&d.a.slice(); } }); }
+  if(gamePlayed()) simRound();
   DR.got=[...LG.teams[0].roster,LG.dstRound===LG.cur?LG.teams[0].dst:null]; DR.i=6; return true; }
 
 /* the defense pack says which game it's for: the first one is week 1's, and before every game after you spin again */

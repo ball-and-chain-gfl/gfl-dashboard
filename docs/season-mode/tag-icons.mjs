@@ -37,6 +37,7 @@ export const TAG_ICONS = {
   'Safety Blanket': `<path ${L} stroke-width="5" stroke-linecap="butt" d="${[0, 90, 180, 270].map(a => arc(7.4, a + 56, a + 124)).join('')}"/><circle ${L} stroke-width="1.6" cx="12" cy="12" r="9.6"/>`,
   'Seam Ripper': `<rect ${F} x="1.6" y="10" width="5.2" height="12" rx="1.2"/><rect ${F} x="17.2" y="10" width="5.2" height="12" rx="1.2"/><path ${L} stroke-width="2.8" d="M12 22.2V4.6M7.6 9 12 4.6 16.4 9"/>`,
   'Vertical Threat': `<path ${L} stroke-width="2.8" d="M3.6 3h16.8M12 21.6V8.4M7 13.4l5-5 5 5"/>`,
+  'Tow Truck': `<path ${F} ${EO} d="M12.2 7.4h5.2l4.4 5.2v5.8H1.8v-4h10.4zm2.2 2.2v3.4h4.6l-2.8-3.4z"/><circle ${F} cx="6.6" cy="20" r="2.8"/><circle ${F} cx="17.4" cy="20" r="2.8"/><path ${L} stroke-width="2.4" d="M9.4 14 3.6 5.2v4.4"/>`,
   Mismatch: `<path ${L} stroke-width="2.8" d="M3.6 9h16.8M3.6 15h16.8M15.6 3 8.4 21"/>`,
   /* (user 12-11) Gabe Davis has his own: a star, at every spot he plays */
   Gabe: `<path ${F} d="M12 1.4l3.2 6.7 7.3 1-5.3 5.1 1.3 7.3L12 18l-6.5 3.5 1.3-7.3-5.3-5.1 7.3-1z"/>` };
