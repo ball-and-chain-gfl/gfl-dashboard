@@ -13,7 +13,7 @@ const SND=(()=>{
   /* where each clip lies on its file: name : start : length, in thousandths of a second from the tick the file begins with, and :1 if it can
      go round and round. tools/sound/make.py writes this list; the letters after the ? change with the file, so a new list never cuts an old copy */
   const CUTS=/*CUTS*/{
-    'field.mp3?99e241':'tap1:170:236 hit1:466:310 crack1:836:400 tap2:1296:236 hit2:1592:310 crack2:1962:400 tap3:2422:236 hit3:2718:310 crack3:3088:400 fall1:3548:260 fall2:3868:280 fall3:4208:240 slide:4508:480 stiff1:5048:170 stiff2:5278:170 truck1:5508:420 truck2:5988:420 grab1:6468:130 grab2:6658:130 soft1:6848:120 soft2:7028:120 smack1:7208:120 smack2:7388:120 swat1:7568:160 swat2:7788:160 foot1:8008:240 foot2:8308:240 step1:8608:85 step2:8753:85 step3:8898:85 line1:9043:420 line2:9523:420 hut1:10003:200 hut2:10263:410 hut3:10733:190 set:10983:250 whistle1:11293:360 whistle2:11713:300 whistle3:12073:780',
+    'field.mp3?070ad5':'thud1:170:210 pad1:440:70 thud2:570:210 pad2:840:70 thud3:970:210 pad3:1240:70 thud4:1370:210 pad4:1640:70 gear1:1770:180 oof1:2010:200 gear2:2270:180 oof2:2510:204 gear3:2774:180 oof3:3014:194 clack1:3268:70 clack2:3398:70 fall1:3528:340 fall2:3928:360 fall3:4348:320 slide:4728:560 stiff1:5348:210 stiff2:5618:210 grab1:5888:130 grab2:6078:130 soft1:6268:120 soft2:6448:120 smack1:6628:120 smack2:6808:120 swat1:6988:160 swat2:7208:160 foot1:7428:240 foot2:7728:240 step1:8028:85 step2:8173:85 step3:8318:85 line1:8463:500 line2:9023:500 hut1:9583:200 hut2:9843:410 hut3:10313:190 set:10563:250 whistle1:10873:360 whistle2:11293:300 whistle3:11653:780',
     'cheers.m4a?692225':'cheer1:170:2700 cheer2:2930:2700 cheer3:5690:2700 claps1:8450:3000',
     'groans.m4a?1de266':'aww1:170:2400 aww2:2630:2400 ohh1:5090:1600 ohh2:6750:1600',
     'roar.m4a?b1a6c2':'roar:240:5600:1',
@@ -146,22 +146,29 @@ const SND=(()=>{
 
   /* ── THE FIELD ── the baked sound first, the stand-in made in code after the ||. p: where on the screen it is, left to right. Nothing here
      goes deep: Bryan did not like the boom of a trailer's hits */
+  function meet(v,p,w){ w=w||0; const big=v>=.88, k=.12+.46*v, lay=(n,c,g,o)=>one(n,c,k*g,{p,...o,w:w+(o&&o.w||0)}); if(!lay('thud',4,MIX.thud,{r:rnd(1.06,1.2)-.12*v})) return false;
+    if(v>.2) lay('pad',4,MIX.pad*(.5+.5*v),{w:rnd(0,.004),r:rnd(.9,1.08)}); lay('gear',3,MIX.gear,{w:.012+rnd(0,.012),r:rnd(.88,1.12)});
+    if(big||v>=.45&&R()<.34) lay('oof',3,MIX.oof*(big?1:.7),{w:rnd(.035,.08)}); if(big){ lay('thud',4,MIX.thud*.5,{w:rnd(.03,.055),r:rnd(.94,1.02)}); if(R()<.45) lay('clack',2,MIX.clack,{w:rnd(0,.005)}); } return true; }
+  const MIX={thud:1,pad:1,gear:.18,oof:.34,clack:.45};
   const FX={
-    hike(v){ if(!one('line',2,v||.42)){ hiss({f:900,q:1.4,d:.05,v:.3}); tone({f:300,f2:190,d:.06,v:.14}); } },
+    hike(v){ if(!one('line',2,(v||.42)*.72)){ hiss({f:900,q:1.4,d:.05,v:.3}); tone({f:300,f2:190,d:.06,v:.14}); } },
     /* the quarterback's count: a short bark, not every play */
     hut(){ one('hut',3,.24,{far:.6}); }, set(){ one('set',1,.2,{far:.6}); },
-    /* pads, by how hard he was hit (0 to 1): a click, a crack with the breath behind it, two helmets */
-    hit(v,p){ v=cl(v||0,.1,1); dip(v); if(v>=.88?one('crack',3,.95,{p}):v>=.4?one('hit',3,.3+.65*v,{p}):one('tap',3,.2+.8*v,{p})) return;
+    /* two men meet, by how hard (0 to 1), put together on the spot from small banks the way the football games do it, so no two are the same (12-24, Bryan:
+       they sounded like bamboo). It is always one soft, heavy blow. Harder is not sharper but fuller: over it the pads close with a short slap, then the
+       cloth settles; he loses his breath now and then in a normal one and always in a big one, where they also go on into each other, and sometimes the
+       helmets touch */
+    hit(v,p){ v=cl(v||0,.1,1); dip(v); if(meet(v,p)) return;
       tone({f:rnd(230,280),f2:130,d:.06,v:.1+.24*v}); hiss({f:rnd(1400,1800),f2:800,q:.8,d:.04+.04*v,v:.22+.42*v}); hiss({f:rnd(3300,4000),q:1.6,d:.03,v:.1+.24*v,w:.008}); },
-    grass(v,p){ v=v||.5; if(!one('fall',3,.12+.3*v,{p})) hiss({f:rnd(1900,2800),f2:900,q:.9,d:.11,v:.06+.12*v}); },
-    slide(v,p){ v=v||.5; if(!one('slide',1,.14+.25*v,{p})) hiss({f:2600,f2:900,q:.8,d:.26,v:.12}); },
-    truck(v,p){ if(one('truck',2,.45+.45*v,{p})) dip(v); else FX.hit(v,p); }, stiff(v,p){ dip(v*.6); if(!one('stiff',2,.35+.4*v,{p})) hiss({f:1500,f2:900,q:.9,d:.07,v:.36}); },
+    grass(v,p){ v=v||.5; if(!one('fall',3,.1+.23*v,{p})) hiss({f:rnd(1900,2800),f2:900,q:.9,d:.11,v:.06+.12*v}); },
+    slide(v,p){ v=v||.5; if(!one('slide',1,.12+.22*v,{p})) hiss({f:2600,f2:900,q:.8,d:.26,v:.12}); },
+    truck(v,p){ dip(v); if(meet(.55+.45*v,p)) meet(.34,p,rnd(.085,.115)); else FX.hit(v,p); }, stiff(v,p){ dip(v*.6); if(!one('stiff',2,.2+.24*v,{p})) hiss({f:1500,f2:900,q:.9,d:.07,v:.36}); },
     grab(v,p){ if(!one('grab',2,.12+.26*(v||.5),{p})) hiss({f:3000,q:1,d:.06,v:.1}); },
     slap(p){ if(one('swat',2,.8,{p})) return; hiss({f:2300,q:1.2,d:.045,v:.34}); tone({f:300,f2:190,d:.05,v:.12}); },
     whoosh(p){ const z=cl(p||0,0,1); hiss({f:420+500*z,f2:1500+1900*z,q:1.1,d:.3-.1*z,v:.1+.22*z,a:.06}); },
     catch(z,p){ z=cl(z||0,0,1); if(z>=.5?one('smack',2,.4+.4*z,{p}):one('soft',2,.42+.4*z,{p})) return; hiss({f:rnd(1150,1400),q:1.3,d:.045+.02*z,v:.26+.22*z}); tone({f:280,f2:190,d:.05,v:.1+.1*z}); },
     /* the ball off his hands and onto the grass */
-    drop(p){ if(one('soft',2,.4,{r:.86,p})){ one('tap',3,.16,{w:.24,r:.8,p}); return; } tone({f:260,f2:180,d:.06,v:.12}); hiss({f:700,q:1,d:.05,v:.12}); hiss({f:900,q:.9,d:.05,v:.07,w:.22}); },
+    drop(p){ if(one('soft',2,.4,{r:.86,p})){ one('thud',4,.1,{w:.24,r:1.2,p}); return; } tone({f:260,f2:180,d:.06,v:.12}); hiss({f:700,q:1,d:.05,v:.12}); hiss({f:900,q:.9,d:.05,v:.07,w:.22}); },
     kick(){ if(one('foot',2,.85,{far:.25})) return; tone({f:300,f2:140,d:.08,v:.34}); hiss({f:1700,q:.9,d:.045,v:.4}); },
     step(v,p){ if(!one('step',3,v,{p})) hiss({f:rnd(820,1120),q:.9,d:.045,v:v*.3}); },
     doink(){ [[392,1],[1046,.55],[1730,.3],[2490,.16]].forEach(([f,v])=>tone({f,d:1.2-.6*(f/2600),v:.26*v,type:'triangle'})); hiss({f:2600,q:2,d:.03,v:.3}); },
@@ -227,7 +234,7 @@ const SND=(()=>{
   /* how much each word is worth to the side with the ball (below zero: to the other one), and its sound */
   const WORD=[[/^(picked off|undercut|one-hand pick|diving pick|tipped & picked)$/i,-1,()=>{ if(!(performance.now()-Q.pick<400)) FX.catch(.7); }],[/^(stripped|strip sack|their ball)$/i,-1],[/^(mossed|boxed out|ripped away|snatched it|full extension|one hand|toe tap|toe drag|over the top|diving catch|through two)$/i,S=>.5+.28*cl(((S.catcher||{}).y||0)/22,0,1)],
     [/^(swatted|broken up|pass breakup|batted down|tipped)$/i,-.5,()=>{ if(!(performance.now()-Q.sl<400)) FX.slap(); }],[/^dropped$/i,-.62],[/^bobbled$/i,-.3],[/^(off his fingertips|just missed)$/i,-.46],[/^stopped short$/i,-.85],[/^reaches across$/i,.62],[/^recovered$/i,.9],[/^escaped$/i,.42],[/^tipped to himself$/i,.5],
-    [/^(juked the dive|dove and missed)$/i,.3,()=>FX.grass(.6)],[/^pancake$/i,.2,()=>FX.hit(.7)],[/^(gang tackle|pile-up)$/i,0,()=>{ for(let i=0;i<3;i++) one('tap',3,.3,{w:.05+i*rnd(.06,.12)}); }]];
+    [/^(juked the dive|dove and missed)$/i,.3,()=>FX.grass(.6)],[/^pancake$/i,.2,()=>FX.hit(.7)],[/^(gang tackle|pile-up)$/i,0,()=>{ for(let i=0;i<3;i++) meet(.24,0,.05+i*rnd(.06,.12)); }]];
   /* the moves with the ball: how loud the contact is, and how much of an "ohh!" they are */
   const MOVE={truck:[.8,.5],xTruck:[1,.9],stiff:[.5,.25],xStiff:[.7,.6],shed:[.45,.2],hurdle:[0,.5],xHurdle:[0,.85],xJuke:[0,.8],xHoudini:[0,.7]};
   /* when a man brought down reaches the grass, seconds after the contact, read off the drawing of it (v6-moves.js marks it; in the older ones it is where he is lowest) */
@@ -327,6 +334,6 @@ const SND=(()=>{
     /* for the checks: a list of moments [seconds, name, ...how] put through the whole works into a buffer, the way a phone would play it */
     _render(L,sec){ const c=new OfflineAudioContext(2,Math.round(44100*(sec||2)),44100), old={ac,main,fxB,crB,crM,wx,muB,far,white,PW,want,on,SH,E,G,song,lastOh,lastBoo,LOG,hum}, V0=V.splice(0), H0={...H}; for(const n in H) delete H[n]; Object.defineProperty(c,'state',{get:()=>'running'}); ac=c; PW=null; want=1; on=true; E=G=0; lastOh=-9; lastBoo=-1e9; LOG=song=null; wire();
       const D={cheer,groan,ooh,oh,pocket,hold,dip,song:play,drums,enter,boo:v=>{ lastBoo=-1e9; boo(v); },clip:(n,v,o)=>clip(n,{v,...o}),stadium:v=>crM.gain.setTargetAtTime(v,T(),.01)}; let e0=0; try{ for(const [w,k,...a] of L){ SH=w; E=Math.max(0,E-(w-e0)*.15); G=Math.max(0,G-(w-e0)*.17); e0=w; (D[k]||FX[k])(...a); } } finally { ({ac,main,fxB,crB,crM,wx,muB,far,white,PW,want,on,SH,E,G,song,lastOh,lastBoo,LOG,hum}=old); V.splice(0,V.length,...V0); for(const n in H) delete H[n]; Object.assign(H,H0); } return c.startRendering(); },
-    _compose:compose, _log(b){ const l=LOG; LOG=b?[]:null; return l; }, _parts:PART, _levels:LVL, _nodes:()=>({crB,fxB,muB}), _state(){ return {on,E:+E.toFixed(2),G:+G.toFixed(2),HT:+HT.toFixed(2),want,wet,song:!!song,st:ac&&ac.state,files:FILES.filter(f=>BUF[f]).length+'/'+FILES.length,bad:Object.keys(BAD).filter(f=>BAD[f]>2),made:!!roarBuf,voices:V.length,holds:Object.fromEntries(Object.entries(H).map(([k,h])=>[k,+h.l.toFixed(2)]))}; } };
+    _compose:compose, _log(b){ const l=LOG; LOG=b?[]:null; return l; }, _parts:PART, _levels:LVL, _mix:MIX, _nodes:()=>({crB,fxB,muB}), _state(){ return {on,E:+E.toFixed(2),G:+G.toFixed(2),HT:+HT.toFixed(2),want,wet,song:!!song,st:ac&&ac.state,files:FILES.filter(f=>BUF[f]).length+'/'+FILES.length,bad:Object.keys(BAD).filter(f=>BAD[f]>2),made:!!roarBuf,voices:V.length,holds:Object.fromEntries(Object.entries(H).map(([k,h])=>[k,+h.l.toFixed(2)]))}; } };
 })();
 if(typeof window!=='undefined') window.SND=SND;
