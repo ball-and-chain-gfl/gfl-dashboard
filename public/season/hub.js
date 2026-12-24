@@ -63,19 +63,20 @@ const HX=(()=>{
   function next(){ const R=LG.rounds[LG.cur], g=myGame(R), me=LG.teams[0], wo=wireOpen(), nb=myBids().length, po=LG.phase==='po';
     const acts=l=>`<div class="hx-go"><button class="btn w" id="hb-go">${wo&&nb?'Run waivers':l}</button>${wo?`<button class="btn" id="hx-wv">Waivers${pips(LG.wire)}</button>`:po&&g?'<button class="btn" id="hx-bk">Bracket</button>':''}</div>`;
     if(!g) return `<div class="hx-hero no">${sceneImg(po?'playoff':'day',teamCol(me))}<div class="hx-tags"><span>${esc(R.label)}</span></div><div class="hx-no"><div class="hv-c">${crest(me)}</div><b>${po?(R.bye&&R.bye.includes(0)?'You have a bye':'You’re out'):'No game this week'}</b></div></div>${acts('Sim '+esc(R.label.toLowerCase()))}${bracketHTML()}`;
-    const home=g.h===0, o=home?g.a:g.h, t=LG.teams[o], sc=sceneFor(R,g), nd=needD(), my=nd?null:DR.got[5], A=marks(me), B=marks(t), [hl]=headlineFor(R,g);
+    const home=g.h===0, o=home?g.a:g.h, t=LG.teams[o], sc=sceneFor(R,g), nd=needD(), on=midOf(), my=nd?null:DR.got[5], A=marks(me), B=marks(t), [hl]=headlineFor(R,g);
     const side=(T,i,d)=>`<div class="hx-t"><div class="hx-c"><div class="hv-c">${crest(T)}</div><div class="hx-od">${worth('Off',offR(T))}${worth('Def',d&&d.r,1)}</div></div><b data-fit="12">${nm(T)}</b><small>${recTxt(T.st)} · ${ordinal(placeOf(i))}</small></div>`;
     const tags=[po?sc.label:R.label,home?'Home':'Away',po?'':sc.label].filter(Boolean);   /* in the playoffs the round is said once */
     const fin=R.label==='The final';   /* the final has the trophy itself between the two crests */
-    return `<div class="hx-hero${fin?' fin':''}">${sceneImg(fin?'trophy':sc.art,sc.home,sc.rain,sc.snow&&sc.art!=='snow')}<div class="hx-tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div><div class="hx-vs">${side(me,0,my)}<i>${home?'VS':'AT'}</i>${side(t,o,t.dst)}</div></div>
-      ${acts(nd?'Spin your defense':'Kick off')}
+    return `<div class="hx-hero${fin?' fin':''}">${sceneImg(fin?'trophy':sc.art,sc.home,sc.rain,sc.snow&&sc.art!=='snow')}<div class="hx-tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div><div class="hx-vs${on?' on':''}">${side(me,0,my)}<i>${on?on.s.score.join('–'):home?'VS':'AT'}</i>${side(t,o,t.dst)}</div></div>
+      ${acts(on?'Back to the game':nd?'Spin your defense':'Kick off')}
       <div class="hx-l">${A.map((p,k)=>pair(OSLOTS[k],p,B[k])).join('')}${pair('D/ST',my,t.dst,'Spin to see')}</div>
       <div class="hx-news"><span>B&amp;C News</span><b data-fit="11">${esc(hl)}</b></div>`; }
 
   /* the way on, from the Next page and from the waivers page: your claims, the defense, the kickoff */
-  const spin=()=>{ DR.i=5; DR.got[5]=null; screen('draft'); stageSpin(); };
+  const spin=()=>{ DR.i=5; DR.got[5]=null; screen('draft'); const k=packKept('D/ST'); if(!k) return stageSpin(); slotsHTML(); stageChoose('D/ST',LG.dpk.tier,k); };   /* (12-24) a pack already spun this week: the same cards */
   function go(){ const g=myGame();
     if(LG.phase==='done') return leaguePicker();   /* the season that's over stays until the next one's pack is opened */
+    if(midOf()) return kickoff();
     if(wireOpen()&&myBids().length) return waivers(true);
     if(g&&needD()) return spin();
     if(wireOpen()) runWaivers();

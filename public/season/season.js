@@ -12,26 +12,65 @@ let LG=null;
 const OSLOTS=['QB','RB','WR','WR','TE'];
 const pois=l=>{ let L=Math.exp(-l), k=0, p=1; do{ k++; p*=Math.random(); }while(p>L); return k-1; };
 const slim=p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,a:p.a,sk:p.sk,tm:p.tm,...(p.tag?{tag:p.tag}:{})});   /* his kind of player goes with him (12-11) */
-const save=()=>{ if(!LG) return; if(!LG.sid){ LG.sid=Date.now().toString(36)+Math.random().toString(36).slice(2,6); LG.started=LG.started||Date.now(); } LG.rev=(LG.rev||0)+1;
-  try{ localStorage.setItem(SEASON_KEY,JSON.stringify(LG)); }catch(e){} seasonCloudPut(); };
+/* (12-24) A GAME ONCE KICKED OFF IS PLAYED OUT, AND A PACK ONCE SPUN IS TAKEN. LG.mid is this week's game as it stands (v6-match.js, soloCk), LG.dpk this week's
+   defense pack as it was dealt: leaving comes back to both, so neither can be had again. Both belong to one week and go with it */
+const midKey=()=>LG.sid+'|'+LG.cur, midOf=()=>LG&&LG.mid&&LG.mid.key===midKey()&&LG.phase!=='done'&&!gamePlayed()?LG.mid:null;
+const weekly=pos=>pos==='D/ST'&&!!LG&&!QUICK&&!SETUP&&!RESPIN&&!(typeof PVP_BUILD!=='undefined'&&PVP_BUILD), packKept=pos=>weekly(pos)&&LG.dpk&&LG.dpk.key===midKey()?LG.dpk.opts:null;
+/* the week's pack comes out of the season and the week, not out of chance at that moment: every phone and tab deals the same tier and the same four */
+const packRnd=(pos,k)=>weekly(pos)&&LG.sid?seedRng(k+':'+midKey()):null;
+function packDealt(pos,tier){ if(!weekly(pos)||packKept(pos)) return; LG.dpk={key:midKey(),tier,opts:four(pos,tier)}; save(); }
+function packTaken(pos,d){ if(!weekly(pos)) return; LG.dstRound=LG.cur; LG.teams[0].dst=d; save(); }
+const save=()=>{ if(!LG) return; if(!LG.sid){ LG.sid=Date.now().toString(36)+Math.random().toString(36).slice(2,6); LG.started=LG.started||Math.max(Date.now(),((SC_SEEN&&SC_SEEN.started)||0)+1,scCleared()+1); } LG.rev=(LG.rev||0)+1;
+  scStore(); seasonCloudPut(); };
 const scKey=()=>typeof ACCT!=='undefined'&&ACCT&&typeof pvpPut==='function'?((typeof PVP_NS!=='undefined'&&PVP_NS==='pvptest')?'seasontest_':'season_')+ACCT:null;
 const SC_UP='gfl-season-up', SC_CLEAR='gfl-season-cleared';
-let SC_PULLED=false, SC_BUSY=false, SC_AGAIN=false;
+const scMark=l=>l.sid+'|'+l.cur+'|'+l.phase+'|'+(l.champ??'')+(l.mid?'|on '+l.mid.poss+(l.mid.pk&&l.mid.pk.t==='end'?'.':''):'');   /* (12-24) and in a game every time a drive of his ends and the ball changes hands, so another phone goes on from there and cannot start it over */
+let SC_PULLED=false, SC_BUSY=false, SC_AGAIN='';
+/* (12-24, Bryan: "you can leave a season game you're losing and play it again. - fix that") ONE SEASON, HOWEVER MANY PHONES AND TABS. The copy further on is the
+   season: of the same one the later week, then the one whose game is in the book, then the one with more saves; of two seasons the one started last. It is looked for when the page comes back to the front and when a game is started
+   or gone back to (one read), and nothing older is ever written over it, on the phone or in the cloud. A look that fails changes nothing: he plays on */
+const scBooked=l=>{ const R=(l.rounds||[])[l.cur], g=R&&R.games.find(g=>g.h===0||g.a===0); return !!(g&&g.s); }, scStep=l=>{ const o=l.lg||l; return l.step!=null&&!l.lg?l.step:(o.cur||0)*3+(scBooked(o)?1:0)+(o.phase==='done'?1:0); };
+const scAhead=(c,l)=>{ if(!c||!l) return false; if(!l.sid||l.sid!==c.sid) return (c.started||0)>(l.started||0); const a=scStep(c), b=scStep(l); return a!==b?a>b:(c.rev||0)>(l.rev||0); };
+let SC_HELD=null, SC_SEEN=null, SC_LOOKED=false, SC_AT=0, SC_LATE=false;
+/* two devices that went on with the same week's game without knowing of each other: the one that got to the cloud first stands, so a lost drive cannot be played
+   again on the other one. by: who wrote a copy; the base: the last cloud copy this device took or wrote, so its own way on from there is never taken for another's */
+const SC_DEV='gfl-season-dev', SC_BASE='gfl-season-base', scLine=c=>c.sid+'|'+c.by+'|'+c.rev, scOn=l=>scBooked(l)||!!(l.mid&&l.mid.key===l.sid+'|'+l.cur);
+const scDev=()=>{ try{ let d=localStorage.getItem(SC_DEV); if(!d) localStorage.setItem(SC_DEV,d=Math.random().toString(36).slice(2,8)); return d; }catch(e){ return ''; } };
+const scFork=(c,l)=>{ let b=''; try{ b=localStorage.getItem(SC_BASE)||''; }catch(e){} return !!c.by&&c.by!==scDev()&&c.sid===l.sid&&c.lg.cur===l.cur&&scOn(c.lg)&&scOn(l)&&b!==scLine(c); };
+const scCleared=()=>{ try{ return Number(localStorage.getItem(SC_CLEAR))||0; }catch(e){ return 0; } };
+const scLocal=()=>{ try{ return JSON.parse(SC_HELD||localStorage.getItem(SEASON_KEY)||'null'); }catch(e){ return null; } };
+/* a phone with no room left: the season without its game's play list, and if even that will not go in it is held in the page (it used to be lost without a word) */
+function scStore(){ const put=()=>{ try{ localStorage.setItem(SEASON_KEY,JSON.stringify(LG)); SC_HELD=null; return true; }catch(e){ return false; } }; if(put()) return; const first=!SC_HELD;
+  if(LG.mid&&LG.mid.story){ LG.mid.story=null; if(put()) return; } SC_HELD=JSON.stringify(LG); if(first&&typeof toastS==='function') toastS('No room left on this phone to save'); }
+const scLook=()=>{ if(LG&&!QUICK_ONLY&&Date.now()-SC_AT>5000) seasonCloudPull(); };
+/* the copy just taken goes on from where he is: off an old game, an old pack or an old page, and to the season as it stands. A quick game or head to head is left
+   alone; both read the season again on their way out */
+function scTaken(){ const on=($('.scr.on')||{}).id||'', m=MATCH.M; if(QUICK||SETUP||(typeof PVP_BUILD!=='undefined'&&PVP_BUILD)||(m&&m.pvp&&/^scr-(game|final)$/.test(on))) return;
+  if(m&&on==='scr-game') m.away=true; SC_LATE=false; RESPIN=null; DR.gen=(DR.gen||0)+1; clearInterval(DR.rain); const ok=resume(); if(!/^scr-(game|final|draft|hub)$/.test(on)) return;
+  if(typeof askOff==='function') askOff(); document.querySelectorAll('.hx-tray').forEach(x=>x.remove()); $('#ctrl').classList.remove('lock'); offField(); if(!ok) return setupScreen();
+  hub(on==='scr-hub'?HUBTAB:'next'); if(on==='scr-game'&&typeof toastS==='function') toastS('Played on somewhere else'); }
+addEventListener('storage',e=>{ if(e.key!==SEASON_KEY||!e.newValue||!LG) return; let l=null; try{ l=JSON.parse(e.newValue); }catch(x){} if(!scAhead(l,LG)) return; SC_HELD=null; if(scBooked(l)&&l.phase!=='done') SC_LATE=true; else scTaken(); });   /* another tab. A game just booked there: he is still looking at its final, so the week is not finished from here until he comes to this tab */
+const scCome=()=>{ if(!SC_LATE) return; SC_LATE=false; if(LG&&scAhead(scLocal(),LG)) scTaken(); }; ['focus','pointerdown'].forEach(k=>addEventListener(k,scCome,true));
 /* leaving the page sends anything not yet up (a lineup change, a waiver bid) */
-addEventListener('visibilitychange',()=>{ if(document.visibilityState!=='hidden'||!LG) return; let u=0; try{ u=Number(localStorage.getItem('gfl-season-uprev'))||0; }catch(e){} if((LG.rev||0)>u) seasonCloudPut(true); });
-async function seasonCloudPut(force){ const key=scKey(); if(!key||!LG) return; if(SC_BUSY){ SC_AGAIN=true; return; } const mark=LG.sid+'|'+LG.cur+'|'+LG.phase+'|'+(LG.champ??'');
-  let up=''; try{ up=localStorage.getItem(SC_UP)||''; }catch(e){} if(!force&&up===mark) return;
-  SC_BUSY=true; try{ await pvpPut(key,{v:1,at:Date.now(),sid:LG.sid,started:LG.started,rev:LG.rev,cur:LG.cur,phase:LG.phase,lg:LG,trophies:trophies()},'season'); try{ localStorage.setItem(SC_UP,mark); localStorage.setItem('gfl-season-uprev',String(LG.rev||0)); }catch(e){} }catch(e){} SC_BUSY=false; if(SC_AGAIN){ SC_AGAIN=false; seasonCloudPut(); } }
-async function seasonCloudPull(){ const key=scKey(); if(!key) return false; let c;
+addEventListener('visibilitychange',()=>{ if(!LG) return; if(document.visibilityState!=='hidden'){ scCome(); if(Date.now()-SC_AT>30000) scLook(); return; } MATCH.keep(); let u=0; try{ u=Number(localStorage.getItem('gfl-season-uprev'))||0; }catch(e){} if((LG.rev||0)>u) seasonCloudPut(true); });
+async function seasonCloudPut(force){ const key=scKey(); if(!key||!LG) return; if(SC_BUSY){ SC_AGAIN=force?'all':SC_AGAIN||'mark'; return; }
+  let up=''; try{ up=localStorage.getItem(SC_UP)||''; }catch(e){} if(!force&&up===scMark(LG)) return; { const l=scLocal(); if(l&&(l.sid!==LG.sid||l.rev!==LG.rev)) return; }   /* what is in hand is not the season any more (another tab, or a newer one that came in during a quick game) */
+  /* the write only lands on the copy last seen here; if somebody else has written since (or nothing was read yet), it is read first, and the one further on stays */
+  SC_BUSY=true; try{ for(let n=0;n<2&&LG;n++){ if(n||!SC_LOOKED){ SC_AT=Date.now(); const c=await pvpGet(key); SC_LOOKED=true; scTake(c); }
+      if(!LG||scAhead(SC_SEEN,LG)||(SC_SEEN&&SC_SEEN.sid===LG.sid&&SC_SEEN.rev===LG.rev&&SC_SEEN.step===scStep(LG))) break; const mark=scMark(LG), me={sid:LG.sid,started:LG.started,rev:LG.rev||0,step:scStep(LG),by:scDev()};
+      try{ await pvpPut(key,{v:1,at:Date.now(),...me,cur:LG.cur,phase:LG.phase,lg:LG,trophies:trophies()},'season',true); SC_SEEN=me; try{ localStorage.setItem(SC_UP,mark); localStorage.setItem('gfl-season-uprev',String(me.rev)); localStorage.setItem(SC_BASE,scLine(me)); }catch(e){} break; }
+      catch(e){ if(!e||e.message!=='stale') throw e; } } }catch(e){}
+  SC_BUSY=false; if(SC_AGAIN){ const all=SC_AGAIN==='all'; SC_AGAIN=''; seasonCloudPut(all); } }
+async function seasonCloudPull(){ const key=scKey(); if(!key) return false; let c; SC_AT=Date.now();
   try{ c=await pvpGet(key); }catch(e){ return false; }   /* unknown is not empty: a failed read changes nothing */
-  if(!c||!c.lg) return false; let changed=false, local=null; try{ local=JSON.parse(localStorage.getItem(SEASON_KEY)||'null'); }catch(e){}
-  let cleared=0; try{ cleared=Number(localStorage.getItem(SC_CLEAR))||0; }catch(e){}
-  const newer=!local?(c.started||0)>cleared:(local.sid&&local.sid===c.sid)?(c.rev||0)>(local.rev||0):(c.started||0)>(local.started||0);
-  if(newer){ try{ localStorage.setItem(SEASON_KEY,JSON.stringify(c.lg)); localStorage.setItem(SC_UP,c.sid+'|'+c.cur+'|'+c.phase+'|'+(c.lg.champ??'')); changed=true; }catch(e){} }
-  /* the trophy case is the two put together */
-  const T=trophies(), seen=new Set(T.map(t=>JSON.stringify(t))), add=(c.trophies||[]).filter(t=>!seen.has(JSON.stringify(t)));
+  SC_LOOKED=true; return scTake(c); }
+function scTake(c){ if(!c||!c.lg) return false; SC_SEEN={sid:c.sid,started:c.started,rev:c.rev||0,step:scStep(c)}; let changed=false; const local=scLocal();
+  const newer=local?scFork(c,local)||scAhead(c,local):(c.started||0)>scCleared();
+  if(newer){ const z=JSON.stringify(c.lg); try{ localStorage.setItem(SEASON_KEY,z); SC_HELD=null; }catch(e){ SC_HELD=z; } try{ localStorage.setItem(SC_UP,scMark(c.lg)); localStorage.setItem('gfl-season-uprev',String(c.rev||0)); localStorage.setItem(SC_BASE,scLine(c)); }catch(e){} changed=true; }
+  /* the trophy case is the two put together, one a season */
+  const T=trophies(), seen=new Set(T.flatMap(t=>[JSON.stringify(t),t.sid||''])), add=(c.trophies||[]).filter(t=>!seen.has(JSON.stringify(t))&&!(t.sid&&seen.has(t.sid)));
   if(add.length){ try{ localStorage.setItem(TROPHY_KEY,JSON.stringify([...T,...add].sort((a,b)=>(b.at||b.d||0)-(a.at||a.d||0)).slice(0,60))); changed=true; }catch(e){} }
-  if(changed) resume(); return changed; }
+  if(newer) scTaken(); return changed; }
 const youIdx=()=>0;
 
 /* EVERY TEAM THE GFL HAS HAD, once: names that are the same team written two ways ("The Teton Tinglers" and "Teton
@@ -73,7 +112,8 @@ const offR=t=>{ const L=gameLineup(t); return Math.round(L.reduce((s,p)=>s+p.r,0
   d.body.appendChild(p); const v=parseFloat(parent.getComputedStyle(p).paddingBottom)||0; p.remove(); document.documentElement.style.setProperty('--sab',v+'px'); }catch(e){} })();
 /* ═══ STAMINA AND INJURIES ═══
    Each player carries stamina from game to game (0 to 100). Hits wear it down; the lower it is, the likelier the next
-   hit hurts him. Between weeks everyone gets some back: a starter 30, a man on the bench 45. When a player is hurt, what
+   hit hurts him. Between weeks everyone gets some back (rested): most of what he is missing if he played, all of it if he
+   sat the week out. When a player is hurt, what
    it is and how long it keeps him out come from the pool below, big hits leaning to the worse ones. g: the games he'll
    miss after this one (99: the rest of the season). */
 const INJURIES=[{n:'Shaken up',w:[0,0],p:30},{n:'Bruised ribs',w:[0,1],p:12},{n:'Ankle sprain',w:[1,2],p:14},{n:'Hamstring strain',w:[1,3],p:12},
@@ -98,15 +138,19 @@ function gameLineup(t){ const L=[]; t.roster.forEach(p=>L.push(p.inj||onBye(p)?s
 function hurt(p,inj){ p.inj={n:inj.n,g:inj.w,fresh:1,wk:LG.rounds[LG.cur].label}; }
 /* a simulated game wears a team the same way: every carry, catch and sack is a hit, some of them big */
 function simWear(t,L,lineup,w){ lineup.forEach((p,k)=>{ if(!p||isBackup(p)) return; const l=L[k]||{}; let s=p.sta??100;
-    const hits=Math.round((k===0?(l.sk||0)+(l.car||0):(l.car||0)+(l.rec||0))*(w||1));
+    const hits=Math.round((k===0?(l.sk||0)+(l.car||0):(l.car||0)+(l.rec||0))*(w||1)), rb=k===1;   /* (12-24) a back is as tough here as on the field (the engine's wear) */
     for(let h=0;h<hits;h++){ const big=Math.random()<.14;
-      if(!p.inj&&Math.random()<(big?.018:.0065)*(1+3*Math.pow(1-s/100,1.5))) hurt(p,rollInjury(big));
-      s=Math.max(0,s-(big?9.5:2.9)*(.75+Math.random()*.5)); }
-    p.sta=Math.round(Math.max(0,s-8)); }); }
+      if(!p.inj&&Math.random()<(big?.018:.0065)*(1+3*Math.pow(1-s/100,1.5))*(rb?.8:1)) hurt(p,rollInjury(big));
+      s=Math.max(0,s-(big?6.7:2)*(.75+Math.random()*.5)*(rb?.55:1)); }
+    p.sta=Math.round(s); p.pl=1; }); }
+/* (12-24, user: "I think the staminia is an issue rn … their stamina runs out so quickly") WHAT A WEEK GIVES BACK. It was 30 for a starter whatever he had left, so a man used as a star is used lost more than that
+   every week and was empty by the third game. Now he gets 65% of what he is missing, never less than 30: a star starts his weeks near 87, a man who gets every ball near 75, and that is where they stay.
+   Whoever did not play (p.pl, not where he stands in the line-up) is fresh */
+const rested=p=>{ const s=p.sta??100; return p.pl?Math.min(100,Math.round(s+Math.max(30,.65*(100-s)))):100; };
 /* between weeks: stamina back, and the injured a week closer to returning */
-function recover(){ LG.teams.forEach(t=>{ const on=new Set(t.roster.map(keyOf));
+function recover(){ LG.teams.forEach(t=>{
   [...t.roster,...(t.bench||[])].forEach(p=>{ if(p.inj){ if(p.inj.fresh) delete p.inj.fresh; else if(p.inj.g<99) p.inj.g--; if(p.inj.g<=0&&!p.inj.fresh){ delete p.inj; p.sta=Math.max(p.sta??100,70); } }
-    p.sta=Math.min(100,Math.round((p.sta??100)+(on.has(keyOf(p))?30:45))); }); }); }
+    p.sta=rested(p); delete p.pl; }); }); }
 /* the CPU sets its own lineup: a healthy, better man on its bench starts */
 function cpuLineups(){ LG.teams.forEach((t,i)=>{ if(!i||!t.bench||!t.bench.length) return;
   t.roster.forEach((p,k)=>{ const b=t.bench.filter(q=>q.pos===p.pos&&!q.inj&&!onBye(q)).sort((a,c)=>c.r-a.r)[0]; if(b&&(p.inj||onBye(p)||b.r>p.r)){ t.roster[k]=b; t.bench.splice(t.bench.indexOf(b),1,p); } }); }); }
@@ -225,7 +269,7 @@ function advance(){ const R=LG.rounds[LG.cur];
   if(R.kind==='reg'&&LG.cur===LG.rounds.length-1){ LG.seeds=standings().map(x=>x.i); LG.alive=LG.seeds.slice(0,LG.po); LG.phase='po'; }
   if(LG.phase==='po'&&LG.alive.length===1){ LG.champ=LG.alive[0]; LG.phase='done'; recordTrophy(); save(); return; }
   if(LG.phase==='po'&&LG.cur===LG.rounds.length-1) playoffRound();
-  if(wireOpen()) runWaivers(); LG.cur++; LG.teams.forEach((t,i)=>{ if(i) t.dst=pickDST(); }); recover(); cpuLineups(); newWire(); save(); }
+  if(wireOpen()) runWaivers(); delete LG.mid; delete LG.dpk; LG.cur++; LG.teams.forEach((t,i)=>{ if(i) t.dst=pickDST(); }); recover(); cpuLineups(); newWire(); save(); }
 /* ONE RE-SPIN A WEEK, for everyone. Yours you take yourself from the hub; each other team takes its own here: it spins a
    new player at its weakest spot and keeps whichever of the two is better. The moves are listed with the week's results. */
 function cpuRespins(){ const used=new Set(LG.teams.flatMap(t=>[...t.roster,...(t.bench||[])].map(p=>p.id+'-'+p.season))); LG.moves=[];
@@ -277,18 +321,19 @@ function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement(
   const yes=$('#gm-yes'); if(yes) yes.onclick=()=>{ if(step==='leave'){ close(); return pvpLeaveNow(); } yes.disabled=true; yes.textContent='Forfeiting'; MATCH.forfeit().finally(close); }; }
 function leaveGame(){ if(LG&&!QUICK&&!(MATCH.M&&MATCH.M.pvp)&&MATCH.waits()) return leaveNow();   /* (12-24) a season game that has not kicked off yet: nothing to lose, so nothing is asked */
   if(MATCH.M&&MATCH.M.pvp){ if(MATCH.M.pvp.spec) return pvpLeaveNow(); return gameMenu(); }
-  ask({title:QUICK?'Leave this quick game?':'Leave this game?',img:askVs(ME,CPU),yes:'Leave',no:'Keep playing',danger:true},leaveNow); }
+  ask({title:QUICK?'Leave this quick game?':MATCH.busy()?'Leave mid-play? It counts against you':'Leave this game?',img:askVs(ME,CPU),yes:'Leave',no:'Keep playing',danger:true},leaveNow); }
+function offField(){ SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); }
 function leaveNow(){
-  SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift');
+  MATCH.keep(true); offField();
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }
 /* finish the round without you: every game left gets simulated */
 function simRound(){ const R=LG.rounds[LG.cur]; R.games.forEach(g=>{ if(!g.s) simGame(g,R.kind==='po'); }); advance(); }
 
 /* YOUR GAME. Kits: the home side in its home look, the visitors in theirs, unless they'd look alike. */
-function kickoff(){
-  const R=LG.rounds[LG.cur], g=myGame(R), home=g.h===0, them=LG.teams[home?g.a:g.h], me=LG.teams[0];
+function kickoff(){ scLook();
+  const R=LG.rounds[LG.cur], g=myGame(R), home=g.h===0, them=LG.teams[home?g.a:g.h], me=LG.teams[0], mid=midOf();
   me.dst=DR.got[5]; const myT=pvpTid(), [hk,ak]=dressTeams(home?me.col:them.col,home?them.col:me.col,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
-  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,arrive:arriveFor(R,g),event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
+  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',mid,lineup:mid?mid.s.lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,arrive:arriveFor(R,g),event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
 /* the final whistle: your line goes in the book, then the rest of the round */
 function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) return; const home=g.h===0, st=M.st, fum=M.ps.reduce((s,p)=>s+p.fum,0);
   const mine={pts:M.score[0],py:st.py,ry:st.ry,give:st.int+fum,sk:st.sk}, theirs={pts:M.score[1],py:M.opp.py||0,ry:M.opp.ry||0,give:M.dst.int+M.dst.fum,sk:M.dst.sk};
@@ -296,11 +341,11 @@ function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) ret
   if(M.ot) g.ot=1; record(g,home?mine:theirs,home?theirs:mine);
   M.ps.forEach((p,i)=>{ const L=LG.ps[i]; L.g++; Object.keys(p).forEach(k=>{ if(k!=='long') L[k]=(L[k]||0)+p[k]; }); });
   const oi=home?g.a:g.h, them=LG.teams[oi], O=M.opp, LU=M.lineup||LG.teams[0].roster, STn=GAME.stamina();
-  LU.forEach((p,i)=>{ if(p&&!isBackup(p)) p.sta=Math.round(STn[i]); });
+  LU.forEach((p,i)=>{ if(p&&!isBackup(p)){ p.sta=Math.round(STn[i]); p.pl=1; } }); (M.subLog||[]).forEach(x=>{ if(x.p&&!isBackup(x.p)) x.p.pl=1; });
   const LT=gameLineup(them), lt=linesFrom(LT,{py:O.py||0,ry:O.ry||0,tdP:O.tdP||0,tdR:O.tdR||0,ints:M.dst.int,fum:M.dst.fum,sk:M.dst.sk});
   addLines(0,M.ps,LU); (M.subLog||[]).forEach(x=>{ if(!isBackup(x.p)) addLines(0,[x.s],[x.p]); }); addLines(oi,lt,LT); simWear(them,lt,LT);
   addD(0,DR.got[5],{sk:M.dst.sk,ints:M.dst.int,fum:M.dst.fum,pts:M.score[1],py:O.py||0,ry:O.ry||0}); addD(oi,them.dst,{sk:st.sk,ints:st.int,fum,pts:M.score[0],py:st.py,ry:st.ry});
-  LG.dst.push({round:R.label,n:DR.got[5].n,season:DR.got[5].season,r:DR.got[5].r,sk:M.dst.sk,take:M.dst.int+M.dst.fum,pa:M.score[1],ya:M.opp.yds});
+  delete LG.mid; LG.dst.push({round:R.label,n:DR.got[5].n,season:DR.got[5].season,r:DR.got[5].r,sk:M.dst.sk,take:M.dst.int+M.dst.fum,pa:M.score[1],ya:M.opp.yds});
   save(); }
 function seasonContinue(){ simRound(); hub('next'); }
 /* (12-24) his game this week is in the book and the week has not moved on: he closed the app on the final screen. The rest of the round is played when he
@@ -590,9 +635,9 @@ function trophies(){ try{ return JSON.parse(localStorage.getItem(TROPHY_KEY)||'[
 const titles=()=>trophies().filter(t=>t.kind!=='res');
 /* every season you finish goes in (user 12-10, Seasons History): a title as it always did, any other finish as kind 'res',
    with where it ended: missed the playoffs (and the place), or the round you went out in and that game */
-function recordTrophy(){ if(LG.champ==null||LG.trophied) return; LG.trophied=1; const me=LG.teams[0], won=LG.champ===0;
+function recordTrophy(){ if(LG.champ==null||LG.trophied) return; LG.trophied=1; if(LG.sid&&trophies().some(t=>t.sid===LG.sid)) return; const me=LG.teams[0], won=LG.champ===0;
   const P=Object.values(LG.pl||{}).filter(p=>p.ti===0&&!isBackup(p)&&p.id).sort((a,b)=>shScore(b)-shScore(a)), m=P[0], fin=won?LG.rounds[LG.rounds.length-1]:null, g=fin&&myGame(fin), r=myRes(g);
-  const T={at:Date.now(),league:LG.name,teams:LG.teams.length,name:me.name,logo:me.logo,col:teamCol(me),rec:recTxt(me.st),pf:me.st.pf,pa:me.st.pa,
+  const T={sid:LG.sid,at:Date.now(),league:LG.name,teams:LG.teams.length,name:me.name,logo:me.logo,col:teamCol(me),rec:recTxt(me.st),pf:me.st.pf,pa:me.st.pa,
     final:r?{m:r.m,t:r.t,opp:LG.teams[g.h===0?g.a:g.h].name}:null,roster:me.roster.map(p=>({n:p.n,pos:p.pos,r:p.r,id:p.id,season:p.season,a:p.a})),
     mvp:m?{n:m.n,pos:m.pos,id:m.id,r:m.r,season:m.season,lines:shLines(m,m),g:m.g}:null,
     leaders:[['py','Pass'],['ry','Rush'],['recy','Rec']].map(([k,l])=>{ const b=P.slice().sort((x,y)=>(y[k]||0)-(x[k]||0))[0]; return b&&b[k]?{v:b[k],l:l+' yds',n:b.n}:null; }).filter(Boolean)};
@@ -798,9 +843,9 @@ let SETUP=null;
 async function afterDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpBuilt(); if(QUICK) return quickSetup(); if(SETUP){ const p=SETUP; SETUP=null; $('#kick').disabled=true; $('#kick').textContent='Building the league'; await newLeague(p); LG.dstRound=DR.got[5]?0:-1; save(); return hub('next'); }
   LG.dstRound=LG.cur; LG.teams[0].dst=DR.got[5]; save(); hub('next'); }
 const draftLabel=()=>typeof PVP_BUILD!=='undefined'&&PVP_BUILD?'Ready':SETUP&&!QUICK?'To the season':QUICK?'Game day':'Back to the hub';
-function newSeason(quiet){ try{ localStorage.removeItem(SEASON_KEY); localStorage.setItem(SC_CLEAR,String(Date.now())); localStorage.removeItem(SC_UP); }catch(e){} LG=null; DR.i=0; DR.got=[]; if(!quiet) leaguePicker(); }
+function newSeason(quiet){ const was=(LG||scLocal()||{}).started||0; try{ localStorage.removeItem(SEASON_KEY); localStorage.setItem(SC_CLEAR,String(Math.max(Date.now(),was))); localStorage.removeItem(SC_UP); }catch(e){} SC_HELD=null; LG=null; DR.i=0; DR.got=[]; if(!quiet) leaguePicker(); }
 /* back where you were: your five and this week's defense come back from the save */
-function resume(){ if(QUICK_ONLY){ LG=null; return false; } try{ LG=JSON.parse(localStorage.getItem(SEASON_KEY)||'null'); }catch(e){ LG=null; }
+function resume(){ if(QUICK_ONLY){ LG=null; return false; } LG=scLocal();
   if(!LG||LG.v!==1||!LG.teams) { LG=null; return false; }
   LG.teams.forEach(t=>{ if(t.faab==null) t.faab=100; t.bench=t.bench||[]; }); if(!LG.wire) LG.wire=[];
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])), fresh=p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; else delete p.tag; } };   /* and his overall and his kind of player (12-11), from the new ratings */

@@ -1,9 +1,12 @@
 /* ═══ GFL SEASONS: THE CROWD ═══ (12-23) The stadium knows whose house it is.
-   Two sides: the home stand, and one visiting block (a wedge in the far right corner, about one seat in nine of the whole
-   bowl). Each side has its own mood: calm, up (on their feet), hush (their own team needs quiet), roar, sunk. What is
+   Two sides, mixed through each other all round the field (12-24, user: "i dont like the angled divider between them, should
+   be more mixed in with pockets and more scattings of your fans if youre the away team"): the house, pockets of visitors of
+   every size with ragged edges, and visitors on their own or in twos and threes among the home people. A manager's fans
+   travel: about one seat in four when it is a manager who visits, one in eight for a computer team (FEW and pocket). Each side has its own mood: calm, up (on their feet), hush (their own team needs quiet), roar, sunk. What is
    good for one is bad for the other.
    HOW IT IS DRAWN. Every person is a small pixel figure on the players' own pixel. They are painted once, a row at a time,
-   into one picture per side (four rows of people, five poses, three interleaved groups to a row), a few rows a frame, and
+   into one picture per side (four rows of people, seven poses, three interleaved groups to a row and the ones who sit among
+   the other side), a few rows a frame, and
    after that a frame only copies rows: about a hundred copies for a full stand, nothing per seat. The groups of a row bob
    and jump out of step with each other, which is all the movement there is.
    Nothing here touches a play. The engine asks for: watch (once a frame), stand (the field view), kick (behind the kicker),
@@ -11,10 +14,10 @@
 const CROWD=(()=>{
 'use strict';
 /* ── sizes, in art pixels (one is one pixel of a player's sprite) ── */
-const SEATS=8, SP=11, AIS=11, SEC=SEATS*SP+AIS, NSEC=8, SW=SEC*NSEC, RP=11, SH=26, V=4, G=3, DEEP=34;
+const SEATS=8, SP=11, AIS=11, SEC=SEATS*SP+AIS, NSEC=8, SW=SEC*NSEC, RP=11, SH=26, V=4, G=4, MIX=3, DEEP=34;   /* the last group of a row are the ones who sit among the other side */
 /* every other row sits half a seat across from the one in front */
 const LEFT=v=>Math.round(AIS/2)+(v&1?2:-2);
-const SIT=0, STAND=1, UPA=2, UPB=3, SUNK=4, BSIT=5, BUP=6, NP=7;   /* the last two from behind: the stand behind the near end line, only ever the home side's */
+const SIT=0, STAND=1, UPA=2, UPB=3, SUNK=4, BSIT=5, BUP=6, NP=7;   /* the last two from behind: the stand behind the near end line */
 /* (12-24) what only a ritual asks for (v6-rites.js), the home side's too: a clap at the chest, one arm up, hands on heads, four fingers, every towel up (two of them, turn about), and standing with their backs to us. Painted when one of them is near, put away after it */
 const CLAP=7, ONE=8, HEAD=9, FOUR=10, TWA=11, TWB=12, BST=13, XP=14, ALT={[CLAP]:STAND,[ONE]:UPA,[HEAD]:SUNK,[FOUR]:UPA,[TWA]:UPA,[TWB]:UPB,[BST]:BSIT};
 const H01=(a,b,c)=>{ const v=Math.sin(a*12.9898+(b||0)*78.233+(c||0)*37.719)*43758.5453; return v-Math.floor(v); };
@@ -71,10 +74,16 @@ function dress(side,day,h1,h2,h3,h4){ const P={}, sk=SKIN[Math.floor(h2*SKIN.len
   else if(day.rain&&h2<.74){ head='hood'; const pc=day.event||h1<.5?side.c:h1<.8?'#C3CDD6':mixC(side.c,'#ffffff',.38), q=cloth(pc); P.S=P.A=P.Q=q[0]; P.s=q[1]; P.D=P.a=P.q=q[2]; P.N=P.S; P.poncho=true; }
   if(day.rain||day.snow) P.band=null; P.head=head; if(!day.rain&&!day.snow&&h4>.955){ P.paint=side.c; }
   return P; }
-/* ── one row, one pose, one of its three groups, painted into a picture ── */
+/* ── WHO SITS AMONG WHOM ── seat i of row v: 1 a visitor in the middle of the home people (alone, or two or three together), 2 a home fan who bought his seat in a visitors' pocket, 0 with his own */
+const FEW=[.03,.062], run3=(i,v,k,p)=>{ for(let j=0;j<3;j++){ const q=i-j; if(q>=0&&H01(q,v,k)<p&&(j===0||H01(q,v,k+1)<(j===1?.52:.2))) return true; } return false; };
+const among=(i,v,far)=>run3(i,v,91,FEW[far?1:0])?1:run3(i,v,95,.08)?2:0;
+/* the quiet ones sit in the shade, so whoever is loud is bright: painted into the picture, because the two sides are everywhere */
+const DARK={[SIT]:.15,[BSIT]:.15,[SUNK]:.42};
+const shadeAll=(buf,k)=>{ const m=1-k; for(let i=0;i<buf.length;i++){ const c=buf[i]; if(c) buf[i]=((255<<24)|(((c>>16&255)*m+15*k)<<16)|(((c>>8&255)*m+11*k)<<8)|((c&255)*m+9*k))>>>0; } };
+/* ── one row, one pose, one of its groups, painted into a picture ── */
 function paintRow(buf,oy,side,day,v,pose,g){ const put=(x,y,c)=>{ if(x>=0&&x<SW&&y>=0&&y<SH&&c) buf[(oy+y)*SW+x]=rgb(c); };
   const stamp=(rows,x0,y0,P)=>{ for(let y=0;y<rows.length;y++){ const r=rows[y]; for(let x=0;x<r.length;x++){ const k=r[x]; if(k!=='.') put(x0+x,y0+y,P[k]); } } };
-  for(let i=0;i<NSEC*SEATS;i++){ const h0=H01(i,v,side.n*7+1); if(Math.floor(H01(i,v,5)*G)%G!==g||h0<.05) continue;
+  for(let i=0;i<NSEC*SEATS;i++){ const h0=H01(i,v,side.n*7+1), mx=among(i,v,day.far); if(mx===1+side.n||h0<.05||(mx?MIX:Math.floor(H01(i,v,5)*MIX)%MIX)!==g) continue;
     const h1=H01(i,v,11+side.n), h2=H01(i,v,23+side.n), h3=H01(i,v,31+side.n), h4=H01(i,v,43+side.n), P=dress(side,day,h1,h2,h3,h4), cx=Math.floor(i/SEATS)*SEC+LEFT(v)+(i%SEATS)*SP-1;
     const back=pose===BSIT||pose===BUP||pose===BST, tows=pose===TWA||pose===TWB; let B=BODY[pose===BUP?UPA:pose===BSIT?SIT:pose]; if(pose===SUNK) B=h2<.5?B:h2<.8?SLUMP:FOLD; if(pose===UPB&&h4<.3) B=BODY[UPA]; if(pose===STAND&&h2<.12) B=BODY[SIT];
     const y0=SH-B.r.length-(pose===SIT||pose===SUNK?0:0), hd=HEADS[P.head], loud=pose===UPA||pose===UPB||pose===BUP||tows, hb=P.head==='bald'?P.F:P.head==='hood'?P.Q:P.head==='cap'||P.head==='knit'?P.C:P.H, Q=back?Object.assign({},P,{F:hb,e:hb,b:P.c,m:P.f}):loud?Object.assign({},P,{m:'#5a1d1a'}):P;
@@ -85,7 +94,8 @@ function paintRow(buf,oy,side,day,v,pose,g){ const put=(x,y,c)=>{ if(x>=0&&x<SW&
     if(P.poncho&&!loud&&pose!==ONE&&pose!==FOUR){ const by=y0+B.r.length-2; for(let x=1;x<11;x++) put(cx+x,by,x>8?P.D:P.S); }
     if(loud){ const tw=tows?.93:day.event?.62:.26, hx=B===BODY[UPA]?(h1<.5?1:9):5;
       if(h3<tw&&!day.rain){ const wh=pale(side.c)||!day.event&&h2<.5?'#F4F3EE':day.event&&day.white?'#F7F8FA':side.c, q=cloth(wh), up=pose!==UPB&&pose!==TWB; for(let y=0;y<5;y++) for(let x=0;x<4;x++) put(cx+hx+(up?(h1<.5?-1:0):-1)+x+(up?y>>1:-(y>>1)),y0-4+y,x===3||y===4?q[2]:q[0]); }
-      else if(h3>.955&&pose!==UPB&&!tows){ const q=cloth(side.t&&pale(side.c)?side.t:side.c), F={G:q[0],g:q[2]}; stamp(FOAM,cx+(h1<.5?-2:7),y0-6,F); } } } }
+      else if(h3>.955&&pose!==UPB&&!tows){ const q=cloth(side.t&&pale(side.c)?side.t:side.c), F={G:q[0],g:q[2]}; stamp(FOAM,cx+(h1<.5?-2:7),y0-6,F); } } }
+  if(DARK[pose]) shadeAll(buf,DARK[pose]); }
 
 /* ── signs and flags: a few to a stand, each its own small picture ── */
 const FONT={A:'.#./#.#/###/#.#/#.#',B:'##./#.#/##./#.#/##.',C:'.##/#../#../#../.##',D:'##./#.#/#.#/#.#/##.',E:'###/#../##./#../###',F:'###/#../##./#../#..',G:'.###/#.../#.##/#..#/.###',H:'#.#/#.#/###/#.#/#.#',I:'#/#/#/#/#',K:'#.#/#.#/##./#.#/#.#',L:'#../#../#../#../###',N:'#..#/##.#/#.##/#..#/#..#',O:'.##./#..#/#..#/#..#/.##.',R:'##./#.#/##./#.#/#.#',S:'.##/#../.#./..#/##.',T:'###/.#./.#./.#./.#.',U:'#..#/#..#/#..#/#..#/.##.',W:'#...#/#...#/#.#.#/#.#.#/.#.#.','!':'#/#/#/./#','1':'.#/##/.#/.#/.#','#':'.#.#./#####/.#.#./#####/.#.#.'};
@@ -106,15 +116,15 @@ function paintProps(side,day){ const c=cvs(256,64), x=pen(c), P={cv:c,sign:[],fl
 /* ── THE PICTURES: each side's people, one small picture to a row, pose and group, painted a few a frame and kept until the colours, the weather or the day change ── */
 let A=[null,null], NEXT=[null,null], SEATCV=null, SEATK='';
 const want=[null,null];
-function sideKey(n,c,t,day){ return n+c+t+(day.rain?'r':'')+(day.snow?'s':'')+(day.event?'e':'')+(day.white?'w':''); }
-function ask(n,c,t,day){ const key=sideKey(n,c,t,day); if(NEXT[n]&&NEXT[n].key===key) return; if(A[n]&&A[n].key===key&&A[n].done){ NEXT[n]=null; return; }
+function sideKey(n,c,t,day){ return n+c+t+(day.rain?'r':'')+(day.snow?'s':'')+(day.event?'e':'')+(day.white?'w':'')+(day.far?'f':''); }
+function ask(n,c,t,day){ const key=sideKey(n,c,t,day); if(NEXT[n]&&NEXT[n].key===key) return; if(A[n]&&A[n].key===key&&A[n].done){ NEXT[n]=null; return; } PK.clear();
   NEXT[n]={key,side:{n,c,t},day,st:[],at:0,props:null,done:false}; }
 const strip=(v,p,g)=>(p*V+v)*G+g;
-/* a slice of the painting: ms = how long it may take this frame. The poses that show first (sitting, standing) come first */
+/* a slice of the painting: ms = how long it may take this frame. The poses that show first (sitting, standing) come first, for both sides turn about: neither fills its seats before the other */
 const ORDER=[]; [SIT,STAND,UPA,UPB,SUNK,BSIT,BUP].forEach(p=>{ for(let v=0;v<V;v++) for(let g=0;g<G;g++) ORDER.push([v,p,g]); });
-function work(ms){ const t0=performance.now(); for(let n=0;n<2;n++){ const N=NEXT[n]; if(!N) continue;
-    while(N.at<ORDER.length){ const [v,p,g]=ORDER[N.at++]; if(n&&p>=BSIT) continue; const c=cvs(SW,SH), x=pen(c), im=x.createImageData(SW,SH); paintRow(new Uint32Array(im.data.buffer),0,N.side,N.day,v,p,g); x.putImageData(im,0,0); N.st[strip(v,p,g)]=c; if(!A[n]&&N.at>=V*G) A[n]=N; if(performance.now()-t0>ms) return; }
-    N.props=paintProps(N.side,N.day); N.done=true; A[n]=N; NEXT[n]=null; if(performance.now()-t0>ms) return; }
+function work(ms){ const t0=performance.now(); while(NEXT[0]||NEXT[1]){ const n=!NEXT[0]||NEXT[1]&&NEXT[1].at<NEXT[0].at?1:0, N=NEXT[n];
+    if(N.at<ORDER.length){ const [v,p,g]=ORDER[N.at++], c=cvs(SW,SH), x=pen(c), im=x.createImageData(SW,SH); paintRow(new Uint32Array(im.data.buffer),0,N.side,N.day,v,p,g); x.putImageData(im,0,0); N.st[strip(v,p,g)]=c; if(!A[n]&&N.at>=V*G){ A[n]=N; PK.clear(); } if(performance.now()-t0>ms) return; continue; }
+    N.props=paintProps(N.side,N.day); N.done=true; A[n]=N; NEXT[n]=null; PK.clear(); if(performance.now()-t0>ms) return; }
   more(t0,ms); }
 /* the home side's own extra poses (v6-rites.js says which): painted once the usual ones are done, the ones no longer asked for let go */
 let EX=[]; const V_G=V*G; function extra(L){ if(L.length===EX.length&&L.every(p=>EX.includes(p))) return; EX=L.slice(); const N=A[0]; if(N) for(let p=NP;p<XP;p++) if(!EX.includes(p)) for(let i=0;i<V_G;i++) N.st[p*V_G+i]=undefined; }
@@ -126,7 +136,7 @@ function seats(hc){ const key=hc; if(SEATCV&&SEATK===key) return SEATCV; SEATK=k
   for(let r=0;r<8;r++){ const y=r*RP; R(0,y,SW,RP,r%2?'#212428':'#24272c'); R(0,y+RP-1,SW,1,'#17191c');
     for(let i=0;i<NSEC;i++){ const sx=i*SEC; for(let k=0;k<SEATS;k++){ const a=sx+LEFT(7-r)+k*SP; R(a+1,y+2,8,6,st); R(a+1,y+2,8,1,sl); R(a+8,y+3,1,5,sd); R(a+1,y+7,8,2,sd); }
       [[sx,4],[sx+SEC-3,3]].forEach(([q,w])=>{ R(q,y,w,RP,'#383d45'); R(q,y,w,1,'#565c66'); R(q,y+5,w,1,'#4c525b'); R(q,y+4,w,1,'#262a2f'); R(q,y+10,w,1,'#262a2f'); }); } }
-  return c; }
+  R(0,0,SW,RP*8,'rgba(9,11,15,.15)'); return c; }
 
 /* ── THE TWO MOODS ── */
 const MOOD=[{m:'calm',t0:-99,was:'calm',end:0,k:0},{m:'calm',t0:-99,was:'calm',end:0,k:0}]; let seen=null, saidK=null, gone=0, homeRef=null, wasPhase='', stopAt=0;
@@ -160,15 +170,24 @@ const PO=[0,0,0]; let RT=false, BR=null; /* RT: a ritual has the home stand (v6-
 
 /* ── THE FIELD VIEW ── o = {ctx,W,H,K,SC,DPR,FC,SIDE,EL0,EL1,toS,wall} colours come from ask(). One stand behind each end line and one down
    each side, all rows of people facing the camera. Rows count from the wall up. */
-const wedge0=r=>SEC*4+LEFT(r&1)-1+Math.max(0,18-r)*SP;   /* where the visiting block starts on row r, from the strip's left end, on a seat's edge: a corner two blocks wide at the wall that widens going up, never past the middle. (It was half the stand: a touchdown at home on the right side of the end zone was scored in front of nothing but sulking visitors) */
+/* THE POCKETS. The whole bowl is laid out in fields of 15 seats by 8 rows; a field may hold one pocket of visitors, anywhere in it: a few friends, a busload, now and then a whole club of them. More of them
+   to the right, where their bench is, and never a straight edge: each row of a pocket starts and ends a seat or two from where the last one did. PR(r) gives a row's pockets as [first seat, seat after the last].
+   (It was one wedge in the far right corner with an angled edge) */
+const PW=15, PH=8, PK=new Map(), sx=(k,r)=>Math.floor(k/SEATS)*SEC+LEFT(r&1)+(((k%SEATS)+SEATS)%SEATS)*SP-1;
+function pocket(ci,cj,far){ const cx=(ci+.5)*PW, right=Math.max(0,Math.min(1,(cx-6)/52)); if(H01(ci,cj,101)>=(far?.74:.42)*(.62+.62*right)) return null; const z=H01(ci,cj,103), h=H01(ci,cj,107), big=far?.2:.1;
+  const w=z<.4?1.3+h*1.4:z<1-big?2.8+h*2.4:5.4+h*2.6, t=z<.4?.9+h*.9:z<1-big?1.6+h*1.5:3+h*1.6; return [(ci+.15+.7*H01(ci,cj,109))*PW,(cj+.15+.7*H01(ci,cj,113))*PH,w,t]; }
+function PR(r){ const far=!!(A[1]||NEXT[1]||{day:{}}).day.far, hit=PK.get(r); if(hit) return hit; const L=[], j0=Math.floor(r/PH);
+  for(let cj=j0-1;cj<=j0+1;cj++) for(let ci=-6;ci<11;ci++){ const p=pocket(ci,cj,far); if(!p) continue; const dy=(r+.5-p[1])/p[3]; if(Math.abs(dy)>=1) continue; const w=p[2]*Math.sqrt(1-dy*dy), a=Math.round(p[0]-w+H01(r,ci,127)*2.6-1.3), b=Math.round(p[0]+w+H01(r,ci,131)*2.6-1.3); if(b>a) L.push([a,b]); }
+  L.sort((x,y)=>x[0]-y[0]); const M=[]; for(const q of L){ const e=M[M.length-1]; if(e&&q[0]<=e[1]+1) e[1]=Math.max(e[1],q[1]); else M.push(q); } const out=M.map(q=>[sx(q[0],r),sx(q[1],r)]); PK.set(r,out); return out; }
 let FX=[];   /* this frame's lights, drawn by glow() once the night is on */
 const WAVE=38, WLEN=11; const waveAt=(now,r)=>{ const t=now%WAVE; return t<WLEN&&MOOD[0].m==='calm'&&now-MOOD[0].t0>2&&!still()?(t%(WLEN/2))*182-90+r*5:null; };
-function rows(ctx,o,x0,yb,s,r,parts,now){ /* one row of people: x0 the left end of the strip on the screen, yb the row's floor, s the size of an art pixel */
+function rows(ctx,o,x0,yb,s,r,parts,segs,now){ /* one row of people: x0 the left end of the strip on the screen, yb the row's floor, s the size of an art pixel. parts: whose seats; segs: the row itself, for the ones who sit among the other side */
   const q=((r%32)+32)%32, v=(q&1)+2*(((q>>1)+(q>>3))&1), off=(q*3+(q>>2)*5)%NSEC*SEC;
-  for(const [n,a,b] of parts){ const N=A[n]; if(!N||b<=a) continue; const wv=n||RT?null:waveAt(now,r);
-    if(wv!=null&&wv+60>a&&wv-60<b){ const c=[Math.max(a,Math.min(b,wv-55)),Math.max(a,Math.min(b,wv-26)),Math.max(a,Math.min(b,wv+26)),Math.max(a,Math.min(b,wv+55))].map(Math.round), lie=(u,w,p,l)=>{ for(let g=0;g<G;g++) copy(ctx,N,strip(v,p,g),off,u,w,x0,yb-(SH+l)*s,s,n,r,g); };
+  const all=[]; for(const [n,a,b] of parts) all.push([n,a,b,0,MIX]); for(const [a,b] of segs) all.push([0,a,b,MIX,G],[1,a,b,MIX,G]);
+  for(const [n,a,b,g0,g1] of all){ const N=A[n]; if(!N||b<=a) continue; const wv=n||RT?null:waveAt(now,r);
+    if(wv!=null&&wv+60>a&&wv-60<b){ const c=[Math.max(a,Math.min(b,wv-55)),Math.max(a,Math.min(b,wv-26)),Math.max(a,Math.min(b,wv+26)),Math.max(a,Math.min(b,wv+55))].map(Math.round), lie=(u,w,p,l)=>{ for(let g=g0;g<g1;g++) copy(ctx,N,strip(v,p,g),off,u,w,x0,yb-(SH+l)*s,s,n,r,g); };
       const bk=o.back===r; lie(a,c[0],bk?BSIT:SIT,0); lie(c[0],c[1],bk?BSIT:STAND,0); lie(c[1],c[2],bk?BUP:UPA,1); lie(c[2],c[3],bk?BSIT:STAND,0); lie(c[3],b,bk?BSIT:SIT,0); continue; }
-    for(let g=0;g<G;g++){ const [p0,l,dx]=doing(n,r,g,now), p=o.back===r?(p0===UPA||p0===UPB?BUP:p0===BST?BST:BSIT):p0; copy(ctx,N,strip(v,p,g),off,a,b,x0+dx*s,yb-(SH+l)*s,s,n,r,g); } } }
+    for(let g=g0;g<g1;g++){ const [p0,l,dx]=doing(n,r,g,now), p=o.back===r?(p0===UPA||p0===UPB?BUP:p0===BST?BST:BSIT):p0; copy(ctx,N,strip(v,p,g),off,a,b,x0+dx*s,yb-(SH+l)*s,s,n,r,g); } } }
 /* a row that is not level (a kick from a hash looks at the stand from an angle) goes up in level steps of about a pixel: LEAN how much for each pixel along, STEP how long a step is */
 let LEAN=0, STEP=1; const lean=u=>LEAN?LEAN*(Math.floor(u/STEP)+.5)*STEP:0, stepEnd=u=>LEAN?Math.max(1,Math.ceil((Math.floor(u/STEP)+1)*STEP-u)):SW;
 /* the strip repeats for ever, either way: a wide or a low window sees past its ends */
@@ -190,35 +209,35 @@ function lights(o,x0,yb,s,r,parts,now){ for(const [n,a,b] of parts){ const M=MOO
     for(let i=Math.floor(a/SEC);i*SEC<b;i++){ if(n===0&&gone>0&&H01(i+40,r,2)<gone*(.6+Math.max(0,r)*.075)) continue;
       if(quiet){ const h=H01(i,r,n+81); if(h<.5){ const x=i*SEC+LEFT(r&1)+Math.floor(h*16)*SP+3; if(x>a&&x<b) FX.push([0,x0+x*s,yb-6*s,s]); } }
       else { const f=now*6+H01(i,r,n+83)*50, k=Math.floor(f); if(H01(k,i+r*9,n+87)<.055){ const x=i*SEC+AIS+H01(k,r,i)*(SEC-AIS); if(x>a&&x<b) FX.push([1,x0+x*s,yb-14*s,s,f-k]); } } } } }
-/* which part of a row is whose. Rows count up from the far wall; below it (r<0) they run down both sides of the field, the visitors round the corner for a few of them, and join up again behind the near end line */
-const ROUND=9; function split(r,a,b,L){ if(r>=0){ const w=wedge0(r); return [[0,a,Math.min(b,w)],[1,Math.max(a,w),b]]; } if(r<=L.near) return [[0,a,b]]; return [[0,a,Math.min(b,L.xl)],[r>=-ROUND?1:0,Math.max(a,L.xr),b]]; }
-function stand(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,H,FC,toS}=o, now=o.now, s=o.SC, dp=o.DPR||1, snap=v=>Math.round(v*dp)/dp, rp=RP*s; FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
+/* a row, and which part of it is whose. Rows count up from the far wall; below it (r<0) they run down both sides of the field and join up again behind the near end line. The three front rows left of the posts are the house's own: that is where a man goes up after a touchdown at home (WALLX in v6-party.js) */
+const segsOf=(r,a,b,L)=>(r>=0||r<=L.near?[[a,b]]:[[a,Math.min(b,L.xl)],[Math.max(a,L.xr),b]]).filter(q=>q[1]>q[0]);
+function split(r,segs){ const P=[], R=PR(r), own=r>=0&&r<3?SW/2-24:-1e9; for(const [a,b] of segs){ let u=a; for(const q of R){ const x=Math.max(q[0],u,own), y=Math.min(q[1],b); if(y<=x) continue; if(x>u) P.push([0,u,x]); P.push([1,x,y]); u=y; } if(b>u) P.push([0,u,b]); } return P; }
+/* THE STAND IS KEPT AS ONE PICTURE, a little wider than the screen, and laid down again where the camera has gone. It is painted afresh after six times as long as it took: every frame on a quick phone, six to ten times
+   a second on a slow one, where the people cost more than the whole play (12-24) */
+const KM=16; let KEEP=null, KC=null;
+function stand(o){ const {W,H,FC,toS}=o, dp=o.DPR||1, t0=performance.now(), snap=v=>Math.round(v*dp)/dp, x=snap(toS(FC,0)[0]), y=snap(toS(0,o.EL1)[1]), key=[o.SC,o.K,dp,W,H,o.hc,o.edge,!!o.night,o.EL0-o.EL1].join(), k=KEEP;
+  if(!(k&&k.key===key&&Math.abs(x-k.x)<=KM&&Math.abs(y-k.y)<=KM&&t0-k.t<k.ms*6)){ const w=Math.ceil((W+KM*2)*dp), h=Math.ceil((H+KM*2)*dp); if(!KC||KC.width!==w||KC.height!==h){ KC=document.createElement('canvas'); KC.width=w; KC.height=h; }
+    const c=KC.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,w,h); c.setTransform(dp,0,0,dp,0,0); const on=draw(Object.assign({},o,{ctx:c,W:W+KM*2,H:H+KM*2,toS:(a,b)=>{ const q=toS(a,b); return [q[0]+KM,q[1]+KM]; }})), ms=performance.now()-t0;
+    KEEP={key,x,y,t:t0,ms:ms<1.2?0:Math.min(ms,26),on,fx:FX.map(f=>f.slice())}; }
+  const q=KEEP, dx=x-q.x-KM, dy=y-q.y-KM; FX.length=0; if(!q.on) return; const z=o.ctx; z.save(); z.imageSmoothingEnabled=false; z.drawImage(KC,dx,dy,KC.width/dp,KC.height/dp); z.restore(); for(const f of q.fx){ const e=f.slice(); e[1]+=dx; e[2]+=dy; FX.push(e); } }
+function draw(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,H,FC,toS}=o, now=o.now, s=o.SC, dp=o.DPR||1, snap=v=>Math.round(v*dp)/dp, rp=RP*s; FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
   const X0=snap(toS(FC,0)[0]-SW/2*s), base=snap(toS(0,o.EL1)[1]), foot=toS(0,o.EL0)[1], SC0=seats(o.hc), e=o.edge*o.K/s, L={xl:SW/2-e,xr:SW/2+e,near:Math.ceil((base-foot)/rp)*1-1};
   const a=Math.floor((0-X0)/s)-2, b=Math.ceil((W-X0)/s)+2, rTop=Math.min(DEEP,Math.ceil(base/rp)+1), rBot=Math.floor((base-H)/rp)-1;
   /* nothing but the field in the picture: nothing to draw */
-  if(b>a&&(rTop>=0||a<L.xl||b>L.xr||rBot<=L.near)){
+  const on=b>a&&(rTop>=0||a<L.xl||b>L.xr||rBot<=L.near); if(on){
     for(let r=rTop;r>=rBot;r-=8){ const n=Math.min(8,r-rBot+1); for(let u=a;u<b;){ const f=wrap(u), w=Math.min(b-u,SW-f); ctx.drawImage(SC0,f,(8-n)*RP,w,n*RP,X0+u*s,base-(r+1)*rp,w*s,n*rp); u+=w; } }
-    for(let r=rTop;r>=rBot;r--){ const yb=base-r*rp, P=split(r,a,b,L).filter(q=>q[2]>q[1]); if(!P.length) continue; o.back=r<=L.near?r:null; BR=r<=L.near?L.near-r:null; rows(ctx,o,X0,yb,s,r,P,now); props(ctx,o,X0,yb,s,r,P,now); lights(o,X0,yb,s,r,P,now); }
-    dim(ctx,o,X0,base,s,rTop,rBot,a,b,L,now); }
-  ctx.restore(); }
-/* the side that has gone quiet falls back into the shade, so the one that is loud is the bright one; the seats darken a little going up */
-const SHADE={calm:.13,hush:.2,up:0,roar:0,sunk:.46};
-const shade=(n,now)=>{ const M=MOOD[n]; return SHADE[M.was]+(SHADE[M.m]-SHADE[M.was])*Math.max(0,Math.min(1,(now-M.t0)/.5)); };
-function dim(ctx,o,x0,base,s,rTop,rBot,a,b,L,now){ const rp=RP*s;
-  for(let n=0;n<2;n++){ const k=shade(n,now); if(k<=.01) continue; ctx.fillStyle='rgba(9,11,15,'+k.toFixed(3)+')'; ctx.beginPath();
-    for(let r=rBot;r<=rTop;r++) for(const [m,u,v] of split(r,a,b,L)) if(m===n&&v>u) ctx.rect(x0+u*s,base-(r+1)*rp,(v-u)*s,rp); ctx.fill(); }
-  if(rTop>0){ const g=ctx.createLinearGradient(0,base,0,base-24*rp); g.addColorStop(0,'rgba(12,14,18,0)'); g.addColorStop(1,'rgba(12,14,18,.42)'); ctx.fillStyle=g; ctx.fillRect(0,0,o.W,base); } }
+    for(let r=rTop;r>=rBot;r--){ const yb=base-r*rp, Q=segsOf(r,a,b,L), P=split(r,Q); if(!P.length) continue; o.back=r<=L.near?r:null; BR=r<=L.near?L.near-r:null; rows(ctx,o,X0,yb,s,r,P,Q,now); props(ctx,o,X0,yb,s,r,P,now); lights(o,X0,yb,s,r,P,now); }
+    if(rTop>0){ const g=ctx.createLinearGradient(0,base,0,base-24*rp); g.addColorStop(0,'rgba(12,14,18,0)'); g.addColorStop(1,'rgba(12,14,18,.42)'); ctx.fillStyle=g; ctx.fillRect(0,0,W,base); } }   /* the seats darken a little going up */
+  ctx.restore(); return on; }
 /* ── BEHIND THE KICKER ── the far stand again, each row laid along the line it makes from there. o.at(x, r) gives where the floor of row r is at x yards: [x, y, pixels to a yard] */
-function kick(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,FC}=o, now=o.now, half=SW/2*36/W, SC0=seats(o.hc), T=[]; FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
+function kick(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,FC}=o, now=o.now, half=SW/2*36/W, SC0=seats(o.hc); FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
   for(let r=o.rows-1;r>=0;r--){ const p=o.at(FC-half,r), q=o.at(FC+half,r), m=o.at(FC,r); if(!p||!q||!m) continue; const a=(q[0]-p[0])/SW, b=(q[1]-p[1])/SW, d=m[2]*36/W; if(a<=0) continue;
-    const u0=Math.floor((-6-p[0])/a), u1=Math.ceil((W+6-p[0])/a); T.push([r,p,a,b,d,u0,u1]);
+    const u0=Math.floor((-6-p[0])/a), u1=Math.ceil((W+6-p[0])/a);
     ctx.save(); ctx.transform(a,0,0,d,p[0],p[1]); LEAN=b/d; STEP=Math.min(SW,Math.max(24,1.1/Math.max(1e-6,Math.abs(b))));
     for(let u=u0;u<u1;){ const f=wrap(u), w=Math.min(u1-u,SW-f,stepEnd(u)); ctx.drawImage(SC0,f,(r&1?6:7)*RP,w,RP,u,-RP+lean(u),w,RP); u+=w; }
-    const P=split(r,u0,u1,NOSIDE).filter(z=>z[2]>z[1]), n0=FX.length; rows(ctx,o,0,0,1,r,P,now); props(ctx,o,0,0,1,r,P,now); lights(o,0,0,1,r,P,now); LEAN=0; ctx.restore();
+    const Q=[[u0,u1]], P=split(r,Q), n0=FX.length; rows(ctx,o,0,0,1,r,P,Q,now); props(ctx,o,0,0,1,r,P,now); lights(o,0,0,1,r,P,now); LEAN=0; ctx.restore();
     for(let i=n0;i<FX.length;i++){ const f=FX[i], x=f[1], y=f[2]; f[1]=p[0]+a*x; f[2]=p[1]+b*x+d*y; f[3]=d; } }
-  for(let n=0;n<2;n++){ const k=shade(n,now); if(k<=.01) continue; ctx.fillStyle='rgba(9,11,15,'+k.toFixed(3)+')'; ctx.beginPath(); for(const [r,p,a,b,d,u0,u1] of T) for(const [m,u,v] of split(r,u0,u1,NOSIDE)) if(m===n&&v>u){ ctx.save(); ctx.transform(a,b,0,d,p[0],p[1]); ctx.rect(u,r===o.rows-1?-12:-16,v-u,16); ctx.restore(); } ctx.fill(); }
   ctx.restore(); glow(ctx); }
-const NOSIDE={xl:0,xr:SW,near:-99};
 /* after the night is laid over everything: phones and flashes are lights, so they go on top of it */
 function glow(ctx){ for(const f of FX){ if(!f[0]){ const [,x,y,s]=f; ctx.fillStyle='rgba(214,226,255,.16)'; ctx.fillRect(x-s*2,y-s*2,s*5,s*5); ctx.fillStyle='#E9EEFA'; ctx.fillRect(x,y,s*1.4,s*1.4); }
     else { const [,x,y,s,u]=f, k=Math.sin(u*Math.PI), L=s*(3+k*6), w=Math.max(1,s*1.2); ctx.fillStyle='rgba(255,255,255,'+(.35+.6*k).toFixed(2)+')'; ctx.fillRect(x-L,y-w/2,L*2,w); ctx.fillRect(x-w/2,y-L,w,L*2); ctx.fillRect(x-w*1.5,y-w*1.5,w*3,w*3); } } FX.length=0; if(typeof SIDEL!=='undefined') SIDEL.warm(ctx); }
@@ -264,6 +283,6 @@ function sideline(o){ const {ctx,W,H,FC,SIDE,toS,yd}=o, s=o.SC, now=o.now, dt=Ma
   if(seenR) run(1,'R'); else { post('lR',o.line??o.ball,9); post('bR',(o.line??o.ball)-10,9); post('mR',o.ball,9); }
   if(seenL) run(-1,'L'); else { post('lL',o.line??o.ball,9); post('mL',o.ball,9); }
   ctx.restore(); }
-function flush(){ CREW=null;  A=[null,null]; NEXT=[null,null]; SEATCV=null; }
-return {watch,stand,kick,glow,sideline,ask,work,flush,game,react:(n,s)=>react(n,s,performance.now()/1000),mood:()=>MOOD.map(M=>M.m),left:v=>{ if(v!=null) gone=v; return gone; },ready:()=>!!(A[0]&&A[1]&&!NEXT[0]&&!NEXT[1]),extra,has,POSE:{SIT,STAND,UPA,UPB,SUNK,CLAP,ONE,HEAD,FOUR,TWA,TWB,BST},quiet:(n,secs)=>{ set(n,'sunk',performance.now()/1000,secs); },_a:()=>A,_c:{SW,SH,V,NP,G,SEC}};
+function flush(){ CREW=null; KEEP=KC=null; PK.clear();  A=[null,null]; NEXT=[null,null]; SEATCV=null; }
+return {watch,stand,kick,glow,sideline,ask,work,flush,game,react:(n,s)=>react(n,s,performance.now()/1000),mood:()=>MOOD.map(M=>M.m),left:v=>{ if(v!=null) gone=v; return gone; },ready:()=>!!(A[0]&&A[1]&&!NEXT[0]&&!NEXT[1]),extra,has,POSE:{SIT,STAND,UPA,UPB,SUNK,CLAP,ONE,HEAD,FOUR,TWA,TWB,BST},quiet:(n,secs)=>{ set(n,'sunk',performance.now()/1000,secs); },_a:()=>A,_c:{SW,SH,V,NP,G,SEC},_who:{among,PR,split,segsOf,sx,paintRow}};
 })();

@@ -358,5 +358,8 @@ const STORY=(()=>{
   @media (prefers-reduced-motion:no-preference){ .sty-rp>i{animation:styBar .18s ease-out both;} @keyframes styBar{from{transform:scaleY(0);}} .sty-rp>i:first-child{transform-origin:top;} .sty-rp>i:nth-child(2){transform-origin:bottom;} }
   `;
 
-  return { hook, ot, big:bigGame, film, btn, again, rest, half, final, field, tapDrive, runout, get game(){ return G; }, _t:{after,otW,note,mine,auto,trim,pull,flush,tally,two,short,manIn,inFive,filmOf,canPlay,free,moment,reel,roll,reread,watch,chart,dots,top3,stash,unstash,drop} };
+  /* (12-24) the game so far without its films, for the season's save, and back again */
+  const keepG=()=>JSON.parse(JSON.stringify({pts:G.pts,plays:G.plays.map(p=>Object.assign({},p,{fid:undefined})),qs:G.qs,credit:G.credit,n:G.n,ot:G.ot,di:G.di})), backG=o=>{ if(!o) return; Object.assign(G,JSON.parse(JSON.stringify(o))); G.drv=M().drv; };
+
+  return { hook, keep:keepG, back:backG, ot, big:bigGame, film, btn, again, rest, half, final, field, tapDrive, runout, get game(){ return G; }, _t:{after,otW,note,mine,auto,trim,pull,flush,tally,two,short,manIn,inFive,filmOf,canPlay,free,moment,reel,roll,reread,watch,chart,dots,top3,stash,unstash,drop} };
 })();

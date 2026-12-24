@@ -108,7 +108,7 @@ const SND=(()=>{
   /* a hit you can hear upstairs: one sharp "ohh!" */
   function oh(v){ if(!live()||!want) return; const t=T(); if(t-lastOh<1.1) return; lastOh=t; log('ohh',v); crowd(vr('ohh',2),LVL.ohh*db(12*(v-1)),{p:rnd(-.35,.35),r:rnd(.96,1.05),w:.05}); }
   function boo(v){ const now=performance.now(); if(!live()||!want||now-lastBoo<45000) return; lastBoo=now; log('boo',v); crowd('boo',LVL.boo*v,{p:rnd(-.3,.3),r:rnd(.97,1.03),k:'down'}); if(R()<.7) crowd(vr('pipe',3),LVL.pipe*v,{w:rnd(.3,1.4),p:rnd(-.9,.9),k:'down'}); }
-  /* the few who came for the visitors, up in one corner */
+  /* the ones who came for the visitors, in their pockets round the ground */
   function pocket(v){ if(!live()||!want) return; log('pocket',v); crowd(v>.8?vr('big',2):vr('cheer',3),LVL.few*db(14*(v-1)),{p:side,lp:1500,w:.12}); }
   /* the two sounds that can last: a runner on his way (roar), a third down in a noisy house (wall). They are asked for again and again as long as
      they are needed, and stop by themselves when nobody asks */
@@ -212,7 +212,7 @@ const SND=(()=>{
     for(let i=0;i<n;i++){ const last=i===n-1, w=i*b; low(w); if(last){ for(let k=0;k<8;k++) tap(w+k*b/8,.3+.1*k); continue; } tap(w-.018*(i%2),i%2?1.15:.8); if(i%2){ tap(w+b*.5,.5); tap(w+b*.75,.45); } else { tom(w+b*.5,440); tom(w+b*.75,350); } }
     return me; }
   /* THE ENTRANCE (v6-story.js, v6-entry.js). lead: so many seconds in the dark first: at home the drum line, and the place drawing its breath; then they
-     come out and it is let go, with the song. In somebody else's house nobody plays for you: boos, and your own few up in the corner */
+     come out and it is let go, with the song. In somebody else's house nobody plays for you: boos, and your own from their pockets */
   function enter(home,name,lead){ if(!live()||!want) return; if(lead){ const c=crowd('roar',0,{k:'air',p:rnd(-.3,.3)}), t=T(); if(c){ c.g.gain.setValueAtTime(.02*LVL.roar,t); c.g.gain.linearRampToValueAtTime((home?.34:.24)*LVL.roar,t+lead); fade(c,home?.5:.2,lead); } if(home) drums(name,lead); return; }
     if(home){ cheer(1); play(name,6); } else { boo(1); pocket(.9); } }
   /* HALFTIME: two bars of drums and the home team's song, once */

@@ -463,10 +463,12 @@ function makeGame(){
   let STA=[100,100,100,100,100], STA_ON=true, HURT_ON=true;   /* stamina is off in every head-to-head game (tournaments 12-01, all h2h 12-09): no wear, no bars; no injuries in tournaments (user 12-07, from then on) or in any head-to-head game (user 12-18) */
   /* WEAR AND INJURY. Every time one of your five is brought down he loses stamina: a big hit most, a sling or a gang
      tackle more than a plain tackle, a shoestring trip least. And every hit carries a small chance he's hurt, which grows
-     as his stamina falls: about four times as likely when he's spent as when he's fresh. */
-  const WEAR={hit:11.5,sling:6.8,tackle:3.5,wrap:3.5,shoe:2.6,drag:2.6,truck:2.2,stiff:1.4}, HURT={hit:.02,sling:.011,tackle:.007,wrap:.0055,shoe:.0045,drag:.0045,truck:.003,stiff:.0018};
+     as his stamina falls: about four times as likely when he's spent as when he's fresh.
+     (12-24, user: "their stamina runs out so quickly") A hit takes three tenths less than it did, and only a hit takes anything: every play used to cost all five men .28, touched
+     or not, which was half a week's rest. What comes back between weeks is in v6-season.js (rested). */
+  const WEAR={hit:8,sling:4.8,tackle:2.45,wrap:2.45,shoe:1.8,drag:1.8,truck:1.5,stiff:1}, HURT={hit:.02,sling:.011,tackle:.007,wrap:.0055,shoe:.0045,drag:.0045,truck:.003,stiff:.0018};
   /* a back is built to take it: he wears 45% slower and gets hurt 20% less often than a receiver (user 12-05: 10% slower wore them out) */
-  function wear(c,kind,gang){ const i=c.ri, s0=STA_ON?STA[i]:100, tough=c.pos==='RB'; if(STA_ON) STA[i]=Math.max(0,s0-((WEAR[kind]||4)*(.75+Math.random()*.5)+(gang?2:0))*(tough?.55:1));
+  function wear(c,kind,gang){ const i=c.ri, s0=STA_ON?STA[i]:100, tough=c.pos==='RB'; if(STA_ON) STA[i]=Math.max(0,s0-((WEAR[kind]||4)*(.75+Math.random()*.5)+(gang?1.4:0))*(tough?.55:1));
     if(HURT_ON&&!S.injury&&Math.random()<(HURT[kind]||.004)*(1+3*Math.pow(1-s0/100,1.5))*(gang?1.3:1)*(tough?.8:1)){ S.injury={ri:i,big:kind==='hit'||kind==='sling'}; pop('Hurt','#D9325E',c); } }
   const S={phase:'pre',call:'slants',kind:'pass',hand:{pass:['slants','verts','mesh','smash'],run:['inside','outside','powerR','draw']},look:'cover2',t:0,P:[],ball:null,carrier:null,cam:{x:0,y:4},eng:[],cut:null,yd:25,down:1,togo:10,goal:75,fourth:false,on:false};
   /* THE FIELD KEEPS ITS HEIGHT (12-23): it runs to the bottom of the screen and is sized once. The plays lie over its lower
@@ -623,7 +625,7 @@ function makeGame(){
      press   a rusher in the QB's face throws him off twice as much, less the better he escapes (80% less at 99 escape)
      (covK, backers and DBs 15% faster in coverage until the catch, came out the same day on the user's word: "we should remove that
       added coverage speed increase"; the bot scored the same without it, 2.5 a drive against 2.7)
-     covAcc  backers and DBs covering someone turn and start half again as quick, until the catch (never a blitzer, spy or lineman)
+     covAcc  backers and DBs covering someone turn and start a quarter quicker (half again until 12-24), until the catch (never a blitzer, spy or lineman)
      covRead they read a receiver's break three times as fast
      zoneDy  underneath zones sit 2 yds shallower (not on the goal line or in prevent)
      zoneBreak a zone man reacts to the throw in 40% of the time
@@ -632,7 +634,13 @@ function makeGame(){
      cbCush  (user: "still seeing outside corners play off a lot and give up free catches", then "make it 40%") a corner with a
              deep zone lines up 40% closer (7 yds off to 4.2) and keeps 40% less cushion on a quick route; never on the goal line
              or in prevent */
-  const SCORE_SET={rushK:2,pressK:2,pressEsc:.8,covAcc:1.5,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1,cbCush:.6};
+  /* PASSING EASED (12-24, the user: "I just think its harder to complete passes in general"; for every player alike, not a tier): the league's real games
+     went from about 68% caught before 12-14 to about 55% since. Kept: the rush, the reads, the tighter zones, the closer corners. Eased: covAcc 1.5 to 1.25;
+     driveK, a man breaking on the ball gets no second burst on top of it (1.5 to 1); reachB, a receiver reaches 0.1 yd further (1.375 to 1.475, plus his Hands
+     as before); handsB, he holds on to a free ball a little more often (.9 plus Hands x .085 to .92 plus Hands x .065: 65 Hands 92 to 93%, 99 Hands 98.5% as before); a rusher in the QB's face throws him off less (pressK 2 to 1.6, pressEsc
+     .8 to .9: about the same help for every QB). Tried and left: an easier rush (rushK 1.6) did nothing for the catches, only fewer sacks.
+     Played like the league, 95% ranges: live against this, 172 games: caught 53.9 ±2.2 to 57.5 ±2.2, points a drive 2.92 ±.25 to 3.39 ±.26, picked 3.1 to 3.2, sacked 3.5 to 3.4; the best play 59.8 ±3.0 to 63.9 ±2.8 caught, 4.00 ±.41 to 4.08 ±.29 a drive. Quarterbacks by tier: Bronze 49 to 54, Silver 52 to 52, Gold 52 to 55, Legend 55 to 58 (each ±3 to 5) */
+  const SCORE_SET={rushK:2,pressK:1.6,pressEsc:.9,covAcc:1.25,covRead:3,zoneDy:2,zoneBreak:.4,hitWide:1,cbCush:.6};
   const KNOB=(k,d)=>typeof window!=='undefined'&&window.LAB&&LAB[k]!=null?LAB[k]:SCORE_SET[k]!=null?SCORE_SET[k]:d;
   /* NEW KINDS (see KINDS): 0 for a man without the skill and whenever that try-out is off, else how strong it is on a scale where 77 is nothing and 99 is 1 (a card's skill plays at kSkillV, 95). In the lab kXV gives it to everyone at that strength and kXS keeps it to one spot */
   const kN=(k,n=1)=>{ if(window.LAB) LAB[k]=(LAB[k]||0)+n; };
@@ -1524,7 +1532,7 @@ function makeGame(){
       /* the ball carrier bursts: he gets up to speed quicker than the men chasing him */
       if(p===carrier&&carrier!==QB){ const a0=p.acc; p.acc=a0*1.2*(p.burst&&t<p.burst?1.35:1); steer(p,tx,ty,dt,vmax); p.acc=a0; }
       else if(p.cutUntil&&t<p.cutUntil&&p.route){ const a0=p.acc; p.acc=a0*(p.cutK||1); steer(p,tx,ty,dt,vmax); p.acc=a0; }
-      else if(p.drive===t){ const a0=p.acc; p.acc=a0*1.5; steer(p,tx,ty,dt,vmax); p.acc=a0; }   /* (user 12-13) the drive: plants and goes, half again as quick to full speed. Replays of 233 real manager throws (40 each):
+      else if(p.drive===t){ const a0=p.acc; p.acc=a0*KNOB('driveK',1); steer(p,tx,ty,dt,vmax); p.acc=a0; }   /* (user 12-13) the drive: plants and goes, half again as quick to full speed (the extra quickness came out again 12-24, see SCORE_SET; the early break stays). Replays of 233 real manager throws (40 each):
          caught 63.7% -> 58.6%, the ball short of a man with his defender off in front 71.5% -> 61%, picks 1.0% -> 2.1%; a slower ball
          instead barely touched those (15% slower: 60.4%, the off-man throw unchanged; it took 50% slower to move it, 53% overall) */
       else steer(p,tx,ty,dt,vmax);
@@ -1688,16 +1696,26 @@ function makeGame(){
      THE VIEW (user 12-08: "looking right at them from where you are taking the field goal ... the top down field view
      wont work here"): for the whole kick the field is drawn from a camera up behind the kicker, turned toward the posts,
      with the same painted men on it, smaller the farther off they are, the stands behind the end zone and the posts ahead.
-     WIND (user 12-08): every game has its own, and it turns round with the teams each quarter. The bar is a red to green
-     gradient, green in the middle where a kick in still air is good, and it never moves (user: "green shouldn't always mean
-     good"): across the field the wind pushes the ball on its way, so you aim into it, off the green; in his face the kick
-     plays longer (the good window narrows), at his back shorter. The flags on top of the uprights show it, and so does the
-     meter's wind line. The ball slows as it gets to the posts, for the suspense. */
+     WIND (user 12-08): every game has its own, and it turns round with the teams each quarter. Across the field it pushes
+     the ball on its way, so he aims into it; in his face the kick plays longer (the good window narrows), at his back
+     shorter. The flags on top of the uprights show it, and so does the meter's wind line. The ball slows as it gets to the
+     posts, for the suspense.
+     THE GREEN IS WHERE IT'S GOOD (12-24, user: "the green zone in the field goal may be misleading, because i dont think
+     thats where youre always aiming right?"). It used to stay in the middle whatever the wind did; of the league's first 20
+     misses 14 were stopped where the bar looked good, and 32 good ones where it didn't. Now the band is the good window
+     itself, to the edge: the wind moves it and makes it wider or narrower.
+     THE NEEDLE RUNS BY ITSELF (12-24, user: "the accuracy bar on the field goal is laggy for some"). It was moved once a
+     frame, by the same loop that paints the stadium; on a slow phone that is 17 times a second. It is now an animation the
+     browser runs on its own (fgRun), the tap counts at the moment the finger landed and not when the page got round to it
+     (fgTap), and behind the meter the stands and the grass are painted again only as often as the phone can spare. */
   const fgZone=d=>clamp(.34-(d-18)*.0068,.085,.34)*(S.home&&(S.home.rain||S.home.snow)?.85:1), fgPer=d=>clamp(1.7-(d-18)*.012,1.05,1.7);
   /* (12-23, user: "was just on the 43 and didnt get an option to kick one") offered out to 65 yards, their 48. Up to 57 nothing changed; past that the good window goes on narrowing, a yard at a time */
   const FGMAX=65, fgFar=d=>d>57?1-(d-57)*.055:1;
   const fgWord=d=>{ const w=fgZone(d); return w>.22?'Easy':w>.15?'Fair':w>.1?'Hard':'Long shot'; };
-  function fgNeedle(K){ const u=((performance.now()-K.m0)/1000/K.per)%1; return u<.5?-1+u*4:3-u*4; }   /* a steady sweep, edge to edge and back */
+  function fgNeedle(K,at){ const u=(Math.max(0,(at==null?performance.now():at)-K.m0)/1000/K.per)%1; return u<.5?-1+u*4:3-u*4; }   /* a steady sweep, edge to edge and back */
+  /* the same sweep, run by the browser: it keeps moving while the page is busy painting. K.m0 is its clock as well as the meter's; a question on the screen (the loop) stops both */
+  function fgRun(K,n){ n.style.transform='translateX('+(50+fgNeedle(K)*50)+'%)'; if(!n.animate) return; K.an=n.animate([{transform:'translateX(0%)'},{transform:'translateX(100%)'},{transform:'translateX(0%)'}],{duration:K.per*1000,iterations:Infinity,easing:'linear'}); K.an.startTime=K.m0; }
+  function fgStop(K,at){ const n=document.getElementById('fgn'); if(K.an){ K.an.cancel(); K.an=null; } if(n) n.style.transform='translateX('+(50+(at==null?K.pos:at)*50)+'%)'; }
   /* the game's wind, set with the home side: calm to a gale, more of it in the rain and snow, from any direction */
   function windGen(h,rnd){ const R=rnd||Math.random, r=R(), wet=!!(h&&(h.rain||h.snow)), mph=r<(wet?.18:.36)?Math.round(R()*2):r<(wet?.58:.8)?4+Math.round(R()*8):12+Math.round(R()*(wet?14:9)); return {mph,a:R()*P2}; }   /* (12-11) rnd: a seeded roll, so both phones in a head-to-head game get the same wind */
   /* the wind on this kick, against the way he kicks it: x across (+ left to right), y along (+ at his back). The teams
@@ -1725,7 +1743,8 @@ function makeGame(){
     if(REC) recEnd();
     const wd=(rep&&rep.wind)||windNow(), de=clamp(d-wd.y*.35,18,72), x0=FC+BF, c=clamp(-wd.x*.018,-.5,.5);
     const K=S.kick={d,st:'meter',w:fgZone(de)*fgFar(d),w0:fgZone(d)*fgFar(d),c,wind:wd,per:fgPer(de),m0:performance.now(),x0,hold:S.QB,kicker:S.RB,conf:[],pat:pat||null};
-    const g=K.w0*50, pc=v=>clamp(v,0,100).toFixed(1)+'%', grad=`linear-gradient(90deg,#D9325E 0%,#D9325E ${pc(50-g*2.2)},#F0CE26 ${pc(50-g)},#4ade80 ${pc(50-g*.3)},#4ade80 ${pc(50+g*.3)},#F0CE26 ${pc(50+g)},#D9325E ${pc(50+g*2.2)},#D9325E 100%)`;
+    if(rep){ if(rep.c!=null) K.c=rep.c; if(rep.w!=null) K.w=rep.w; }
+    const g0=clamp(50+(K.c-K.w)*50,0,100).toFixed(2)+'%', g1=clamp(50+(K.c+K.w)*50,0,100).toFixed(2)+'%', grad=`linear-gradient(90deg,#7E1D37 0%,#D9325E ${g0},#4ade80 ${g0},#4ade80 ${g1},#D9325E ${g1},#7E1D37 100%)`;
     S.windTxt=windWords(wd); S.phase='kick'; S.ball.holder=null; S.ball.air=null; hint(''); fgSet(K);
     $('#acts').innerHTML=''; $('#calls').style.visibility='hidden';
     const wm=Math.hypot(wd.x,wd.y), wa=Math.atan2(wd.x,wd.y)*180/Math.PI;
@@ -1734,18 +1753,17 @@ function makeGame(){
     o.innerHTML='<div style="width:100%;max-width:420px;background:rgba(14,15,17,.9);border:1px solid var(--ln2,#2E2E2E);padding:10px 12px 10px;">'
       +'<div style="display:flex;justify-content:space-between;gap:8px;font:500 10.5px/1 var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--text3,#9a9a9a)"><span>'+((rep?rep.pat:pat)?'Extra point':'Field goal')+' · '+d+' yards</span><span id="fgw" style="color:#FDFEFC">'+(rep?'':'Tap to kick')+'</span></div>'
       +'<div style="position:relative;height:16px;margin-top:9px;background:#26282c;">'
-      +'<div style="position:absolute;inset:0;background:'+grad+';opacity:.9"></div>'
-      +'<div style="position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(0,0,0,.45)"></div>'
-      +'<div id="fgn" style="position:absolute;top:-3px;bottom:-3px;left:0;width:3px;margin-left:-1.5px;background:#FDFEFC;box-shadow:0 0 0 1px #111"></div></div>'
+      +'<div id="fgz" style="position:absolute;inset:0;background:'+grad+'"></div>'
+      +'<div style="position:absolute;inset:-5px -6px;overflow:hidden;pointer-events:none"><div id="fgn" style="position:absolute;top:2px;bottom:2px;left:6px;right:6px;will-change:transform"><div style="position:absolute;top:0;bottom:0;left:0;width:3px;margin-left:-1.5px;background:#FDFEFC;box-shadow:0 0 0 1px #111"></div></div></div></div>'
       +'<div id="fgwd" style="display:flex;align-items:center;gap:6px;margin-top:9px;font:700 13px/1 Inter,sans-serif;color:'+(wm>=10?'#F0CE26':'var(--text,#FDFEFC)')+'">'
       +(wm>=3?'<svg width="16" height="16" viewBox="0 0 10 10" style="flex:none;transform:rotate('+wa.toFixed(0)+'deg)"><path d="M5 0L9.2 5H6.2V10H3.8V5H.8Z" fill="currentColor"/></svg>':'')+'<span>'+(wm>=3?Math.round(wm):0)+' mph</span></div></div>';
     $('#fw').appendChild(o);
     /* (user 12-11: "you need to be able to see everything that your opponent does") a kick played back: the needle where they
        stopped it, a beat on the meter, then the kick as it went */
-    if(rep){ o.style.cursor='default'; Object.assign(K,{rep:true,pos:rep.pos,good:!!rep.good,st:'run',t1:performance.now()+650}); if(rep.c!=null) K.c=rep.c; if(rep.w!=null) K.w=rep.w; const n=document.getElementById('fgn'); if(n) n.style.left=(50+K.pos*50)+'%'; return; }
-    o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(); }); }
-  function fgTap(){ const K=S.kick; if(!K||K.st!=='meter') return; K.pos=fgNeedle(K); K.good=Math.abs(K.pos-K.c)<=K.w; K.st='run'; K.t1=performance.now();
-    const w=document.getElementById('fgw'); if(w) w.textContent=''; const n=document.getElementById('fgn'); if(n) n.style.left=(50+K.pos*50)+'%'; }
+    if(rep){ o.style.cursor='default'; Object.assign(K,{rep:true,pos:rep.pos,good:!!rep.good,st:'run',t1:performance.now()+650}); fgStop(K); return; }
+    fgRun(K,document.getElementById('fgn')); o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(e.timeStamp); }); }
+  function fgTap(at){ const K=S.kick; if(!K||K.st!=='meter') return; const now=performance.now(); K.pos=fgNeedle(K,at<=now&&now-at<800?at:now); K.good=Math.abs(K.pos-K.c)<=K.w; K.st='run'; K.t1=performance.now();
+    const w=document.getElementById('fgw'); if(w) w.textContent=''; fgStop(K); }
   /* after the snap: the line sets and holds, their front pushes and the two in the middle go up with their arms high, the
      men off the edges come hard for the holder */
   function fgRush(Kk,t){ const e=clamp(t/.35,0,1);
@@ -1756,7 +1774,7 @@ function makeGame(){
       if(y>4){ p.state=t>.25&&t<.95?'reach':'stance'; p.lift=t>.25&&t<.85?Math.sin(Math.PI*(t-.25)/.6)*18:0; return; }
       if(Math.abs(x-Kk.x0)>3){ const g=clamp(t/.7,0,1); p.x=x+(Kk.x0-x)*.22*g; p.y=y-1.8*g; p.state=g<1?'run':'stance'; p.ph=(p.ph||0)+.3; p.facing=x<Kk.x0?'downRight':'downLeft'; } }); }
   function runKick(rdt){ const Kk=S.kick; if(!Kk) return; const now=performance.now(); S.t+=rdt; stepParts(rdt);
-    if(Kk.st==='meter'){ const n=document.getElementById('fgn'); if(n) n.style.left=(50+fgNeedle(Kk)*50)+'%'; return; }
+    if(Kk.st==='meter'){ if(!Kk.an) fgStop(Kk,fgNeedle(Kk)); else if(Kk.an.playState==='paused') Kk.an.startTime=Kk.m0; return; }   /* no animations on this phone: once a frame, as before */
     const KK=Kk.kicker;
     if(Kk.st==='run'){ const a=clamp((now-Kk.t1)/380,0,1); KK.x=Kk.x0-1.7+1.4*a; KK.y=-9.7+2.4*a; KK.vx=a<1?3.4:0; KK.vy=a<1?6:0; KK.ph=(KK.ph||0)+rdt*14; KK.state='run'; KK.facing='upRight';
       fgRush(Kk,a*.38);
@@ -1801,7 +1819,10 @@ function makeGame(){
     ctx.stroke(); }
   function drawFG3(){ const Kk=S.kick, C=fg3Cam(Kk), h=S.home||{}, tm=h.time||'day', PAL=fieldPal(), EL1=S.goal+10, now=performance.now(), nowS=now/1000;
     const hc=houseC(), night=tm==='night';
-    const hy=C.cy-C.f*Math.tan(C.th), nearY=C.y+3, X0=C.x-60, X1=C.x+60;
+    const hy=C.cy-C.f*Math.tan(C.th), nearY=C.y+3, X0=C.x-60, X1=C.x+60, WL='rgba(240,243,238,.9)';
+    /* (12-24) until the ball is in the air the camera stands still, and most of the work is the stands and the grass: they are kept as they were last painted, and painted again only
+       after six times as long as that took. On a quick phone that is every frame, as ever */
+    const kept=Kk.st!=='fly', KB=Kk.back; if(kept&&KB&&KB.key===cv.width+'x'+cv.height+'x'+C.cy&&now-KB.at<KB.ms*6){ ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(KB.c,0,0); ctx.restore(); } else {
     /* the sky */
     const sk=GRD?GRD.sky():night?['#04060c','#0b1120','#18213a']:tm==='dusk'?['#2a1d44','#93506c','#ef9f68']:h.rain||h.snow?['#58636f','#848f9b','#a9b2bb']:['#3a7cc2','#75abe0','#cfe5f5'];
     const g=ctx.createLinearGradient(0,0,0,hy); g.addColorStop(0,sk[0]); g.addColorStop(.62,sk[1]); g.addColorStop(1,sk[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
@@ -1827,11 +1848,11 @@ function makeGame(){
     { const q=P3(C,FC,S.goal+5,0), a=P3(C,FC,S.goal+3.2,0), b=P3(C,FC,S.goal+6.8,0); if(q&&a&&b){ const name=String((h.event&&h.event.label)||h.name||'GFL').toUpperCase(); let fs=q[2]*3.6;
       ctx.save(); ctx.font='800 '+fs+'px Inter, sans-serif'; const tw=ctx.measureText(name).width, room=Math.min(q[2]*34,W*.92); if(tw>room){ fs*=room/tw; ctx.font='800 '+fs+'px Inter, sans-serif'; }
       ctx.translate(q[0],q[1]); ctx.scale(1,Math.max(.08,(a[1]-b[1])/(q[2]*3.6))); ctx.globalAlpha=.75; ctx.fillStyle='#F4F6F2'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(name,0,0); ctx.restore(); } }
-    const WL='rgba(240,243,238,.9)';
     for(let a=Math.ceil((S.yd+nearY)/5)*5;a<=S.yd+S.goal;a+=5) fgLine(C,FC-SIDE,FC+SIDE,a-S.yd,a-S.yd===S.goal?.3:.14,WL);
     for(let y=Math.ceil(nearY);y<S.goal;y++) [-1,1].forEach(sd=>fgLine(C,FC+sd*HASH-.35,FC+sd*HASH+.35,y,.1,'rgba(240,243,238,.7)'));
     fgLine(C,FC-SIDE-.6,FC+SIDE+.6,EL1+.3,.6,WL); [-1,1].forEach(sd=>{ const a=P3(C,FC+sd*(SIDE+.3),nearY,0), b=P3(C,FC+sd*(SIDE+.3),EL1,0); if(a&&b){ ctx.strokeStyle=WL; ctx.lineWidth=Math.max(1,b[2]*.6); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } });
     fgLine(C,FC-SIDE,FC+SIDE,0,.18,'rgba(76,158,255,.75)');   /* the line of scrimmage */
+    if(kept){ const B=Kk.back||(Kk.back={c:document.createElement('canvas')}), ms=performance.now()-now; if(ms>1.5||B.key){ if(B.c.width!==cv.width||B.c.height!==cv.height){ B.c.width=cv.width; B.c.height=cv.height; } const x=B.c.getContext('2d'); x.drawImage(cv,0,0); B.key=cv.width+'x'+cv.height+'x'+C.cy; B.at=now; B.ms=B.ms==null?ms:B.ms+(ms-B.ms)*.4; } } else Kk.back=null; }
     /* the ball: on the hold, then on its way, the wind bending it back */
     const F=Kk.F, bAt=v=>{ if(F.hit&&v>F.fe) return GRD.clank(F,v,EL1); const r=v/F.fe; return [Kk.x0+(F.at-F.drift-Kk.x0)*r+F.drift*r*r,-7+(F.land+7)*v,Math.max(.16,4*F.zpk*v*(1-v))]; };
     let B, u=0; if(Kk.st!=='fly') B=[Kk.x0,-7,.2]; else { u=Math.min(1,F.u||0); B=bAt(u); }
@@ -1858,7 +1879,7 @@ function makeGame(){
       drawPlayer(ctx,kitOf(p),p.num,q[0],q[1],face,st,fr,s,lift*s/1.2,p.si); });
     if(B[1]<=EL1) ball();
     /* good: the crowd's confetti */
-    if(said&&Kk.good&&!Kk.cf){ Kk.cf=1; const own=homeK()==='o', cs=crSides()[own?'h':'a'], cc=[cs[0],'#FDFEFC',mixC(cs[0],'#ffffff',.35)], x0=own?0:W*.62;   /* (12-23) in the colours of the side that likes it: all over at home, over their own corner on the road */
+    if(said&&Kk.good&&!Kk.cf){ Kk.cf=1; const own=homeK()==='o', cs=crSides()[own?'h':'a'], cc=[cs[0],'#FDFEFC',mixC(cs[0],'#ffffff',.35)], x0=own?0:W*.62;   /* (12-23) in the colours of the side that likes it: all over at home, on the side where most of them sit on the road */
       for(let i=0;i<(own?70:34);i++) Kk.conf.push({x:x0+Math.random()*(W-x0),y:-10-Math.random()*H*.3,vx:(Math.random()-.5)*40,vy:60+Math.random()*90,c:cc[i%3],s:2+Math.random()*2.5,ph:Math.random()*6}); }
     if(Kk.conf.length){ const dt=Math.min(.05,(now-(Kk.lastF||now))/1000); Kk.conf.forEach(c=>{ c.x+=c.vx*dt+(Kk.wind.x*.8)*dt; c.y+=c.vy*dt; c.ph+=dt*9; ctx.fillStyle=c.c; ctx.fillRect(c.x,c.y,c.s,Math.max(1,c.s*Math.abs(Math.sin(c.ph)))); }); }
     Kk.lastF=now;
@@ -2358,7 +2379,7 @@ function makeGame(){
     if(e.flex&&t>(e.scene?SCENE_END:.85)){ if(!e.cele){ e.cele=1; celebrateD(a); } a.state=a.celeState; a.facing='down'; a.fxd=false; }   /* the man who made it gets up and lets them know */
     if(t>2.4) S.fx=null; }
   /* a receiver's catch radius, and where he will be after a throw of this power gets to him */
-  const catchR=r=>1.375+A(r,HANDS[r.pos]??2)*.7;
+  const catchR=r=>KNOB('reachB',1.475)+A(r,HANDS[r.pos]??2)*.7;
   function routeAt(p,t){ const v=p.vmax; let left=Math.max(0,t-.05-(p.rdelay||0))*v, x=p.x0, y=p.y0, px=x, py=y; for(const [rx,ry] of p.route){ const tx=p.x0+rx, ty=p.y0+ry, seg=Math.hypot(tx-x,ty-y); if(left<=seg){ const f=left/seg, [qx,qy]=inb(x+(tx-x)*f,y+(ty-y)*f); return {x:qx,y:qy}; } left-=seg; px=x; py=y; x=tx; y=ty; } const [qx,qy]=p.settle?inb(x,y):routeTail(px,py,x,y,left); return {x:qx,y:qy}; }
   const ARMT=arm=>1.32-arm*.6+(arm-.5)*.6*(1-KNOB('armK',0.7));   /* (12-22, even ratings) how long the ball is in the air by his Arm: the same for a 77, the gap between a weak arm and a cannon 30% smaller */
   /* (12-22) A MAN WHO BLOCKS FIRST, THEN GOES (TE delay, Check release) runs behind his route's clock, and a throw led by the clock came down 3 to 5 yards past him.
@@ -2437,14 +2458,14 @@ function makeGame(){
     /* (try-out kEdge) leaning out over the sideline he reaches a ball up to a yard and a half further that way */
     const edK=off&&off[0].pos==='WR'?kU(off[0],'kEdge'):0, edS=edK?Math.sign(to.x-FC):0, edge=edK>0&&Math.abs(to.x-FC)>SIDE-2.2&&(to.x-off[0].x)*edS>0, edOd=edge?Math.hypot(Math.max(0,Math.abs(to.x-off[0].x)-edK*1.6),to.y-off[0].y):0;
     const od=off?(hip?Math.max(off[1],0.45):edge?Math.min(off[1],edOd):off[1]):99, dd=def?(hip?Math.min(def[1],0.35):def[1]):99;
-    const rh=off?A(off[0],HANDS[off[0].pos]??2):.5, R=1.375+rh*.7;   /* (12-11, user: "catch radius should only apply to hands") how far he can reach for it, 1.375 to 2.075 yds; his speed plays no part */
+    const rh=off?A(off[0],HANDS[off[0].pos]??2):.5, R=KNOB('reachB',1.475)+rh*.7;   /* (12-11, user: "catch radius should only apply to hands") how far he can reach for it, 1.475 to 2.175 yds; his speed plays no part */
     /* THE BALL COMES DOWN: one roll between the receiver and the nearest defender, by who is nearer the spot and who is
-       better at the ball, not who got there first. The receiver can reach 1.375-2.075 yds (his hands), a defender 1-1.35 (his
+       better at the ball, not who got there first. The receiver can reach 1.475-2.175 yds (his hands), a defender 1.25-1.6 (his
        ball hawk). Both in reach is a jump ball: at the same spot two 99s give the receiver about 55%, the defender a pick
        about 13%, the rest knocked away. Each yard nearer the spot is worth a lot. */
     const d=def&&def[0], hw=d?Df(d,hawkOf(d)):0, Rd=1.25+hw*.35,   /* (user 12-13) reach 1.25 + hawk (was 1.0): a man a step off contests it */ rIn=!!off&&od<=R+.3, dIn=!!d&&dd<=Rd, dd2=defs[1]&&defs[1][0], hw2=dd2?Df(dd2,hawkOf(dd2)):0;
     if(!rIn&&!dIn) return end('Incomplete','Nobody near it.','inc',0,to);
-    const r=off?off[0]:null, hands=r?(.9+A(r,HANDS[r.pos]??2)*.085)*(S.home&&S.home.rain?.965:1):0, ct=r?(/* a tight end wins a ball in traffic with his Hands, half as much as they count when he is alone (teTraf): in full they were worth more than his other three together. (12-24, Bryan: good tight ends win more of them again) Over 77 they count for more (teTop), so the best hands win a lob the way the best receiver does; under 77 nothing changes, or the ones with poor hands would lose more */ r.pos==='TE'&&TE_AFTER?.5+(A(r,1)-.5)*(A(r,1)>.5?KNOB('teTop',.6):KNOB('teTraf',.5)):CONT[r.pos]!=null?A(r,CONT[r.pos]):r.pos==='RB'&&r.a?RB_JUMP:rh):0,   /* (12-10) no back wins a jump ball: every one plays it like a 60 */ dbl=dIn&&d2<1.6;
+    const r=off?off[0]:null, hands=r?(KNOB('handsB',.92)+A(r,HANDS[r.pos]??2)*.065)*(S.home&&S.home.rain?.965:1):0, ct=r?(/* a tight end wins a ball in traffic with his Hands, half as much as they count when he is alone (teTraf): in full they were worth more than his other three together. (12-24, Bryan: good tight ends win more of them again) Over 77 they count for more (teTop), so the best hands win a lob the way the best receiver does; under 77 nothing changes, or the ones with poor hands would lose more */ r.pos==='TE'&&TE_AFTER?.5+(A(r,1)-.5)*(A(r,1)>.5?KNOB('teTop',.6):KNOB('teTraf',.5)):CONT[r.pos]!=null?A(r,CONT[r.pos]):r.pos==='RB'&&r.a?RB_JUMP:rh):0,   /* (12-10) no back wins a jump ball: every one plays it like a 60 */ dbl=dIn&&d2<1.6;
     /* (12-11, user: contested was "half priced") A WR's or TE's contested skill owns every ball a defender can reach: it
        wins the jump ball and holds on through the hit; hands own the open ones, the reach and the drops (Madden's catch in
        traffic and spectacular catch in one). A bullet into coverage is taken at the chest, a hands catch. A lob is a true
@@ -2463,7 +2484,7 @@ function makeGame(){
     /* (12-23) A BACK PUTS HIS BODY BETWEEN THE BALL AND THE MAN: on a throw under ten yards both can reach, a back over 77 Receiving wins more of them, by how much better his hands are than the man
        is at the ball (rbBody at 99 on an 86). Nothing against an equal, never against two, and not on a ball down the field: no back wins a jump ball (12-10) */
     const bodyRB=r&&r.pos==='RB'&&r.a&&d&&!dbl&&to.y<10?KNOB('rbBody',1)*clamp((rh-.5)*2,0,1)*clamp((rh-hw)/.25,0,1):0;
-    const w=!dIn?1:!rIn?0:1/(1+Math.exp(-(.24+bodyUp+bodyRB+3*(dd-od)+(dbl&&KNOB('dblOld',1)?(hasC&&lob?1.6:1.2):jK)*(csW-hw)-(dbl?2.25+.5*hw2:0))));
+    const w=!dIn?1:!rIn?0:1/(1+Math.exp(-(KNOB('jumpB',.24)+bodyUp+bodyRB+3*(dd-od)+(dbl&&KNOB('dblOld',1)?(hasC&&lob?1.6:1.2):jK)*(csW-hw)-(dbl?2.25+.5*hw2:0))));
     const hkB=dIn&&kStyle()==='hawks'&&(d.pos==='CB'||d.pos==='S');   /* (try-out kChar) ball hawks go for the ball, not the man: more of them are picked, and one caught in front of him leaves him on the grass */
     const hwP=dbl?Math.max(hw,hw2):hw, pickP=dIn?.4*(1-w)*((rIn?.08+.22*hwP:.2+.35*hwP)+(dbl?.1:0))*(1-.3*dd/Rd)*(S.home&&S.home.rain?.8:1)*(d.role==='zone'&&to.y<10?.5:1)*(hkB?KNOB('hkPick',1.5):1):0;   /* an underneath man jumping a short throw mostly knocks it down */   /* in the rain a defender holds on less, too: more of them are knocked away */
     const contested=dIn, diving=rIn&&od>R*.8, reach=od>R*.8?.6:clamp(1-(od/R)**2*.6,.6,1);
@@ -2571,7 +2592,7 @@ function makeGame(){
     /* (12-23) the big letters say touchdown: the bar and the card say who, and from how far */
     const tw=kind==='td'&&!tryFor2()?S.carrier||S.ball.holder:null, line=tw?(tw.name?(typeof lastN==='function'&&!/^Backup /.test(tw.name)?lastN(tw.name):tw.name):'#'+tw.num)+', '+yards+(yards===1?' yard':' yards'):null;
     S.result={head,body,kind,yards,line,at:at?{x:at.x,y:at.y}:null,injury:S.injury||null};
-    if(kind==='gain'||kind==='loss'){ const c=S.carrier||(S.ball.holder&&S.ball.holder.side==='o'?S.ball.holder:S.QB); if(c) S.nextBF=clamp(c.x-FC,-HASH,HASH); } if(STA_ON) STA=STA.map(v=>Math.max(0,v-.28));
+    if(kind==='gain'||kind==='loss'){ const c=S.carrier||(S.ball.holder&&S.ball.holder.side==='o'?S.ball.holder:S.QB); if(c) S.nextBF=clamp(c.x-FC,-HASH,HASH); }
     if(kind==='td') S.flashT=S.t;   /* the cameras go off */
     if(kind==='td'){ const sc=S.carrier||S.ball.holder; if(sc&&!sc.fxd&&sc.state!=='dive'){ S.cele=null; const k=tdPick(); if(k==='highFive') S.cele=k;
         /* (12-08) a man still finishing his catch (the end-zone fall above all) celebrates once he has finished it */
@@ -2652,9 +2673,10 @@ function makeGame(){
     if(FP&&FP.them){ if(S.phase==='done'&&!FP.crd&&S.result){ FP.crd=1; const r=S.result; if(/^Field goal good/.test(r.head)) crNote(1,4.5); else if(r.head==='No good') crNote(0,4.5); else crPlay(r.kind,r.yards,r.head); } }   /* their drive in a solo game: made here, so it says how it came out itself */
     else if(FP&&S.phase==='done'&&!FP.crd){ FP.crd=1; const f0=FP.F.fr[0].s, h=f0&&'cr' in f0?'':String(FP.F.res||''); if(/>\s*Touchdown/i.test(h)) crNote(1,7); else if(/>\s*(Intercepted|Fumble|Strip sack|Sacked|Safety)/i.test(h)) crNote(0,5); }
     if(!FP&&S.cr&&(S.phase==='pre'||S.phase==='regroup'||S.phase==='motion'||S.phase==='live')) S.cr=null; CROWD.game(S.home); const g=typeof MATCH!=='undefined'&&MATCH&&MATCH.crowd?MATCH.crowd(((S.home&&S.home.k)||'o')==='o'):null;
-    if(S.on) CROWD.watch({S,cut,home:(homeK()==='o')!==!!(FP&&FP.them),dd:FP&&FP.F.m&&FP.F.m.dd,late:!!(g&&g.late),left:g?g.left:0,now:performance.now()/1000}); if(S.on&&typeof RITES!=='undefined') RITES.tick({S,cut,hb:(homeK()==='o')!==!!(FP&&FP.them),film:!!FP,dd:FP&&FP.F.m&&FP.F.m.dd,col:crSides().h,img:S.home&&S.home.img,FC}); CROWD.work(1.2); if(typeof CAST!=='undefined'&&(FP||S.phase!=='live')){ const tm=document.getElementById('tms'); if(tm&&tm.classList.contains('show')) CAST.work(7); else if(CAN=!CAN) CAST.work(1.5); } }   /* (12-23) quicker while the matchup covers the field and nothing moves */   /* one of them every other frame, never while you play one (a film is only watched: their drive can be the first thing on the screen, and nobody was there) */
-  function crSides(){ const h=S.home||{}, hk=homeK(), HK=KIT[hk], AK=KIT[hk==='o'?'d':'o'], sg=[h,!!h.event,!!h.rain,!!h.snow,HK,AK]; if(CRC&&CRC.sg.every((v,i)=>v===sg[i])) return CRC;
-    const all=k=>k?[k.jersey&&k.jersey[1],k.helmet&&k.helmet[1],k.pants&&k.pants[1],k.sock&&k.sock[1],k.num,k.stripe].filter(c=>/^#[0-9a-f]{6}$/i.test(String(c||''))):[], hc=houseC(), day={rain:!!h.rain,snow:!!h.snow,event:!!h.event,white:!!h.event&&lumC(hc)<.34};
+    if(S.on) CROWD.watch({S,cut,home:(homeK()==='o')!==!!(FP&&FP.them),dd:FP&&FP.F.m&&FP.F.m.dd,late:!!(g&&g.late),left:g?g.left:0,now:performance.now()/1000}); if(S.on&&typeof RITES!=='undefined') RITES.tick({S,cut,hb:(homeK()==='o')!==!!(FP&&FP.them),film:!!FP,dd:FP&&FP.F.m&&FP.F.m.dd,col:crSides().h,img:S.home&&S.home.img,FC}); const tm=document.getElementById('tms'), under=!!tm&&tm.classList.contains('show'); CROWD.work(under?10:1.2);   /* (12-24) while the matchup covers the field the stands change into this game's colours two or three times as fast */
+    if(typeof CAST!=='undefined'&&(FP||S.phase!=='live')){ if(under) CAST.work(7); else if(CAN=!CAN) CAST.work(1.5); } }   /* (12-23) quicker while the matchup covers the field and nothing moves */   /* one of them every other frame, never while you play one (a film is only watched: their drive can be the first thing on the screen, and nobody was there) */
+  function crSides(){ const h=S.home||{}, hk=homeK(), HK=KIT[hk], AK=KIT[hk==='o'?'d':'o'], far=h.k==='d'||!!(typeof MATCH!=='undefined'&&MATCH&&MATCH.M&&MATCH.M.pvp), sg=[h,!!h.event,!!h.rain,!!h.snow,HK,AK,far];   /* far: it is a manager who visits, you or the friend you play, and his fans came along */ if(CRC&&CRC.sg.every((v,i)=>v===sg[i])) return CRC;
+    const all=k=>k?[k.jersey&&k.jersey[1],k.helmet&&k.helmet[1],k.pants&&k.pants[1],k.sock&&k.sock[1],k.num,k.stripe].filter(c=>/^#[0-9a-f]{6}$/i.test(String(c||''))):[], hc=houseC(), day={rain:!!h.rain,snow:!!h.snow,event:!!h.event,white:!!h.event&&lumC(hc)<.34,far};
     const hw=day.white?'#ECEEF1':hc, ht=day.white?hc:all(HK).find(c=>distC(c,hc)>95)||'#F4F3EE';
     /* the visitors wear their own colour, or white if that is too close to what the house has on (or their other colour, when the house is all in white) */
     const ah=all(AK), own=ah.filter(c=>lumC(c)<=.72), ac=own.find(c=>distC(c,hw)>=110)||(distC('#ECEEF1',hw)>=110?'#ECEEF1':own[0]||'#2b3038'), at=ah.find(c=>distC(c,ac)>95)||(lumC(ac)>.72?own[0]||'#2b3038':'#F4F3EE');
@@ -3101,7 +3123,7 @@ function makeGame(){
   const camTop=()=>K&&H?Math.max(4,(HV*.29-34)/K):99;
   function loop(now){ const ms=now-last||0, rdt=Math.min(.04,ms/1000); last=now; if(S.on){ fit(); if(LVB&&LVB._h&&!(S.phase==='live'&&S.ball&&S.ball.holder===S.QB&&!S.runCall)) corner(''); }
     /* (12-23) a question is up (v6-menus.js ask): everything on the field holds still under it, a kick's needle too */
-    if(S.on&&typeof ASK_UP!=='undefined'&&ASK_UP){ const Kk=S.kick; if(Kk){ Kk.m0+=ms; if(Kk.t1) Kk.t1+=ms; if(Kk.t2) Kk.t2+=ms; } try{ show(); if(typeof SND!=='undefined') SND.idle(rdt); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; }   /* the stands' noise goes on dying away meanwhile */
+    if(S.on&&typeof ASK_UP!=='undefined'&&ASK_UP){ const Kk=S.kick; if(Kk){ Kk.m0+=ms; if(Kk.an&&Kk.an.playState==='running') Kk.an.pause(); if(Kk.t1) Kk.t1+=ms; if(Kk.t2) Kk.t2+=ms; } try{ show(); if(typeof SND!=='undefined') SND.idle(rdt); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; }   /* the stands' noise goes on dying away meanwhile */
     /* (12-23) the picture stops for a beat on a big hit: nothing moves on, not even the film */
     if(S.on&&!S.kick&&!S.hold&&performance.now()<FEEL.until){ FEEL.tr=Math.max(0,FEEL.tr-.9*rdt); try{ show(); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; } FEEL.tr=Math.max(0,FEEL.tr-1.9*rdt);
     if(S.on&&S.P&&S.P.length&&!FP) frame(rdt);
@@ -3347,6 +3369,14 @@ function makeGame(){
   function callKind(k){ if(S.kind===k) return; S.kind=k; if(S.phase==='done'){ buttons(); return; } S.call=S.hand[k][0]; reset(true); }
   function callCard(k){ if(S.phase!=='done'){ S.call=k; reset(true); return; } if(FP||document.querySelector('.subs.show')||performance.now()-(S.doneAt||0)<TAPWAIT) return; const nx=nextHand(); if(nx){ nx.pick=k; MATCH.next(); } }
   function sitOnly(yd,down,togo,nx){ if(S.nextBF!=null){ BF=S.nextBF; S.nextBF=null; } FC=-BF; S.phase='pre'; S.yd=yd; S.down=down; S.togo=togo; S.goal=100-yd; S.fourth=down===4; S.hand=nx?nx.hand:dealHand(togo,S.goal); S.nx=null; S.call=nx&&nx.pick&&S.hand[S.kind].includes(nx.pick)?nx.pick:S.hand[S.kind][0]; reset(); }
+  /* (12-24) THE LINE AS IT STANDS, for a season game left and come back to: the eight plays you were dealt, the one you have up, and what the defense has called.
+     It used to be all dealt again, so leaving was a way to shop for a better hand and a softer look. After a play the next hand is out already and the defense
+     has not called yet. walk: the men were not at the line yet */
+  function lineNow(){ const d=S.phase==='done', nx=S.nx&&S.nx.r===S.result?S.nx:null, r4=x=>Math.round(x*1e4)/1e4;
+    return {at:d?(nx?nx.at:null):[S.yd,S.down,S.togo].join(),walk:S.phase!=='pre',bf:r4(S.nextBF!=null?S.nextBF:BF),kind:S.kind,hand:d?(nx&&nx.hand):S.hand,...(d||!S.draws?{}:{call:S.call,look:S.look,draws:S.draws.map(r4),load:!!S.load,loadK:S.loadK||0,light:!!S.light})}; }
+  function lineBack(z){ const H=z.hand; if(!H||!H[z.kind]||z.at!==[S.yd,S.down,S.togo].join()||!['pass','run'].every(k=>Array.isArray(H[k])&&H[k].length&&H[k].every(p=>PLAYS[p]))) return;
+    S.kind=z.kind; S.hand=H; S.call=H[z.kind].includes(z.call)?z.call:H[z.kind][0];
+    if(z.look&&z.draws&&z.draws.length===24){ S.look=z.look; S.draws=z.draws.slice(); S.load=z.load; S.loadK=z.loadK; S.light=z.light; } reset(true); }
   const CX=typeof CALLS!=='undefined'?CALLS.join({S,fw,cv,toS,toY,inb,who,men:()=>menOf(D),def:()=>D,draws:()=>drawOK(),film:()=>!!FP,field:()=>({W,H:HV,K}),kind:callKind,card:callCard}):null;
   addEventListener('resize',()=>size());
   /* (12-13, a friend on Android: "players disappeared, could only see the rings") when the phone resets its graphics
@@ -3358,7 +3388,7 @@ function makeGame(){
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(!S.on) return; const r=cv.getBoundingClientRect(); if(Math.round(r.width*DPR)===cv.width&&Math.round(r.height*DPR)===cv.height) return; size(); try{ show(); }catch(e){} }).observe(cv);   /* this comes after the frame was drawn and before it is seen, and a new size wipes the canvas: drawn again on the spot, or the field blinks black (12-23) */
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
-  return { _feel:FEEL, _punt:{ball:puntBall,skip:puntSkip}, puntShow:puntStart, puntAt:()=>S.phase==='ret'&&S.ret&&S.ret.kind==='mypunt'&&!S.ret.called?puntBall(S.ret).y:null, _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, focusY(){ return focusY(); }, kickOff(){ kickOff(); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='motion') runMotion(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(window.PARTY) PARTY.newGame();if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); },
+  return { _feel:FEEL, _punt:{ball:puntBall,skip:puntSkip}, puntShow:puntStart, puntAt:()=>S.phase==='ret'&&S.ret&&S.ret.kind==='mypunt'&&!S.ret.called?puntBall(S.ret).y:null, _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, focusY(){ return focusY(); }, kickOff(){ kickOff(); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='motion') runMotion(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, staSet(a){ if(STA_ON&&a&&a.length===5) STA=a.map(Number); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(window.PARTY) PARTY.newGame();if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf,at){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); if(at) lineBack(at); }, line(){ return lineNow(); },
     returner(){ const r=retPick(); return (r&&r.w&&r.w.n)||''; },
     /* (12-10) the extra point on the kick meter: from their 15, the ball in the middle; cb(good) when it lands */
     pat(cb){ BF=0; S.nextBF=null; S.kick=null; sitOnly(85,1,10); fgStart(S.goal+17,cb); }, regroup, refresh(){ buttons(); },
