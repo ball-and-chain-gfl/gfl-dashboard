@@ -2664,6 +2664,18 @@ function makeGame(){
     B(cx-hw-wd*.45,bar-wd*.1,hw*2+wd*.9,wd,Y); B(cx-hw-wd*.45,bar+wd*.62,hw*2+wd*.9,wd*.3,Y2);
     const q=xmas(); if(q){ const w=K*1.75, h=w*20/19; ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(q.ring,Math.round(cx-w/2),Math.round(by-2.55*hv),Math.round(w),Math.round(h)); ctx.restore(); } }
   /* a name for the end zone: long ones take two lines, so the letters stay big */
+  /* (12-24) WHAT IS PAINTED IN AN END ZONE is kept as a picture. Sizing and setting those letters again for every step of a zoom took as long as all the players together; while the zoom moves the picture is laid down
+     larger or smaller, and it is painted at its own size when the view comes to rest. Painted on the grass: sized in yards and centred on the field, with the home team's logo either side of the name, all a little see-through like paint on turf */
+  const EZ=new Map(), ezOK=w=>w>0&&w<3e4&&K>0&&K<600; let EZK=0; const ezFont=()=>{ try{ return !document.fonts||document.fonts.check('700 20px Silkscreen'); }catch(e){ return true; } };
+  function ezArt(name,hc,logo,wd){ const key=name+'|'+hc+'|'+(logo?logo.src:''), e=EZ.get(key), r=e?K/e.K:0, rest=Math.abs(K-EZK)<K*5e-4; if(e&&(e.ok||!ezFont())&&(r===1||(rest?Math.abs(r-1)<.0015:r>.6&&r<1.25))) return e;
+    const c=e?e.c:document.createElement('canvas'), dp=10*K, q=Math.min(DPR,4096/wd), x=c.getContext('2d'); c.width=Math.ceil(wd*q); c.height=Math.ceil(dp*q); x.setTransform(q,0,0,q,0,0);   /* never wider than 4096, however close the view */
+    x.fillStyle='rgba(255,255,255,.055)'; const st=K*2.6; for(let u=-dp;u<wd;u+=st*2){ x.beginPath(); x.moveTo(u,dp); x.lineTo(u+dp,0); x.lineTo(u+dp+st,0); x.lineTo(u+st,dp); x.fill(); }
+    const cx=wd/2, em=dp/2, L=ezLines(name), lg=K*5.6, gap=K*1, room=K*(logo?27.5-2*(lg+gap)/K+6:28);
+    let fs=K*(L.length>1?3.9:5.4); const set=()=>{ x.font='700 '+fs+'px Silkscreen, Inter, sans-serif'; return Math.max(...L.map(t=>x.measureText(t).width)); }; let tw=set(); if(tw>room){ fs*=room/tw; tw=set(); }
+    x.globalAlpha=.88; x.textAlign='center'; x.textBaseline='middle'; x.lineJoin='round'; x.strokeStyle=mixC(hc,'#000000',.55); x.lineWidth=Math.max(2,K*.42);
+    L.forEach((t,i)=>{ const y=em+(L.length>1?(i-.5)*Math.min(fs*1.02,K*3.9):0); x.strokeText(t,cx,y); x.fillStyle='#F6F8F3'; x.fillText(t,cx,y); });
+    if(logo){ const k=Math.min(lg/logo.naturalWidth,lg/logo.naturalHeight), w=logo.naturalWidth*k, h=logo.naturalHeight*k; [-1,1].forEach(sd=>x.drawImage(logo,cx+sd*(tw/2+gap+lg/2)-w/2,em-h/2,w,h)); }
+    if(EZ.size>5) EZ.clear(); const n={c,K,q,ok:ezFont()}; EZ.set(key,n); return n; }
   const ezLines=n=>{ const w=n.split(/\s+/).filter(Boolean); if(n.length<=11||w.length<2) return [n]; let best=null; for(let i=1;i<w.length;i++){ const a=w.slice(0,i).join(' '), b=w.slice(i).join(' '), m=Math.max(a.length,b.length); if(!best||m<best.m) best={m,l:[a,b]}; } return best.l; };
   /* ── (12-24) SPEED YOU CAN SEE ── the man with the ball, really moving and nobody within three yards of him: a thin line trails off each side of him, longer the faster he truly runs, and a second pair for the very fastest (about 90, 93
      and 95 of Speed; anybody slower leaves none). Measured from where he is drawn, so a film of it shows the same. It changes nothing about him */
@@ -2698,7 +2710,12 @@ function makeGame(){
   /* the sideline: where the ball and the sticks are going to be. A play that has ended moves them on at once, so the crew is walking while the cards are up */
   let CRERR=0; let CRF=null; function crSide(hk,ak,now){ if(typeof CROWD==='undefined') return; const f=FP&&FP.F, dd=f&&f.m&&f.m.dd, pt=S.ret&&S.ret.kind==='mypunt'&&S.ret.tg?S.ret:null, dn=dd?dd.d:pt?4:S.down, tg=dd?dd.tg:pt?pt.tg:S.togo, them=!!(FP&&FP.them), r=(!FP||them)&&S.phase==='done'&&S.result, conv=dd?dd.conv:!!(MATCH&&MATCH.M&&MATCH.M.conv), key=them?'them':f||S.home, fresh=CRF!==key; CRF=key;   /* on a drive of theirs the crew walks from play to play, as on yours */
     let ball=S.yd, line=S.yd+tg, down=dn; if(r&&(r.kind==='gain'||r.kind==='loss'||r.kind==='inc')){ ball=clamp(S.yd+(r.kind==='inc'?0:r.yards||0),1,99); if(ball>=line){ line=ball+10; down=1; } else down=Math.min(4,dn+1); }
-    CROWD.sideline({ctx,W,H,FC,SIDE,SC,toS,yd:S.yd,ball,line:line>=100?null:line,down,crew:(!S.ret||!!pt)&&!conv,day:crSides().day,now,fresh,who:{S,sides:[crSides().h,crSides().a],kits:[KIT[hk],KIT[ak]],img:S.home&&S.home.img,off:(homeK()==='o')!==them?0:1,carrier:S.ret&&S.ret.R&&S.phase==='ret'?S.ret.R:S.phase==='live'||S.phase==='done'?S.carrier:null,goal:S.goal,live:S.phase==='live'||S.phase==='ret',loose:clearRun()&&S.carrier.y>9},man:(n,num,x,y,face,st,fr,lift,si)=>drawPlayer(ctx,n?ak:hk,num,x,y,face,st,fr,SC,lift,si)}); }
+    CROWD.sideline({ctx,W,H,FC,SIDE,SC,toS,yd:S.yd,ball,line:line>=100?null:line,down,crew:(!S.ret||!!pt)&&!conv,day:crSides().day,now,fresh,who:{S,sides:[crSides().h,crSides().a],kits:[KIT[hk],KIT[ak]],img:S.home&&S.home.img,off:(homeK()==='o')!==them?0:1,carrier:S.ret&&S.ret.R&&S.phase==='ret'?S.ret.R:S.phase==='live'||S.phase==='done'?S.carrier:null,goal:S.goal,live:S.phase==='live'||S.phase==='ret',loose:clearRun()&&S.carrier.y>9},man:(n,num,x,y,face,st,fr,lift,si)=>benchMan(n?ak:hk,num,x,y,face,st,fr,lift,si)}); BMS=0; BML=BMW; BMW=false; }
+  /* (12-24) THE BENCH COMES INTO VIEW ALL AT ONCE when the camera pulls back or runs out to a sideline, thirteen men in pictures that may never have been painted: on a slow phone the game stood still for them. One new picture
+     a frame (two or three on a quick phone); the man whose turn has not come keeps the one he had, and one never seen yet comes a few frames later. As long as somebody was left out, the turn is his before anybody's next step */
+  const BENCH=new Map(); let BMS=0, BMW=false, BML=false; const benchHas=(k,[face,st,fr],si)=>SPR.has(k+viewOf(face)+st+fiOf(st,fr)+':null:'+si);
+  function benchMan(k,num,x,y,face,st,fr,lift,si){ const id=k+num; let q=[face,st,fr], fresh=!benchHas(k,q,si); if(fresh&&(BMS>=3||BML)){ const o=BENCH.get(id); if(o&&benchHas(k,o,si)){ q=o; fresh=false; } else if(BMS>=3){ BMW=true; return; } }
+    const t0=fresh?performance.now():0; drawPlayer(ctx,k,num,x,y,q[0],q[1],q[2],SC,lift,si); if(fresh) BMS+=performance.now()-t0+.01; BENCH.set(id,q); }
   function stadium(){
     const hk=homeK(), ak=hk==='o'?'d':'o', hc=houseC(), ac=(KIT[ak]&&KIT[ak].jersey[1])||'#3d4049';
     const EL0=-S.yd-10, EL1=S.goal+10, R=(x0,y0,x1,y1,c)=>{ x0+=FC; x1+=FC; const [a,b]=toS(x0,y1),[c2,d]=toS(x1,y0); if(c2<0||a>W||d<0||b>H) return; ctx.fillStyle=c; ctx.fillRect(Math.floor(a),Math.floor(b),Math.ceil(c2-a)+1,Math.ceil(d-b)+1); };
@@ -2764,19 +2781,11 @@ function makeGame(){
         if(wv==='rain'){ ctx.fillStyle='rgba(210,225,240,.14)'; ctx.fillRect(Math.round(px-w*.25),Math.round(py-h*.15),Math.round(w*.4),1); } } ctx.globalAlpha=1; }
     /* END ZONES: the home team's. Its colour, its name painted across each one, orange pylons at the corners */
     { const hc=houseC(), base=mixC(hc,'#000000',.22), name0=String((S.home&&S.home.name)||'GFL').toUpperCase(), ev=S.home&&S.home.event;
-      [S.goal,-S.yd-10].forEach(a=>{ const name=ev&&a===S.goal?ev.label:name0; const [,e1]=toS(0,a+10),[,e0]=toS(0,a),[,em]=toS(0,a+5); if(e0<0||e1>H) return;
-        ctx.save(); ctx.beginPath(); ctx.rect(sl,e1,sr-sl,e0-e1); ctx.clip(); ctx.fillStyle=base; ctx.fillRect(sl,e1,sr-sl,e0-e1);
-        ctx.fillStyle='rgba(255,255,255,.055)'; const dp=e0-e1, st=K*2.6; for(let x=sl-dp;x<sr;x+=st*2){ ctx.beginPath(); ctx.moveTo(x,e0); ctx.lineTo(x+dp,e1); ctx.lineTo(x+dp+st,e1); ctx.lineTo(x+st,e0); ctx.fill(); }
-        /* painted on the grass: sized in yards and centred on the field, so it stays put as the camera moves, with the
-           home team's logo either side of the name, all a little see-through like paint on turf */
-        const cx=(sl+sr)/2, im=S.home&&S.home.img, logo=im&&im.complete&&im.naturalWidth?im:null, L=ezLines(name), lg=K*5.6, gap=K*1, room=K*(logo?27.5-2*(lg+gap)/K+6:28);
-        let fs=K*(L.length>1?3.9:5.4); const set=()=>{ ctx.font='700 '+fs+'px Silkscreen, Inter, sans-serif'; return Math.max(...L.map(t=>ctx.measureText(t).width)); }; let tw=set(); if(tw>room){ fs*=room/tw; tw=set(); }
-        ctx.globalAlpha=.88; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round'; ctx.strokeStyle=mixC(hc,'#000000',.55); ctx.lineWidth=Math.max(2,K*.42);
-        L.forEach((t,i)=>{ const y=em+(L.length>1?(i-.5)*Math.min(fs*1.02,K*3.9):0); ctx.strokeText(t,cx,y); ctx.fillStyle='#F6F8F3'; ctx.fillText(t,cx,y); });
-        if(logo){ const k=Math.min(lg/logo.naturalWidth,lg/logo.naturalHeight), w=logo.naturalWidth*k, h=logo.naturalHeight*k;
-          [-1,1].forEach(sd=>ctx.drawImage(logo,cx+sd*(tw/2+gap+lg/2)-w/2,em-h/2,w,h)); }
-        ctx.restore(); ctx.textBaseline='alphabetic';
-        const pw=Math.max(3,Math.round(K*.45)); ctx.fillStyle='#FF6A1C'; [[sl,e0],[sl,e1],[sr,e0],[sr,e1]].forEach(([x,y],i)=>{ if(!GRD||!GRD.gone(a===S.goal,i)) ctx.fillRect(Math.round(x-pw/2),Math.round(y-pw/2),pw,pw); }); }); }
+      [S.goal,-S.yd-10].forEach(a=>{ const name=ev&&a===S.goal?ev.label:name0; const [,e1]=toS(0,a+10),[,e0]=toS(0,a); if(e0<0||e1>H||!ezOK(sr-sl)) return;   /* a view that is no view (a card taller than the screen, a camera with no place) paints none and keeps none */
+        ctx.fillStyle=base; ctx.fillRect(sl,e1,sr-sl,e0-e1); ctx.save(); try{ ctx.beginPath(); ctx.rect(sl,e1,sr-sl,e0-e1); ctx.clip();
+        /* stripes, name and logo: one picture (ezArt), laid where the zone is */
+        const im=S.home&&S.home.img, E=ezArt(name,hc,im&&im.complete&&im.naturalWidth?im:null,sr-sl), f=K/E.K, w=E.c.width/E.q*f, h=E.c.height/E.q*f; ctx.imageSmoothingEnabled=f!==1||E.q!==DPR; if(f===1) ctx.drawImage(E.c,Math.round(sl*DPR)/DPR,Math.round(e1*DPR)/DPR,w,h); else ctx.drawImage(E.c,sl,e1,w,h); }finally{ ctx.restore(); } ctx.textBaseline='alphabetic';
+        const pw=Math.max(3,Math.round(K*.45)); ctx.fillStyle='#FF6A1C'; [[sl,e0],[sl,e1],[sr,e0],[sr,e1]].forEach(([x,y],i)=>{ if(!GRD||!GRD.gone(a===S.goal,i)) ctx.fillRect(Math.round(x-pw/2),Math.round(y-pw/2),pw,pw); }); }); EZK=K; }
     if(GRD) GRD.marks();
     fieldPaint(PAL,top,bot,sl,sr);
     around();
@@ -3093,7 +3102,7 @@ function makeGame(){
     let rate=tgt>VIEW?3:1.6; if(!FEEL.off){ if(clearRun()) tgt=27; else if(S.phase==='done'&&S.result&&S.result.kind==='td'){ const p=tdMan(); if(p){ tgt=23; rate=2.4; const k=Math.min(1,rdt*2.6); S.cam.x+=(clamp(p.x,FC-SIDE+VIEW/2-4,FC+SIDE-VIEW/2+4)-S.cam.x)*k; S.cam.y+=(p.y+1.5-S.cam.y)*k; } } }
     if(typeof STAGE!=='undefined'&&STAGE.kind==='walk'){ tgt=24.5; rate=1.5; }
     if(S.ret&&S.ret.kind==='mypunt'){ tgt=S.t<S.ret.tk+.25?42:32; rate=S.t<S.ret.tk+.25?5:1.5; }
-    VIEW+=(tgt-VIEW)*Math.min(1,rdt*rate); if(W){ const z=punch(); K=W/(VIEW*z); SC=36/(VIEW*z); } }
+    VIEW+=(tgt-VIEW)*Math.min(1,rdt*rate); if(Math.abs(tgt-VIEW)<.02) VIEW=tgt; if(W){ const z=punch(); K=W/(VIEW*z); SC=36/(VIEW*z); } }
   /* ═══ THE FEEL (12-23) ═══ A big moment stops the picture for a beat, shakes it a few pixels and brings it a little closer; a
      touchdown comes up in big pixel letters while the camera goes in on the man who scored; a finger on the field leaves a mark.
      ALL OF IT IS ONLY THE DRAWING: the play's time, the clock, the dice, the taps and the film never know. It never stops the
@@ -3395,7 +3404,7 @@ function makeGame(){
      (switching apps, low memory) every picture kept on the graphics chip comes back blank and the field comes back with
      none of its settings. So when it comes back: sized again (or it is drawn at half size in the top corner) and the
      players' and tackles' pictures dropped, to be painted again as they are next drawn (a moment's work) */
-  cv.addEventListener('contextrestored',()=>{ size(); if(typeof SPR!=='undefined') SPR.clear(); if(window.paintedFlush) paintedFlush(); });
+  cv.addEventListener('contextrestored',()=>{ size(); if(typeof SPR!=='undefined') SPR.clear(); if(window.paintedFlush) paintedFlush(); EZ.clear(); XM=null; });   /* (12-24) and the end zones' paint, the garland and the wreath */
   cv.addEventListener('contextrestored',()=>{ if(typeof CROWD!=='undefined') CROWD.flush(); });   /* (12-23) and the crowd's rows */
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(!S.on) return; const r=cv.getBoundingClientRect(); if(Math.round(r.width*DPR)===cv.width&&Math.round(r.height*DPR)===cv.height) return; size(); try{ show(); }catch(e){} }).observe(cv);   /* this comes after the frame was drawn and before it is seen, and a new size wipes the canvas: drawn again on the spot, or the field blinks black (12-23) */

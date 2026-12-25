@@ -214,12 +214,17 @@ const segsOf=(r,a,b,L)=>(r>=0||r<=L.near?[[a,b]]:[[a,Math.min(b,L.xl)],[Math.max
 function split(r,segs){ const P=[], R=PR(r), own=r>=0&&r<3?SW/2-24:-1e9; for(const [a,b] of segs){ let u=a; for(const q of R){ const x=Math.max(q[0],u,own), y=Math.min(q[1],b); if(y<=x) continue; if(x>u) P.push([0,u,x]); P.push([1,x,y]); u=y; } if(b>u) P.push([0,u,b]); } return P; }
 /* THE STAND IS KEPT AS ONE PICTURE, a little wider than the screen, and laid down again where the camera has gone. It is painted afresh after six times as long as it took: every frame on a quick phone, six to ten times
    a second on a slow one, where the people cost more than the whole play (12-24) */
-const KM=16; let KEEP=null, KC=null;
-function stand(o){ const {W,H,FC,toS}=o, dp=o.DPR||1, t0=performance.now(), snap=v=>Math.round(v*dp)/dp, x=snap(toS(FC,0)[0]), y=snap(toS(0,o.EL1)[1]), key=[o.SC,o.K,dp,W,H,o.hc,o.edge,!!o.night,o.EL0-o.EL1].join(), k=KEEP;
-  if(!(k&&k.key===key&&Math.abs(x-k.x)<=KM&&Math.abs(y-k.y)<=KM&&t0-k.t<k.ms*6)){ const w=Math.ceil((W+KM*2)*dp), h=Math.ceil((H+KM*2)*dp); if(!KC||KC.width!==w||KC.height!==h){ KC=document.createElement('canvas'); KC.width=w; KC.height=h; }
-    const c=KC.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,w,h); c.setTransform(dp,0,0,dp,0,0); const on=draw(Object.assign({},o,{ctx:c,W:W+KM*2,H:H+KM*2,toS:(a,b)=>{ const q=toS(a,b); return [q[0]+KM,q[1]+KM]; }})), ms=performance.now()-t0;
-    KEEP={key,x,y,t:t0,ms:ms<1.2?0:Math.min(ms,26),on,fx:FX.map(f=>f.slice())}; }
-  const q=KEEP, dx=x-q.x-KM, dy=y-q.y-KM; FX.length=0; if(!q.on) return; const z=o.ctx; z.save(); z.imageSmoothingEnabled=false; z.drawImage(KC,dx,dy,KC.width/dp,KC.height/dp); z.restore(); for(const f of q.fx){ const e=f.slice(); e[1]+=dx; e[2]+=dy; FX.push(e); } }
+/* (12-24) WHILE THE VIEW PULLS BACK OR COMES IN the same picture is laid down smaller or larger about the end line, where everything in the stand keeps its place, instead of being painted again for every step of the
+   zoom: on a slow phone that was the whole stand, every frame, for as long as the view moved. Pulling back it is painted with more round the edge, so it still covers the screen until its next turn, and while the view moves its people may wait a little longer for theirs */
+const KM=16; let KEEP=null, KC=null, KS=0;
+function stand(o){ const {W,H,FC,toS}=o, dp=o.DPR||1, t0=performance.now(), snap=v=>Math.round(v*dp)/dp, x=snap(toS(FC,0)[0]), y=snap(toS(0,o.EL1)[1]), key=[dp,W,H,o.hc,o.edge,!!o.night,o.EL0-o.EL1].join(), KW=KM+Math.round(W*.11), out=o.SC<KS*.9999, zoom=out||o.SC>KS*1.0001; KS=o.SC;
+  /* where a kept picture goes now: its left and top edge, and how much larger */
+  const lay=k=>{ const f=o.SC/k.s; return [x-(k.x+k.m)*f,y-(k.y+k.m)*f,f]; };
+  let k=KEEP&&KEEP.key===key&&t0-KEEP.t<KEEP.ms*(zoom?10:6)?KEEP:null, at=k&&lay(k);
+  if(!k||at[2]>1.3||at[0]>0||at[1]>0||at[0]+(W+k.m*2)*at[2]<W||at[1]+(H+k.m*2)*at[2]<H){ const m=out?KW:KM, w=Math.ceil((W+KW*2)*dp), h=Math.ceil((H+KW*2)*dp); if(!KC||KC.width!==w||KC.height!==h){ KC=document.createElement('canvas'); KC.width=w; KC.height=h; }
+    const c=KC.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,w,h); c.setTransform(dp,0,0,dp,0,0); const on=draw(Object.assign({},o,{ctx:c,W:W+m*2,H:H+m*2,toS:(a,b)=>{ const q=toS(a,b); return [q[0]+m,q[1]+m]; }})), ms=performance.now()-t0;
+    k=KEEP={key,x,y,m,s:o.SC,t:t0,ms:ms<1.2?0:Math.min(ms,26),on,fx:FX.map(f=>f.slice())}; at=lay(k); }
+  FX.length=0; if(!k.on) return; const [dx,dy,f]=at, z=o.ctx, w=W+k.m*2, h=H+k.m*2; z.save(); z.imageSmoothingEnabled=false; z.drawImage(KC,0,0,w*dp,h*dp,dx,dy,w*f,h*f); z.restore(); for(const q of k.fx){ const e=q.slice(); e[1]=dx+e[1]*f; e[2]=dy+e[2]*f; e[3]*=f; FX.push(e); } }
 function draw(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,H,FC,toS}=o, now=o.now, s=o.SC, dp=o.DPR||1, snap=v=>Math.round(v*dp)/dp, rp=RP*s; FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
   const X0=snap(toS(FC,0)[0]-SW/2*s), base=snap(toS(0,o.EL1)[1]), foot=toS(0,o.EL0)[1], SC0=seats(o.hc), e=o.edge*o.K/s, L={xl:SW/2-e,xr:SW/2+e,near:Math.ceil((base-foot)/rp)*1-1};
   const a=Math.floor((0-X0)/s)-2, b=Math.ceil((W-X0)/s)+2, rTop=Math.min(DEEP,Math.ceil(base/rp)+1), rBot=Math.floor((base-H)/rp)-1;

@@ -103,8 +103,10 @@ const SND=(()=>{
   function groan(v){ v=cl(v||0,0,1); if(!live()||!want||v<=G+.04) return; log('groan',v); G=v; E=0; duck('up',v>.7?.07:.2); duck('air',.12); hold('roar',0,.1); hold('wall',0,.2); const g=LVL.aww*db(14*(v-1)), k='down';
     if(!(v>.65?pair('aww',2,g,{from:.15,k}):crowd(vr('aww',2),g,{p:rnd(-.3,.3),r:rnd(.96,1.04),from:.17,k}))) made(.34*v,1.5,.86,.6,1100,420,.14);
     if(v>.8) hum=performance.now()+rnd(14,24)*1000; }
-  /* the ball hangs: "ooooh", let go as it comes down */
-  function ooh(d,v){ if(!live()||!want) return; log('ooh',d); const c=crowd(vr('ooh',2),LVL.ooh*(v||1),{p:rnd(-.3,.3),r:rnd(.97,1.04),k:'air'}); if(c) fade(c,.17,cl(d,.45,2.3)); else made(.2,d+.35,.8,1.12,600,1700,d*.9); }
+  /* the ball hangs. (12-24) OFF for now: a whole crowd singing "ooooh" and a crowd booing are nearly the same sound, and it came with every kick, so a made extra point or field goal was heard as boos and then cheers for the
+     home side. A new sound for a ball in the air is on its way (HANG) */
+  const HANG=false;
+  function ooh(d,v){ if(!HANG||!live()||!want) return; log('ooh',d); const c=crowd(vr('ooh',2),LVL.ooh*(v||1),{p:rnd(-.3,.3),r:rnd(.97,1.04),k:'air'}); if(c) fade(c,.17,cl(d,.45,2.3)); else made(.2,d+.35,.8,1.12,600,1700,d*.9); }
   /* a hit you can hear upstairs: one sharp "ohh!" */
   function oh(v){ if(!live()||!want) return; const t=T(); if(t-lastOh<1.1) return; lastOh=t; log('ohh',v); crowd(vr('ohh',2),LVL.ohh*db(12*(v-1)),{p:rnd(-.35,.35),r:rnd(.96,1.05),w:.05}); }
   function boo(v){ const now=performance.now(); if(!live()||!want||now-lastBoo<45000) return; lastBoo=now; log('boo',v); crowd('boo',LVL.boo*v,{p:rnd(-.3,.3),r:rnd(.97,1.03),k:'down'}); if(R()<.7) crowd(vr('pipe',3),LVL.pipe*v,{w:rnd(.3,1.4),p:rnd(-.9,.9),k:'down'}); }
@@ -289,7 +291,7 @@ const SND=(()=>{
       if(Q.quick) FX.hit(v*.6,p); else { FX.hit(v,p); if(k==='wrap'||k==='drag'||k==='tackle') FX.grab(.5,p); buzz(v>.85?[26,18,34]:16); Q.land=t0+landAt(e); later(Q.land,()=>FX.grass(v,p)); if(k==='shoe') later(t0+.12,()=>FX.slide(.4,p)); } if(v>=1) oh(home?.7:1); if(rush) react(-.72); }
     /* a move with the ball */
     if(fresh('seq',S.seq)){ const n=S.seq.name||'', [v,g]=MOVE[n]||[0,.25], p=at(S.seq.a||S.carrier), t0=S.seq.t0||t; if(/truck/i.test(n)){ FX.truck(v,p); later(t0+.34,()=>FX.grass(.7,p)); } else if(/stiff/i.test(n)) FX.stiff(v,p); else if(v) FX.hit(v,p); else { FX.step(.5,p); later(t0+(/hurdle/i.test(n)?.46:.15),()=>FX.step(.6,p)); }
-      if(v) buzz(v>.8?28:14); if(g>=.4) oh(g*(home?1:.6)); if(home) react(g*.6+.08); }
+      if(v) buzz(v>.8?28:14); if(g>=.4&&!home) oh(g*.6); if(home) react(g*.6+.08); }   /* (12-24) for their own man's move the home crowd only cheers: the "ohh" is nearly the boo's sound, and it lay under the cheer on his way to a score */
     /* hands on the ball: a fight for it, a swat, a pick, a man laid out */
     if(fresh('ps',S.ps)){ const k=S.ps.kind||'', p=at(S.ps.b), t0=S.ps.t0||t; if(k==='swat'){ Q.sl=now; FX.slap(p); } else if(k==='pick'){ Q.pick=now; FX.catch(.8,p); } else if(k==='contest') FX.grab(.8,p); if(/dive|drag/i.test(k)) later(t0+.44,()=>FX.slide(.6,p)); }
     if(!S.loose) fresh('loose',null); else if(t>=(S.loose.t0||0)&&fresh('loose',S.loose)) FX.drop();

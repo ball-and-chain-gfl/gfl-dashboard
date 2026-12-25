@@ -217,6 +217,10 @@ function makeMatch(){
     if(M.q===2) return M.clock>0&&M.clock<=100&&yd<=40&&down<=3;
     return false; }
   function newDrive(me,yd){ M.dStop=false; if(!M.pvp) M.pk={t:'drive'}; M.drv=null; M.drv={me,start:yd,t0:gsec(),plays:[],wp0:wp({poss:me?'me':'cpu',yd})}; }
+  /* (12-24) a run or a pass: the drive's picture has them in the two colours, whatever came of them (a sack is a pass that never left) */
+  /* a safety read back from a record, where it stands from and to the same yard: in the drive it is the way back to the goal line, as it was for the side that played it */
+  const SAF=p=>({y:-p.from,k:'loss',v:aired(p),sf:1});
+  const aired=p=>/^(pass|inc)$/.test(p.kind)||p.call==='Sacked'||p.kind==='td'&&(p.via==='pass'||p.call==='Touchdown pass')||p.kind==='to'&&p.call!=='Fumble'?'pass':'run';
   const mmss=s=>Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
   function dsum(){ const d=M.drv; if(!d||!d.plays.length) return ''; const n=d.plays.length, fld=typeof STORY!=='undefined'?STORY.field(d):'', yds=d.plays.reduce((a,p)=>a+p.y,0), dt=gsec()-d.t0, pk=M.pk||{},
       /* (12-23) the win chance as the drive leaves it: with the ball where the other side gets it */ e=d.me?(pk.t==='end'?{end:1,poss:'cpu',yd:pk.yd}:pk.t==='td'?{end:1,poss:'cpu',yd:25,add:1}:null):d.nx!=null?{end:1,poss:'me',yd:d.nx}:null, dw=Math.round((wp(e)-d.wp0)*100), mx=Math.max(8,...d.plays.map(p=>Math.abs(p.y)));
@@ -780,7 +784,7 @@ function makeMatch(){
       if(S.thrown||r.head==='Thrown away'){ M.st.att++; if(S.caught){ M.st.comp++; M.st.py+=y; if(r.kind==='td') M.st.ptd++; } if(r.kind==='to') M.st.int++; }
       else if(!S.carrier) M.st.sk++;
       else { M.st.ra++; M.st.ry+=r.kind==='safety'?-M.yd:y; if(r.kind==='td') M.st.rtd++; }
-      if(M.drv) M.drv.plays.push({y:r.kind==='inc'||r.kind==='to'?0:y,k:r.kind==='td'?'td':r.kind==='to'?'to':(S.thrown||r.head==='Thrown away')?(S.caught?'pass':'inc'):S.carrier?(y<0?'loss':'run'):'loss'});
+      if(M.drv) M.drv.plays.push({y:r.kind==='inc'||r.kind==='to'?0:r.kind==='safety'?-M.yd:y,k:r.kind==='safety'?'loss':r.kind==='td'?'td':r.kind==='to'?'to':(S.thrown||r.head==='Thrown away')?(S.caught?'pass':'inc'):S.carrier?(y<0?'loss':'run'):'loss',v:S.thrown||r.head==='Thrown away'||!S.carrier?'pass':'run',...(r.kind==='safety'?{sf:1}:{})});
       M.run=(r.kind==='gain'||r.kind==='loss')&&r.head!=='Out of bounds'&&r.head!=='Thrown away'&&!(M.otS&&M.otS.college); M.pc=PLAYCLOCK;
       if(M.twoMin){ M.twoMin=false; M.run=false; M.toast='Two-minute warning'; }
       if(r.kind==='td'){ M.score[0]+=6; bug(); M.pk={t:'td',body:r.body,...(r.line?{line:r.line}:{})}; M.pend=()=>tdPend(r.body,r.line); }
@@ -803,14 +807,14 @@ function makeMatch(){
       if(good){ bug(); banner({art:'fg',drive:1,tag:'Field goal',title:'It\'s good',sub:`${dist} yards. Three points.`,col:'var(--green)',btn:'Kick off',btn2:stOK()?'Onside kick':null},()=>after(()=>cpuDrive(25,KO)),()=>after(()=>onside())); }
       else { const yd=Math.max(20,100-M.yd); banner({art:'nofg',drive:1,tag:'Field goal',title:'No good',sub:`${dist} yards, wide. Their ball on ${theirs(yd)}.`,col:'var(--red)',btn:'Their ball'},()=>after(()=>cpuDrive(yd))); } },
     meTick(s,p){ const ps=M.ps, Q=ps[0], y=p.to-p.from, pick=()=>{ const w=[0,.18,.3,.3,.22], R=Math.random()*1; let a=0; for(let i=1;i<5;i++){ a+=w[i]; if(R<a) return i; } return 2; };
-      if(M.drv&&p.kind!=='punt'&&p.kind!=='fg') M.drv.plays.push({y:p.kind==='to'||p.kind==='inc'?0:y,k:p.kind==='td'?'td':p.kind==='loss'?'loss':p.kind});
+      if(M.drv&&p.kind!=='punt'&&p.kind!=='fg') M.drv.plays.push(p.kind==='safety'?SAF(p):{y:p.kind==='to'||p.kind==='inc'?0:y,k:p.kind==='td'?'td':p.kind==='loss'?'loss':p.kind,v:aired(p)});
       if(p.kind==='pass'||(p.kind==='td'&&p.via==='pass')){ const i=pick(); Q.att++; Q.comp++; Q.py+=y; ps[i].tgt++; ps[i].rec++; ps[i].recy+=y; ps[i].long=Math.max(ps[i].long,y); M.st.att++; M.st.comp++; M.st.py+=y; if(p.kind==='td'){ Q.ptd++; ps[i].rtd++; M.st.ptd++; } }
       else if(p.kind==='inc'){ const i=pick(); Q.att++; ps[i].tgt++; M.st.att++; }
       else if(p.kind==='loss'&&p.call==='Sacked'){ Q.sk++; M.st.sk++; }
       else if(p.kind==='to'){ if(p.call==='Fumble'){ ps[1].fum++; } else { Q.att++; Q.int++; M.st.att++; M.st.int++; } }
       else if(p.kind==='run'||p.kind==='loss'||(p.kind==='td'&&p.via!=='pass')){ const i=Math.random()<.82?1:0; ps[i].car++; ps[i].ry+=y; M.st.ra++; M.st.ry+=y; if(p.kind==='td'){ ps[i].rushtd++; M.st.rtd++; } }
       tick(s); },
-    cpuTick(s,p){ M.opp.plays++; if(M.drv&&p.kind!=='punt'&&p.kind!=='fg') M.drv.plays.push({y:p.kind==='to'||p.kind==='inc'?0:p.to-p.from,k:p.kind==='pass'||p.kind==='inc'||p.kind==='run'||p.kind==='loss'||p.kind==='td'||p.kind==='to'?p.kind:'run'}); if(p.call==='Sacked') M.dst.sk++; if(p.kind==='to') M.dst[p.call==='Fumble'?'fum':'int']++; if(p.kind!=='punt'&&p.kind!=='fg'&&p.kind!=='to'){ const g=p.to-p.from, pass=p.kind==='pass'||p.kind==='inc'||p.call==='Sacked'||(p.kind==='td'&&p.via==='pass'); M.opp.yds+=g; if(pass) M.opp.py+=g; else M.opp.ry+=g; }
+    cpuTick(s,p){ M.opp.plays++; if(M.drv&&p.kind!=='punt'&&p.kind!=='fg') M.drv.plays.push(p.kind==='safety'?SAF(p):{y:p.kind==='to'||p.kind==='inc'?0:p.to-p.from,k:p.kind==='pass'||p.kind==='inc'||p.kind==='run'||p.kind==='loss'||p.kind==='td'||p.kind==='to'?p.kind:'run',v:aired(p)}); if(p.call==='Sacked') M.dst.sk++; if(p.kind==='to') M.dst[p.call==='Fumble'?'fum':'int']++; if(p.kind!=='punt'&&p.kind!=='fg'&&p.kind!=='to'){ const g=p.to-p.from, pass=p.kind==='pass'||p.kind==='inc'||p.call==='Sacked'||(p.kind==='td'&&p.via==='pass'); M.opp.yds+=g; if(pass) M.opp.py+=g; else M.opp.ry+=g; }
       if(p.kind==='td') M.opp[p.via==='pass'?'tdP':'tdR']++;
       if(M.dStop){ s=Math.min(s,5+Math.round(Math.random()*3)); M.dStop=false; }
       else if(M.q===4&&!M.otS&&M.score[1]>M.score[0]&&M.clock<=300&&p.kind!=='inc') s=Math.max(s,32+Math.round(Math.random()*6));
