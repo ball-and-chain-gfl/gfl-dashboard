@@ -343,5 +343,19 @@ ok('the group table: yellow number above the bye line, red below a red cut line 
   ok('a team built to join a tournament is never dealt Gabe Davis; head to head and a season still can be',
     [run({ rules: { mode: 'spin', tour: true } }), run({ rules: { mode: 'spin' } }), run(null)], [['A', 'B'], ['A', 'B', 'Gabe'], ['A', 'B', 'Gabe']]);
   ok('joining a tournament builds with the tour flag, and its saved rules are left alone', src.includes('pvpBuild(Object.assign({},T.rules,{tour:true}),async team=>'), true); }
+console.log(NL + 'no time limit (12-25): the games of a tournament with nolimit never run out');
+{ const run = async (T, docs, box) => { const puts = [], c = vm.createContext({ window: {}, PVP_NS: 'pvptest', Math, JSON, Object, Array, Set, String, Number, Date, URLSearchParams, location: { search: '' }, addEventListener: () => {}, fetch: async () => { throw new Error('no net'); },
+      PVP_BOX: box ? { games: box } : null, pvpTid: () => '1', pvpGet: async id => id === 'pvptesttour_cur' ? T : docs[id], pvpPut: async (id, o) => { puts.push(id); T = JSON.parse(JSON.stringify(o)); }, pvpLoad: async id => docs[id], pvpSave: async g => { puts.push('game ' + g.id); }, pvpBoxes: async () => {}, pvpBoxSet: async () => {} });
+    vm.runInContext(src + NL + 'this.go=async t=>{ TOUR=t; tMakeAll=async()=>{}; tourNotify=async()=>{}; await tourSweep(); return TOUR; };', c); const out = await c.go(JSON.parse(JSON.stringify(T))); return { T: out, puts }; };
+  const DAY = 864e5, now = Date.now(), mk = free => { const T = { ...mkT(6, 'group'), id: 'x', prize: 0 }; if (free) T.nolimit = true; X.tBegin(T, now - 3 * DAY); return T; };
+  const docs = T => Object.fromEntries(T.games.map(g => [g.id, { id: g.id, status: 'active', next: 'b', score: { a: 7, b: 3 }, drives: [], tour: { id: 'x', k: g.k } }]));
+  { const T = mk(false), r = await run(T, docs(T)); ok('a tournament with the limit still forfeits every game two days old', [r.T.games.filter(g => g.grp != null).every(g => g.res && g.res.ff === 'b'), r.T.status], [true, 'ko']); }
+  { const T = mk(true); ok('without it every game is dated a year off', T.games.every(g => g.due - g.at === 365 * DAY), true); const r = await run(T, docs(T)); ok('...and three days on nothing is forfeited or written', [r.T.games.some(g => g.res), r.puts], [false, []]); }
+  { const T = mk(true); T.games.forEach(g => { g.due = now - DAY; }); const r = await run(T, docs(T)); ok('games that came with two days on them are put right, not forfeited', [r.T.games.some(g => g.res), r.T.games.every(g => g.due > now + 300 * DAY), r.puts], [false, true, ['pvptesttour_cur']]); }
+  { const T = mk(true), D = docs(T), g0 = T.games[0]; D[g0.id].status = 'done'; D[g0.id].score = { a: 7, b: 10 }; const r = await run(T, D, [{ id: g0.id, st: 'done' }, { id: T.games[1].id, st: 'active' }]), n = r.T.games.filter(g => g.res);
+    ok('a game of mine that is over but never reached the bracket goes in as it ended', [n.length, n[0] && n[0].k === g0.k, n[0] && n[0].res.w === g0.b, n[0] && n[0].res.ff], [1, true, true, null]); }
+  { const T = mk(true); play(T); ok('the rounds after the groups have no limit either', T.games.filter(g => g.grp == null).every(g => g.due - g.at === 365 * DAY), true); }
+  ok('no time left is shown anywhere in one', [src.includes("${tFree(T)?'':' · '+left(G)}"), src.includes("'Not started'+(tFree(T)?'':' · '+tLeftTxt(G))"), src.includes("Not started${tFree(T)?'':' · '+tLeftTxt(x)}"), src.split('tLeftTxt(').length - 1, src.split('left(G)').length - 1], [true, true, true, 2, 1]); }
+ok('a tournament that could not be read afresh is never swept', [src.includes('await tourGet(); fresh=true;'), src.includes('if(fresh) tourSweep()'), src.split('tourSweep()').length - 1], [true, true, 3]);
 console.log(NL + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

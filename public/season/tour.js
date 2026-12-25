@@ -8,7 +8,8 @@
 
    EVERY GAME is head to head under the hood (live/pvp_<id>): 15-minute quarters, Legend defenses only, the time of day
    and the weather rolled for each game. So "your move", the homepage cards, film and resume all work as they do there.
-   A game not finished two days after it's made is a forfeit for the side whose move it is.
+   A game not finished two days after it's made is a forfeit for the side whose move it is, unless the tournament has no
+   time limit (T.nolimit, 12-25).
 
    A TEAM is built once, on joining, by the tournament's rules, and plays every game of it. It has nothing to do with
    the manager's season.
@@ -29,6 +30,9 @@
    the BFT starts it, and only with a number a bracket is made for (4 to 8, 10 or 12). Starting sets the size to the teams
    in, and it goes on as one of that size. */
 const TOUR_QLEN=900, TOUR_DUE=2*864e5;
+/* (12-25, user: "we need to remove the 10h expiry that is on the games") a tournament with nolimit set has no time limit: no game of it is ever forfeited for being late, and no time left is shown. Its games
+   carry a date a year off, so a phone still on an older version leaves them alone too */
+const tFree=T=>!!(T&&T.nolimit), tDueAt=(T,now)=>now+(tFree(T)?365*864e5:TOUR_DUE);
 /* the champion's GFL Bucks (user 12-03): set by the BFT at setup, whole bucks, 0 to 10,000 */
 const tPrize=v=>Math.max(0,Math.min(10000,Math.round(Number(v)||0)));
 const tPrizeTxt=T=>'$'+tPrize(T&&T.prize).toLocaleString();
@@ -93,7 +97,7 @@ function tGameLabel(T,G){ if(G.grp!=null) return 'Group '+'ABCD'[G.grp]; try{ re
 /* a game: the higher seed is the home team (side a) and calls the coin toss (12-10; before, it had the ball first). A group game
    has no seeds yet, so its home team is picked at random; the time and the weather are rolled for every game */
 function tMkG(T,k,a,b,x,now){ const tm=['day','dusk','night'][Math.floor(Math.random()*3)], q=Math.random(), wx=q<.6?'clear':q<.85?'rain':'snow';
-  return Object.assign({k,id:'tr'+T.id+k.replace('-','x'),a,b,time:tm,wx,at:now,due:now+TOUR_DUE},x||{}); }
+  return Object.assign({k,id:'tr'+T.id+k.replace('-','x'),a,b,time:tm,wx,at:now,due:tDueAt(T,now)},x||{}); }
 /* the bracket fills: start it once the last team is in */
 function tBegin(T,now){ const ids=T.order.slice(0,T.size), made=[];
   if(T.seed==='group'&&tGroupsFor(T.size)){ const ng=tGroupsFor(T.size), sh=tShuffle(ids); T.groups=Array.from({length:ng},()=>[]); sh.forEach((t,i)=>T.groups[i%ng].push(t)); T.status='groups';
@@ -200,7 +204,13 @@ async function tourReportGame(g){ if(!g||!g.tour) return; const res=tResOf(g,g.f
   if(N&&made.length) await tMakeAll(N,made); if(N&&N.status==='done') await tourNotify(N); }
 /* past the deadline: a game that ended but never reported goes in as it ended; one still going is a forfeit for the
    side whose move it is (and its head-to-head game is closed). Any phone that loads the tournament does this. */
-async function tourSweep(){ const T=TOUR; if(!tourOn(T)||!T.games) return; const now=Date.now(), late=T.games.filter(g=>!g.res&&g.due<now); if(!late.length) return;
+async function tourSweep(){ const T=TOUR; if(!tourOn(T)||!T.games) return;
+  /* no time limit: only a game of mine that is over but never got into the bracket goes in, as it ended */
+  if(tFree(T)){ for(const G of T.games){ if(G.res||!(PVP_BOX&&(PVP_BOX.games||[]).some(x=>x.id===G.id&&x.st==='done'))) continue; try{ const g=await pvpLoad(G.id); if(g&&g.status==='done') await tourReportGame(g); }catch(e){} }
+    /* a round made by a phone still on an older version came with two days on it: put right, so no such phone calls it late */
+    const now=Date.now(), short=g=>!g.res&&g.due<now+90*864e5; if((TOUR.games||[]).some(short)) await tourWrite(F=>{ if(!F||F.id!==T.id||!tFree(F)||!(F.games||[]).some(short)) return null; F.games.forEach(g=>{ if(short(g)) g.due=tDueAt(F,now); }); return F; });
+    return; }
+  const now=Date.now(), late=T.games.filter(g=>!g.res&&g.due<now); if(!late.length) return;
   const res={};
   for(const G of late){ let g; try{ g=await pvpLoad(G.id); }catch(e){ continue; }
     if(g&&g.status==='done'){ res[G.k]=tResOf(g,null); continue; }
@@ -384,10 +394,10 @@ const T_ICONS={groups:['............','.####..####.','.#..#..#..#.','.#..#..#..#
   leaders:['............','.......##...','.......##...','...##..##...','...##..##...','...##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','############','............']};
 const tIcon=k=>{ let r=''; T_ICONS[k].forEach((row,y)=>[...row].forEach((c,x)=>{ if(c==='#') r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`; })); return `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">${r}</svg>`; };
 async function tourOpen(tab){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); TOUR_POLLN=0; TOUR_BTX=null; TOUR_RND=null; screen('hub'); if(!$('#tr-root')) $('#scr-hub').innerHTML='<div class="hb-body" id="tr-root"><div class="lg-empty">Loading</div></div>';
-  try{ await tourGet(); }catch(e){ if(!TOUR){ toastS('Couldn’t load the tournament'); return setupScreen(); } }
+  let fresh=false; try{ await tourGet(); fresh=true; }catch(e){ if(!TOUR){ toastS('Couldn’t load the tournament'); return setupScreen(); } }
   try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
   tourTrophySync(); if(!tourLive(TOUR)) return setupScreen(); if(!tab) TOUR_TAB=null; tourView(tab);
-  tourSweep().then(()=>{ if($('#tr-root')&&$('#scr-hub.on')) tourView(); }).catch(()=>{}); }
+  if(fresh) tourSweep().then(()=>{ if($('#tr-root')&&$('#scr-hub.on')) tourView(); }).catch(()=>{}); }   /* (12-25) never on the copy from before, when the read failed */
 function tStatus(T){ if(T.status==='join') return 'Joining · '+T.order.length+(T.auto?'':' of '+T.size); if(T.status==='seeding') return 'Bracket soon'; if(T.status==='groups') return 'Group stage';
   if(T.status==='done') return (T.teams[T.champ]||{}).name||'Champion';
   const R=tTree(T); for(let r=0;r<R.length;r++) if(R[r].some(m=>!m.bye&&m.w==null)) return tRoundName(R,r); return 'Tournament'; }
@@ -434,7 +444,7 @@ function tTeamsHTML(T){ const me=pvpTid(), ids=(T.order||Object.keys(T.teams||{}
 function tYoursHTML(T,groups){ const me=pvpTid(), now=Date.now(), mine=(T.games||[]).filter(g=>!g.res&&(g.a===me||g.b===me)&&(groups?g.grp!=null:g.grp==null)); if(!mine.length) return '';
   const left=G=>{ const h=Math.max(0,Math.ceil((G.due-now)/36e5)); return h>=24?Math.floor(h/24)+'d '+(h%24)+'h left':h+'h left'; };
   return `<div class="tr-yours"><div class="sh">Your <b>games</b></div><div class="pv-list">${mine.map(G=>{ const op=T.teams[G.a===me?G.b:G.a]||{}, e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===G.id), yours=!e||e.turn===me;
-    return `<div class="pv-g${yours?' you':''}"><span class="pv-c">${crest(op)}</span><span class="pv-t"><b>${esc(op.name||'')}</b><small>${tGameLabel(T,G)} · ${e&&e.toss?(yours?'Coin toss · your call':'Coin toss'):yours?'Your move':'Their move'} · ${left(G)}</small></span><span class="pv-a"><button class="btn${yours?' w':''}" data-play="${G.k}">${yours?'Play':'Watch'}</button></span></div>`; }).join('')}</div></div>`; }
+    return `<div class="pv-g${yours?' you':''}"><span class="pv-c">${crest(op)}</span><span class="pv-t"><b>${esc(op.name||'')}</b><small>${tGameLabel(T,G)} · ${e&&e.toss?(yours?'Coin toss · your call':'Coin toss'):yours?'Your move':'Their move'}${tFree(T)?'':' · '+left(G)}</small></span><span class="pv-a"><button class="btn${yours?' w':''}" data-play="${G.k}">${yours?'Play':'Watch'}</button></span></div>`; }).join('')}</div></div>`; }
 function tTeamsList(T,seeding){ const ids=seeding?TOUR_ORDER:T.invite==='direct'?(T.invited||[]):T.order, me=pvpTid();
   const nm=t=>T.teams[t]||(seeding?null:[pvpMe(),...pvpTeams()].find(o=>o.tid===t))||{name:'Team '+t};
   return `<div class="pv-list${seeding?' tr-seed':''}">${ids.map((t,i)=>{ const x=nm(t), inn=!!T.teams[t];
@@ -477,7 +487,7 @@ function tBracketView(T,proj){ const AB=tAbbr(T), ab=t=>((T.teams[t]||{}).abbrev
   if(TOUR_RND_ID!==T.id+(proj?'p':'')){ TOUR_RND_ID=T.id+(proj?'p':''); TOUR_RND=null; } if(TOUR_RND==null||TOUR_RND<0||TOUR_RND>=nR) TOUR_RND=cur;
   const isLive=m=>!proj&&m.game&&!m.game.res&&m.game.live, liveR=r=>R[r].some(isLive), doneR=r=>R[r].every(m=>m.bye||m.w!=null);
   const st=m=>{ const G=m.game; if(proj) return {t:'Projected',c:'proj'}; if(G&&G.res) return {t:G.res.ff?'Forfeit':'Final'+(G.res.ot?' · OT':''),c:'fin'};
-    if(isLive(m)) return {t:'Live · '+tLiveTxt(G.live),c:'live'}; if(G) return {t:'Not started · '+tLeftTxt(G),c:'up'}; return {t:'Waiting',c:'wait'}; };
+    if(isLive(m)) return {t:'Live · '+tLiveTxt(G.live),c:'live'}; if(G) return {t:'Not started'+(tFree(T)?'':' · '+tLeftTxt(G)),c:'up'}; return {t:'Waiting',c:'wait'}; };
   const score=(m,t)=>{ const G=m.game; if(!G||proj) return ''; if(G.res) return G.res.ff?(G.res.w===t?'W':'FF'):(G.a===t?G.res.a:G.res.b); if(G.live) return G.a===t?G.live.a:G.live.b; return ''; };
   const open=(r,i,side)=>{ const j=i*2+(side==='a'?0:1), f=r>0&&R[r-1][j]; return f&&!f.bye?'Winner of '+label(r-1,j):'To be decided'; };
   const row=(m,r,i,side)=>{ const t=m[side]; if(t==null) return `<div class="br-t tbd"><i></i><span class="ini">?</span><b>${esc(open(r,i,side))}</b><em></em></div>`;
@@ -526,7 +536,7 @@ function tGameCard(T,x,lab){ const me=pvpTid(), nm=t=>T.teams[t]||{name:'?'}, r=
   const row=t=>{ const w=r&&r.w===t, l=r&&r.w!==t; return `<div class="br-t${w?' w':''}${l?' l':''}${t===me?' me':''}"><i></i>${crest(nm(t))}<b>${esc(nm(t).name)}</b><em>${sc(t)}</em></div>`; };
   const st=r?`<span class="br-st fin">${r.ff?'Forfeit':'Final'+(r.ot?' · OT':'')}</span>`
     :L?`<span class="br-st live"><span class="br-live">Live</span>${esc(tLiveTxt(L))}<span class="br-left">${esc(tGameLeft(L,T.rules&&T.rules.qlen))}</span></span>`
-    :`<span class="br-st up">Not started · ${tLeftTxt(x)}</span>`;
+    :`<span class="br-st up">Not started${tFree(T)?'':' · '+tLeftTxt(x)}</span>`;
   const say=()=>{ if(r&&r.ff) return `<b>${esc(nm(r.w).name)}</b> win by forfeit`; const a=r?r.a:L?L.a:0, b=r?r.b:L?L.b:0, d=Math.abs(a-b), w=a>b?x.a:x.b;
     if(r) return `<b>${esc(nm(r.w).name)}</b> win by ${d}`; if(L) return d?`<b>${esc(nm(w).name)}</b> lead by ${d}`:'All square'; return 'Yet to kick off'; };
   const btn=!mine&&(L||(r&&!r.ff))?`<button type="button" class="${tWatchCls(x)}" data-watch="${x.id}">${L?'Watch':'Watch it'}</button>`:'';
