@@ -167,7 +167,8 @@ async function pvpRecordsHTML(){ const box=await pvpBoxGet(pvpTid()), rec={};
 /* ═══ THE INVITE ═══ the opponent, the time, the weather, and how both teams are built */
 /* ONE GAME AT A TIME with each manager: an open one (invited or under way) with them blocks another */
 const pvpOpenWith=(box,tid,except)=>((box&&box.games)||[]).find(x=>x&&!x.tour&&x.opp&&String(x.opp.tid)===String(tid)&&(x.st==='invited'||x.st==='active')&&x.id!==except);
-async function pvpNew(opp){ try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
+async function pvpNew(opp){ const pg=$('#pv-list'); try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
+  if(pg&&(!pg.isConnected||!$('#scr-match').classList.contains('on'))) return;   /* (12-24) he went elsewhere while it was asked for: that page stays */
   const opps=pvpTeams().map(o=>Object.assign(o,{busy:!!pvpOpenWith(PVP_BOX,o.tid)})), free=opps.filter(o=>!o.busy);
   if(!opps.length) return toastS('Nobody else can play yet'); if(!free.length) return toastS(opps.length>1?'You already have a game going with everyone':'You already have a game going with '+opps[0].name);
   const R={opp:(free.find(o=>String(o.tid)===String(opp))||free[0]).tid,time:'night',wx:'clear',qlen:'420',mode:'spin',pos:['any','any','any','any','any','any'],pack:{legend:1,gold:1,silver:1,bronze:2},dst:'any'}, PK=mnFive(R.pack);

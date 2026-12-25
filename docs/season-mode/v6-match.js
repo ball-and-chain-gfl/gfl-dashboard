@@ -257,14 +257,10 @@ function makeMatch(){
   const lateH=()=>!M.otS&&(M.q===2||M.q===4)&&M.clock<=120&&M.clock>0;
   function clockOnly(){ const b=document.querySelector('#bug .clk b'); if(!b) return bug(); b.textContent=M.q>4?'0:00':M.otS&&M.otS.college?'OT'+M.otS.n:clk(); b.className=M.run&&M.poss==='me'&&!M.stop?'run':''; b.parentNode.classList.toggle('late',lateH()); }
   /* (user 12-11) each side of the scoreboard, logo, timeouts and score, is one button: tap it for that team on the wheel */
-  /* (12-23) THE NUMBERS MOVE: points roll up one at a time and the win bar slides a block at a time. Set at once at the start of a game, while the rest is being simmed, and at the end */
-  const RL={M:null,s:[0,0],w:10,h:0};
-  function rollUp(wt){ if(RL.M!==M||M.simAll||M.q>4||document.hidden||RL.s[0]>M.score[0]||RL.s[1]>M.score[1]){ RL.M=M; RL.s=[M.score[0],M.score[1]]; RL.w=wt; return; }
-    if(RL.h||(RL.s[0]===M.score[0]&&RL.s[1]===M.score[1]&&RL.w===wt)) return; const pts=RL.s[0]!==M.score[0]||RL.s[1]!==M.score[1];
-    RL.h=setTimeout(()=>{ RL.h=0; if(!M||RL.M!==M) return; const i=[0,1].find(j=>RL.s[j]!==M.score[j]); if(i!=null){ RL.s[i]++; if(typeof SND!=='undefined'&&SND.fx) SND.fx('tap'); } const t=Math.round(wp()*20); if(RL.w!==t) RL.w+=RL.w<t?1:-1; bug(); },pts?90:40); }
+  /* (12-24, Bryan) the points and the win bar are simply there: counting them up drew the whole scoreboard again for every point and every block, and the game stuttered on Skip and 2x */
   function bug(){ if(typeof GAME!=='undefined'&&GAME&&GAME.qtr) GAME.qtr(Math.min(4,M.q));   /* (12-23) the light, and weather coming in, follow the quarter */ const tc=(t,n)=>`<span class="tmc">${crest(t)}<span class="tos" aria-label="${n} timeouts left">${Array.from({length:Math.max(3,n)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span></span>`, b=(t,s,me)=>{ const pos=M.poss===(me?'me':'cpu')?'<i class="pos"></i>':''; return `<div class="tm${me?'':' r'}">${me?MENU:''}<button class="tmb" aria-label="See ${esc(t&&t.name||'the team')}" onclick="MATCH.team(${me?0:1})">${me?tc(t,M.tos||0)+`<span class="sc">${s}</span>`+pos:`<span class="sc">${s}</span>`+pos+tc(t,M.otos||0)}</button>${me?'':LEAVE}</div>`; };
-    const w=wp(); rollUp(Math.round(w*20)); const wc=RL.w, [ca,cb]=barCols();
-    setHTML($('#bug'),`<div class="wp"><span class="lb">Win probability</span><span class="lb wv">${esc(ini(ME.name))} ${Math.round(w*100)}%</span><div class="wpb">${Array.from({length:20},(_,i)=>`<i style="background:${i<wc?ca:cb}"></i>`).join('')}</div>${typeof SND!=='undefined'?SND.btn():''}</div>`+b(ME,RL.s[0],1)+`<div class="clk${lateH()?' late':''}"><span class="tag">${M.q>4?'Final':M.otS?(M.otS.college?'Overtime':'OT'+(M.otS.n>1?M.otS.n:'')):'Q'+M.q}</span><b class="${M.run&&M.poss==='me'&&!M.stop?'run':''}">${M.q>4?'0:00':M.otS&&M.otS.college?'OT'+M.otS.n:clk()}</b></div>`+b(CPU,RL.s[1],0)); clockOnly(); }
+    const w=wp(), wc=Math.round(w*20), [ca,cb]=barCols();
+    setHTML($('#bug'),`<div class="wp"><span class="lb">Win probability</span><span class="lb wv">${esc(ini(ME.name))} ${Math.round(w*100)}%</span><div class="wpb">${Array.from({length:20},(_,i)=>`<i style="background:${i<wc?ca:cb}"></i>`).join('')}</div>${typeof SND!=='undefined'?SND.btn():''}</div>`+b(ME,M.score[0],1)+`<div class="clk${lateH()?' late':''}"><span class="tag">${M.q>4?'Final':M.otS?(M.otS.college?'Overtime':'OT'+(M.otS.n>1?M.otS.n:'')):'Q'+M.q}</span><b class="${M.run&&M.poss==='me'&&!M.stop?'run':''}">${M.q>4?'0:00':M.otS&&M.otS.college?'OT'+M.otS.n:clk()}</b></div>`+b(CPU,M.score[1],0)); clockOnly(); }
   /* (12-23) THE TWO COLOURS of the win bar and the field strip: each side's own real colour (helmet, jersey, pants, socks, trim), a dark one turned up until it
      shows on the dark background; black, white and grey only when a kit has nothing else. Theirs is the first of theirs that can't be taken for yours */
   const relL=c=>{ const v=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(x=>x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4)); return .2126*v[0]+.7152*v[1]+.0722*v[2]; }, hueS=c=>{ const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255), hi=Math.max(r,g,b), lo=Math.min(r,g,b), d=hi-lo; return {s:hi?d/hi:0,h:d?((hi===r?(g-b)/d+6:hi===g?(b-r)/d+2:(r-g)/d+4)*60)%360:0}; };
@@ -327,7 +323,7 @@ function makeMatch(){
      possession ends here, on the phone that played it; it's sent with the overtime's state (period, who has had the ball,
      who goes first) and says whose ball is next, from the 25 or, from the 3rd period, a two-point try from the 3. */
   function pvpOtNext(){ const O=M.otS, P=M.pvp, me=P.role, op=oppR(me), wasTry=O.n>=3; O.had[me]=1; const [a,b]=M.score;
-    if(!O.had[op]){ M.poss='cpu'; bug(); return pvpSend(op,O.n>=3?97:75,{tr:wasTry}).then(()=>pvpWait()); }
+    if(!O.had[op]){ M.poss='cpu'; bug(); return pvpGone(pvpSend(op,O.n>=3?97:75,{tr:wasTry})); }
     if(a!==b){ M.q=5; M.stop=true; bug(); pvpSend(op,75,{done:true,tr:wasTry}); return final(); }
     O.n++; O.had={a:0,b:0}; O.first=oppR(O.first); bug(); const mine=O.first===me, tr=O.n>=3;
     pvpSend(O.first,tr?97:75,{tr:wasTry});
@@ -650,13 +646,16 @@ function makeMatch(){
     const go=()=>pvpAppend(P.id,rec,P.doc).then(doc=>{ P.doc=doc; P.idx=doc.drives.length; pvpSeen(P.id,P.idx); }).catch(e=>{ if(e&&(e.message==='superseded'||e.message==='over')){ if(e.message==='superseded') toast('That drive was already played on another device'); return pvpLoad(P.id).then(d=>{ if(d){ P.doc=d; if(d.status==='done') P.over=true; pvpPump(); } }); }
       toast('Couldn\u2019t send your drive · trying again'); return new Promise(res=>setTimeout(res,5000)).then(go); });
     return P.sending=go(); }
-  function pvpTheirs(yd,kick){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpSend(oppR(P.role),yd,kick&&stOK()?{kick:kick.k,plen:kick.len||null}:null).then(()=>pvpWait()); else pvpWait(); }
-  function pvpWait(){ const P=M.pvp; if(!P||P.over) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
+  function pvpTheirs(yd,kick){ M.poss='cpu'; bug(); const P=M.pvp; if(P.mine) pvpGone(pvpSend(oppR(P.role),yd,kick&&stOK()?{kick:kick.k,plen:kick.len||null}:null)); else pvpWait(); }
+  /* (12-24, Bryan: after a kick "it cuts to the offense on the field with the option to run a play") your drive is on its way to the other phone: the ball is theirs from the tap, not from when it has landed.
+     The way out comes with the landing: the list would still say it is your move */
+  function pvpGone(sent){ const P=M.pvp, go=()=>{ if(M.pvp===P) pvpWait(); }; pvpWait(true); const b=$('#pv-leave'); if(b) b.style.visibility='hidden'; return sent.then(go,go); }
+  function pvpWait(going){ const P=M.pvp; if(!P||P.over) return; clearTimeout(P.pollT); P.waitT0=Date.now(); M.poss='cpu'; bug(); view('sim'); SIM.redraw();
     const onB=P.spec&&P.doc&&P.doc[P.doc.next]; if(onB){ M.poss=P.doc.next===P.role?'me':'cpu'; bug(); }
     $('#drive').innerHTML=`<span class="tb">${crest(onB||CPU)}<span>${P.spec?'Live':'Their move'}</span></span><button class="btn" id="pv-leave">Leave</button>`;
     $('#pv-leave').onclick=()=>{ P.left=true; clearTimeout(P.pollT); pvpLeave(P.doc); };
     $('#dd').innerHTML='<span><b class="dn">'+(onB?esc(onB.name)+' ball':'Their ball')+'</b></span>'; $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Waiting for ${esc((onB||CPU).name)}</b></div>`;
-    const poll=async()=>{ if(M.pvp!==P||P.left) return; let doc=null; try{ doc=await pvpLoad(P.id); }catch(e){}
+    if(going) return; const poll=async()=>{ if(M.pvp!==P||P.left) return; let doc=null; try{ doc=await pvpLoad(P.id); }catch(e){}
       if(doc&&(doc.drives.length>P.idx||doc.status==='done')){   /* over: a forfeit ends it with no drive of its own (12-04) */ P.doc=doc; $('#call').innerHTML=''; return pvpPump(); }
       const age=(Date.now()-P.waitT0)/1000; if(age>900){ $('#call').innerHTML=`<div style="--cc:var(--text3)"><b>Still their move</b></div>`; $('#drive').insertAdjacentHTML('beforeend','<button class="btn w" id="pv-again">Check again</button>'); $('#pv-again').onclick=()=>pvpWait(); return; }
       P.pollT=setTimeout(poll,age<90?20000:age<300?30000:60000); };

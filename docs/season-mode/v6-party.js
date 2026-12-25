@@ -510,7 +510,7 @@ const refMan=()=>CAST.who('ref',REFT,3), postMan=i=>CAST.who('ref',POSTT,i?8:6);
 /* one of them on the field; a picture that isn't painted yet is asked for and painted a little later, never several in one go and seldom while a play is on */
 /* what an official has to say can't wait for its turn to be painted: those few pictures are done on the spot (one a frame, once a game) */
 const SAID=new Set(['td','nogood','first','turn','safety']);
-const stood=(ctx,o,k,t,x,y,f,s)=>{ const C=CAST, S=PARTY.S, live=S&&S.phase==='live'; if((live||(S&&S.kick))&&C.left()&&++CN%(live?20:4)===0) C.work(.01);   /* the engine paints ahead for everybody between plays; during a play and in the kick view he does it himself */
+const stood=(ctx,o,k,t,x,y,f,s)=>{ const C=CAST, S=PARTY.S, live=S&&S.phase==='live'; if((live||(S&&S.kick&&S.kick.st==='meter'))&&C.left()&&++CN%(live?20:4)===0) C.work(.01);   /* the engine paints ahead for everybody between plays; during a play and in the kick view he does it himself */
   return C.put(ctx,o,k,t,x,y,f,s,0,!o.last||SAID.has(k)); };
 /* ── the flags ── the home team has scored, and about half the time (nearly always in the playoffs) five of them come running along the back of the end zone with the colours, behind the posts, for as long as
    anybody stays to look. Never on the road, never with less motion asked for, never while he's up in the front row there. */
@@ -553,11 +553,13 @@ function refMove(S,K,H,now,s,HV){ const MH=46*s/K, yd=S.yd||0, fc=FCx(), rest=S.
   const sk=O.sg&&O.sg.k, f=sk==='first'||sk==='turn'?(sk==='first'?'up':'down')+(O.at&&O.at.sd<0?'Left':'Right'):sk?'down':O.mv?(O.bk?'up':faceOf(O.vx,O.vy,O.f)):done||(!rest&&ob.y>1)?faceOf(ob.x-x,ob.y-y,O.f):'up';
   O.ft+=dt; if(O.f!==f&&O.ft>.04){ O.f=turnTo(O.f,f); O.ft=0; }
   O.x=x-fc; O.y=y+yd; return [x,y]; }
-PARTY.under=(ctx,S,toS,s,K,H,HV)=>{ if(!PARTY.on||PARTY.noRef||!cast()||S.drill||!S.P||!S.P.length||!S.cam){ O=null; return null; } const now=performance.now(), [x,y]=refMove(S,K,H,now,s,HV||H), q=toS(x,y); if(q[1]<-8||q[1]>H+40*s||!isFinite(q[0])) return null;
+PARTY.under=(ctx,S,toS,s,K,H,HV)=>{ if(!PARTY.on||PARTY.noRef||!cast()||S.drill||!S.P||!S.P.length||!S.cam){ O=null; return null; } if(S.phase==='pre') PARTY.posts(); const now=performance.now(), [x,y]=refMove(S,K,H,now,s,HV||H), q=toS(x,y); if(q[1]<-8||q[1]>H+40*s||!isFinite(q[0])) return null;
   let k='stand', t=now/1000; if(O.sg){ k=O.sg.k; t=S.t-O.sg.t; } else if(O.mv){ k='jog'; t=(O.bk?1-O.ph:O.ph)*CAST.len('jog'); }
   /* (12-24) once the play is over he stands among them like anybody else: a man nearer to us covers him, and he covers the line he has come up behind. While it's on he stays under everybody */
   const put=()=>stood(ctx,refMan(),k,t,q[0],q[1],O.f,s); if(S.phase==='done') return {x,y,xt:put}; put(); };
 /* the two under the posts, in black caps: arms up for good, waved off for no good */
+/* (12-24) both their answers are painted before anybody kicks: between plays from the first snap of a game on, and at the front of the line once the meter is up. They used to be painted as the ball went through */
+let PG=null; PARTY.posts=now=>{ if(!PARTY.on||!cast()) return; const ask=()=>['stand','td','nogood'].forEach(k=>[0,1].forEach(i=>CAST.need(postMan(i),k,['down']))); if(now) CAST.first(ask); else if(PG!==CAST){ PG=CAST; ask(); } };
 let RG={m:null,t:0}; PARTY.ref=(ctx,x,y,s,mode,i)=>{ if(!PARTY.on||!cast()) return false; const now=performance.now()/1000; if(RG.m!==mode) RG={m:mode,t:now}; const u=now-RG.t; if(mode==='good') stood(ctx,postMan(i),'td',Math.min(u,.42),x,y,'down',s); else if(mode==='no') stood(ctx,postMan(i),'nogood',u<.3?u:u<2.7?.3+(u-.3)%.68:u-2.04,x,y,'down',s); else stood(ctx,postMan(i),'stand',now+i*.9,x,y,'down',s); return true; };
 /* what he says about the way it ended; plenty of plays end with nothing */
 const sigOf=(S,kind)=>{ const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, R=S.result||{}; return kind==='td'?'td':M&&M.conv?'nogood':S.ret?null:kind==='inc'?'nogood':kind==='safety'?'safety':kind==='to'?'turn':kind==='gain'&&S.togo>0&&R.yards>=S.togo?'first':null; };

@@ -309,7 +309,7 @@ function tourWire(){ const box=$('#tour-acts'); if(!box) return; box.innerHTML=t
   const v=$('#tour-view'); if(v) v.onclick=()=>tourOpen(); const n=$('#tour-new'); if(n) n.onclick=()=>tourNew(); tourBadge();
   /* read on coming to the menu, at most once a minute (a tap, never a timer) */
   if(!TOUR_BUSY&&Date.now()-TOUR_AT>60e3){ TOUR_BUSY=true; tourGet().then(()=>{ tourTrophySync(); tourWire(); return tourSweep(); }).then(()=>tourWire()).catch(()=>{}).finally(()=>{ TOUR_BUSY=false; }); } }
-addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-open-tour') return; if(document.querySelector('#scr-game.on')) return; tourOpen(); });
+addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-open-tour') return; if(document.querySelector('#scr-game.on')) return; PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null;   /* (12-24) a head to head team half built is let go, as pvpHub does: left open, the season's next pick was sent off as that team and its defense could be spun again */ tourOpen(); });
 if(new URLSearchParams(location.search).get('tour')){ const t0=Date.now(), t=setInterval(()=>{ if(Date.now()-t0>20000) return clearInterval(t);
   if(typeof MATCH!=='undefined'&&MATCH&&document.querySelector('[id^=scr-].on')){ clearInterval(t); tourOpen(); } },150); }
 /* what's waiting on you: your move in a tournament game, or a tournament you can join */

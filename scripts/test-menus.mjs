@@ -53,4 +53,15 @@ console.log('\nthe home');
   X.tourKeep({ id: 't1', status: 'groups', teams: { a: 1 }, games: [1, 2, 3] }); ok('or how one stood, and nothing else of it', [X.tourLast(), Object.keys(store)], [{ id: 't1', status: 'groups' }, ['gfl-tour-last-x_']]); }
 { const s = rd('season.js') + rd('hub.js') /* the league picker is drawn there (12-23) */, i = s.indexOf("$('#go').onclick"); ok('a season is only let go when its packs are opened: New season itself opens the league picker', [(s.match(/newSeason\(true\)/g) || []).length, (rd('menus.js').match(/newSeason\(true\)/g) || []).length, /newSeasonAsk\(/.test(s.slice(i, i + 200))], [0, 1, true]); }
 
+console.log('\na double tap');
+{ /* the page's own listeners, with a stand-in window: tap a button, it goes, Hike is under the thumb, tap again gap ms later. True = the second tap reached Hike */
+  const tap = (txt, card, gap, fresh) => { const L = {}, on = (n, fn) => { L[n] = fn; }; let now = 1000; const el = (text, inCard) => { const e = { id: '', className: '', textContent: text, gone: false, getClientRects() { return this.gone ? [] : [1]; } }; e.closest = s => s === 'button' || s === 'button,.bt' ? e : s === '#scr-game' ? {} : (s === '#ban' || s === '#ban,.sty-go') && inCard ? {} : null; return e; };
+    const D = Object.assign({}, C, { window: { addEventListener: on }, performance: { now: () => now }, requestAnimationFrame: fn => fn() }); if (fresh) D.BACK = { fresh: true }; vm.runInContext(rd('menus.js'), vm.createContext(D));
+    const ev = target => ({ target, isTrusted: true, detail: 1, clientX: 5, clientY: 5, timeStamp: now, n: 0, stopImmediatePropagation() { this.n++; }, preventDefault() {} }), hit = target => { const p = ev(target), c = ev(target); L.pointerdown(p); L.click(c); return !p.n && !c.n; };
+    const one = el(txt, card); hit(one); one.gone = true; now += gap; return hit(el('Hike', false)); };
+  ok('the second tap on Touchback never snaps the ball, in any game; a later tap does', [tap('Touchback', true, 0), tap('Touchback', true, 250), tap('Touchback', true, 600)], [false, false, true]);
+  ok('the kick you run back and the buttons of a play answer a quick tap as before', [tap('Return it', true, 100), tap('Return it', true, 100, true), tap('Next', false, 100)], [true, true, true]);
+  ok('nor after any other card: the line, the two-point try, the extra point, overtime, the next card', ['Fair catch','Take the field','Your ball','Go for two','Kick the extra point','Your try','Next','Onside kick','Continue'].map(b => tap(b, true, 180)), Array(9).fill(false));
+  ok('a tap that is meant, a moment later, counts', ['Go for two','Kick the extra point','Continue'].map(b => tap(b, true, 600)), [true, true, true]); }
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

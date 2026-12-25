@@ -131,11 +131,16 @@ const FACES=['right','downRight','down','downLeft','left','upLeft','up','upRight
 const turnIdx=(s,u)=>{ const e=s.d+s.sl+u, n=Math.round(e); return {n:((n%8)+8)%8,res:(e-n)*Q8}; };
 /* the way he faces once the scene is over, in the game's own words */
 const faceEnd=(V,E,r)=>{ const g=spot(V,E,r,V.len), f=V.fr.frames[V.fr.frames.length-1][r], n=turnIdx(g,f.u).n; return FACES[g.fl?(4-n+8)%8:n]; };
+/* (12-24) BEHIND A KICK both lines go at once, and every man of them shows a picture that may never have been painted. paintEasy(true) before they are drawn: this frame spends about three thousandths of a
+   second on new ones, a man whose picture has to wait keeps the one he had (or his stance), and it is painted in one of the next frames. paintEasy(false) after: everywhere else nothing waits */
+let EASY=null, EMAN=null; W.paintEasy=on=>{ EASY=on?0:null; };
 function drawVar(ctx,V,E,t,x,y,s,who,noBall){ build(V); const i=V.fr.at(Math.min(t,V.len)), fr=V.fr.frames[i], co=corr(V,E,t), it=[];
   for(const r of V.fr.roles){ if(!who[r]) continue; const g=spot(V,E,r,t), q=fr[r], a=turnIdx(g,q.u), [view,m]=RING[a.n]; let F=q.f; const nb=F.ball&&noBall;
-    const key=V.name+'|'+r+'|'+i+'|'+a.n+'|'+Math.round(a.res*50)+(nb?'|n':''); let e=PICS.get(key);
+    const key=V.name+'|'+r+'|'+i+'|'+a.n+'|'+Math.round(a.res*50)+(nb?'|n':''); const im=EMAN&&IMGS.get(KIT[who[r].k]);
+    if(EMAN&&EASY>=3&&!(PICS.has(key)&&im&&im.has(key+'|'+who[r].si))){ const w=EMAN.kp; if(!w||w.k!==who[r].k) return 'wait'; it.push({...w,bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s}); continue; }
+    const t0=EMAN?performance.now():0; let e=PICS.get(key);
     if(!e){ if(Math.abs(a.res)>.04&&view!=='side') F={...F,yaw:a.res}; if(nb) F={...F,ball:undefined}; if(m<0) F=mir(F); e=picOf(key,F,view); }
-    it.push({r,e,key,mx:m*(g.fl?-1:1),bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s,h:q.h,view,k:who[r].k,si:who[r].si}); }
+    it.push({r,e,key,mx:m*(g.fl?-1:1),bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s,h:q.h,view,k:who[r].k,si:who[r].si}); if(EMAN){ EMAN.kp=it[it.length-1]; imgOf(key,e,who[r].k,who[r].si); EASY+=performance.now()-t0; } }
   { let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const {e,mx,bx,gy} of it){ const a=bx+Math.min(mx*e.x0,mx*e.x1)*s, b=bx+Math.max(mx*e.x0,mx*e.x1)*s; x0=Math.min(x0,a); x1=Math.max(x1,b); y0=Math.min(y0,gy+e.y0*s); y1=Math.max(y1,gy+e.y1*s); } W.drawScene.box=it.length?{x0:x0-4*s,x1:x1+4*s,y0:y0-5*s,y1}:null; }
   /* who is in front: on their feet the man nearer to us; in the pile, whoever the scene lays on top */
   const top=V.top?V.top.filter(q=>t>=q[0]).pop():null, rank={}; (top?top[1]:'BCA').split('').forEach((r,j)=>rank[r]=j);
@@ -580,7 +585,7 @@ const turnTo=(from,to)=>((((to-from)%8)+12)%8)-4;
 /* up out of a drawing: V's man r, last seen facing dr (eighths, in the scene's own mirror) */
 function rise(m,V,r,dr,fl,to,style,t){ const T=fl?(4-to+8)%8:to; let du=turnTo(dr,T); if(Math.abs(du)>3.9) du=3.9; m.up={C:upClip(V,r,style,du),E:{dr,fl},t0:null,off:1}; }
 function mine(p,st,fr,face,t,lift,holder,fx){ let m=MEN.get(p); if(!m||t<m.seen-.02||t-m.seen>.5){ m={seen:t}; MEN.set(p,m); } m.seen=t; m.k=null;
-  const put=(C,E,u,st2)=>{ pend={C,E,t:u,nb:!holder}; held=!!(C.B.ball&&holder); return [st2,st2==='down'?1:0,face,lift]; };
+  const put=(C,E,u,st2)=>{ pend={C,E,t:u,nb:!holder,m}; held=!!(C.B.ball&&holder); return [st2,st2==='down'?1:0,face,lift]; };
   if(fx&&fx.scene&&fx.v&&VAR[fx.v]&&m.fx!==fx){ const r=p===fx.a?'A':p===fx.b?'B':p===fx.c2&&VAR[fx.v].C?'C':null;
     if(r){ m.fx=fx; m.act=null; (p._pv||(p._pv={seen:-9})).sc=fx; const V=VAR[fx.v]; build(V); const g=spot(V,fx,r,V.len), f=V.fr.frames[V.fr.frames.length-1][r]; rise(m,V,r,g.d+g.sl+f.u+poseOf(V,r).dl,g.fl,r==='B'?6:2,r==='B'?(fx.us||0):0,t); } }
   if(p.mvt!=null&&m.mvt!==p.mvt&&LIE.has(st)){ m.mvt=p.mvt; m.up=null; m.act=null;
@@ -598,7 +603,7 @@ function mine(p,st,fr,face,t,lift,holder,fx){ let m=MEN.get(p); if(!m||t<m.seen-
 const pfOld=W.paintedFrame; let wK=null; if(pfOld) W.paintedFrame=function(p,st,fr,face,t,lift,holder,fx){ pend=null; held=false; if(KIT.o!==wK){ wK=KIT.o; warmAll(); } if(M.on){ const q=mine(p,st,fr,face,t,lift,holder,fx); if(q) return q; } return pfOld(p,st,fr,face,t,lift,holder,fx); };
 const pbOld=W.paintedBall; if(pbOld) W.paintedBall=function(st,f){ return held?true:pbOld(st,f); };
 const dpOld=W.drawPlayer; W.drawPlayer=function(ctx,k,num,x,y,facing,state,f,s,lift,si){ if(!pend) return dpOld(ctx,k,num,x,y,facing,state,f,s,lift,si);
-  const q=pend; pend=null; const bx=W.drawScene.box, u=q.C.loop?((q.t%q.C.len)+q.C.len)%q.C.len:q.t; drawVar(ctx,q.C,q.E,u,Math.round(x)+(q.ex?q.ex[0]*s:0),Math.round(y)-(lift||0)+(q.ex?q.ex[1]*s:0),s,{B:{k,si:si!=null?si:((num||0)*7)%SKIN.length}},q.nb); W.drawScene.box=bx; };
+  const q=pend; pend=null; const bx=W.drawScene.box, u=q.C.loop?((q.t%q.C.len)+q.C.len)%q.C.len:q.t; EMAN=EASY!=null?q.m:null; const w=drawVar(ctx,q.C,q.E,u,Math.round(x)+(q.ex?q.ex[0]*s:0),Math.round(y)-(lift||0)+(q.ex?q.ex[1]*s:0),s,{B:{k,si:si!=null?si:((num||0)*7)%SKIN.length}},q.nb); EMAN=null; W.drawScene.box=bx; if(w==='wait') dpOld(ctx,k,num,x,y,facing,'stance',0,s,lift,si); };
 /* two men locked up: what each is doing comes from which way the two of them are going. If neither is winning, each fights
    it his own way for a second or so, then changes. Every man has his own place in the loop and his own pace */
 function line(p,m,t){ const P=typeof GAME!=='undefined'&&GAME&&GAME.S&&GAME.S.P; if(!P) return null; let L=m.ln;

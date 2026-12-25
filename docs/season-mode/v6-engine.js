@@ -1745,7 +1745,7 @@ function makeGame(){
     const K=S.kick={d,st:'meter',w:fgZone(de)*fgFar(d),w0:fgZone(d)*fgFar(d),c,wind:wd,per:fgPer(de),m0:performance.now(),x0,hold:S.QB,kicker:S.RB,conf:[],pat:pat||null};
     if(rep){ if(rep.c!=null) K.c=rep.c; if(rep.w!=null) K.w=rep.w; }
     const g0=clamp(50+(K.c-K.w)*50,0,100).toFixed(2)+'%', g1=clamp(50+(K.c+K.w)*50,0,100).toFixed(2)+'%', grad=`linear-gradient(90deg,#7E1D37 0%,#D9325E ${g0},#4ade80 ${g0},#4ade80 ${g1},#D9325E ${g1},#7E1D37 100%)`;
-    S.windTxt=windWords(wd); S.phase='kick'; S.ball.holder=null; S.ball.air=null; hint(''); fgSet(K);
+    if(window.PARTY&&PARTY.posts) PARTY.posts(true); S.windTxt=windWords(wd); S.phase='kick'; S.ball.holder=null; S.ball.air=null; hint(''); fgSet(K); fgAhead(K);
     $('#acts').innerHTML=''; $('#calls').style.visibility='hidden';
     const wm=Math.hypot(wd.x,wd.y), wa=Math.atan2(wd.x,wd.y)*180/Math.PI;
     const o=document.createElement('div'); o.id='fgm';
@@ -1762,6 +1762,10 @@ function makeGame(){
        stopped it, a beat on the meter, then the kick as it went */
     if(rep){ o.style.cursor='default'; Object.assign(K,{rep:true,pos:rep.pos,good:!!rep.good,st:'run',t1:performance.now()+650}); fgStop(K); return; }
     fgRun(K,document.getElementById('fgn')); o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(e.timeStamp); }); }
+  /* (12-24) the pictures the kick is about to need are painted while the needle runs, a few thousandths of a second a frame: the kicker's steps and his swing, the arms of the men who go up, the two off the edges */
+  function fgAhead(K){ const L=[], t0=S.t, cx=document.createElement('canvas').getContext('2d'), seq=(p,n,step,o)=>{ const q=Object.assign({},p,{_pv:undefined},o(0)); for(let i=0;i<n;i++) L.push(()=>{ Object.assign(q,o(i)); let st=q.state, fr=st==='run'?Math.floor(q.ph||0)%8:0, face=q.facing, lift=q.lift||0; if(window.paintedFrame){ const r=paintedFrame(q,st,fr,face,t0+i*step,lift,false,null); st=r[0]; fr=r[1]; face=r[2]; lift=r[3]; } drawPlayer(cx,kitOf(q),q.num,-9e3,-9e3,face,st,fr,1,lift,q.si); }); };
+    seq(K.kicker,8,1/30,i=>({state:'run',facing:'upRight',vx:3.4,vy:6,ph:i})); seq(K.kicker,24,1/24,()=>({state:'kick',facing:'upRight',vx:0,vy:0}));
+    K.base.forEach(([p,x,y])=>{ if(p.side==='o'||p===K.hold||p===K.kicker) return; const mid=Math.abs(x-K.x0)<1.2&&y<3; if(y>4||p.pos==='DL'&&mid) seq(p,8,.08,i=>({state:'reach',lift:Math.sin(Math.PI*(i+.5)/8)*16})); else if(p.pos!=='DL'&&Math.abs(x-K.x0)>3) ['jog','walk','run'].forEach(st=>{ for(let i=0;i<8;i++) L.push(()=>drawPlayer(cx,kitOf(p),p.num,-9e3,-9e3,x<K.x0?'downRight':'downLeft',st,i,1,0,p.si)); }); }); K.ahead=L; }
   function fgTap(at){ const K=S.kick; if(!K||K.st!=='meter') return; const now=performance.now(); K.pos=fgNeedle(K,at<=now&&now-at<800?at:now); K.good=Math.abs(K.pos-K.c)<=K.w; K.st='run'; K.t1=performance.now();
     const w=document.getElementById('fgw'); if(w) w.textContent=''; fgStop(K); }
   /* after the snap: the line sets and holds, their front pushes and the two in the middle go up with their arms high, the
@@ -1773,7 +1777,9 @@ function makeGame(){
       if(p.pos==='DL'){ p.y=y-.6*e; p.state=mid&&t>.18&&t<1?'reach':'block'; p.lift=mid&&t>.18&&t<.8?Math.sin(Math.PI*(t-.18)/.62)*14:0; return; }
       if(y>4){ p.state=t>.25&&t<.95?'reach':'stance'; p.lift=t>.25&&t<.85?Math.sin(Math.PI*(t-.25)/.6)*18:0; return; }
       if(Math.abs(x-Kk.x0)>3){ const g=clamp(t/.7,0,1); p.x=x+(Kk.x0-x)*.22*g; p.y=y-1.8*g; p.state=g<1?'run':'stance'; p.ph=(p.ph||0)+.3; p.facing=x<Kk.x0?'downRight':'downLeft'; } }); }
-  function runKick(rdt){ const Kk=S.kick; if(!Kk) return; const now=performance.now(); S.t+=rdt; stepParts(rdt);
+  let KLATE=0;   /* frames of a kick that came late, on this phone: from three on the stands behind it are painted nine times a second at most, on a quick phone as often as ever */
+  function runKick(rdt){ const Kk=S.kick; if(!Kk) return; const now=performance.now(); S.t+=rdt; stepParts(rdt); KLATE=clamp(KLATE+(rdt>.024?1:-.01),0,8);
+    if(Kk.ahead&&(Kk.st==='meter'||now<Kk.t1)){ do{ const f=Kk.ahead.shift(); if(f) f(); else Kk.ahead=null; }while(Kk.ahead&&performance.now()-now<2.5); }
     if(Kk.st==='meter'){ if(!Kk.an) fgStop(Kk,fgNeedle(Kk)); else if(Kk.an.playState==='paused') Kk.an.startTime=Kk.m0; return; }   /* no animations on this phone: once a frame, as before */
     const KK=Kk.kicker;
     if(Kk.st==='run'){ const a=clamp((now-Kk.t1)/380,0,1); KK.x=Kk.x0-1.7+1.4*a; KK.y=-9.7+2.4*a; KK.vx=a<1?3.4:0; KK.vy=a<1?6:0; KK.ph=(KK.ph||0)+rdt*14; KK.state='run'; KK.facing='upRight';
@@ -1817,12 +1823,18 @@ function makeGame(){
     else if(mode==='no'){ const k=Math.sin(t*14)*.25; arm(-1,.8,1.55+k); arm(1,.8,1.55-k); }
     else { arm(-1,.32,.98); arm(1,.32,.98); }
     ctx.stroke(); }
+  /* the kept picture B, taken by the camera B.C, as the camera C sees it: the grass by the line of scrimmage and the foot of the stand, the stand (and the sky over it) by its foot and its top row */
+  function kickBack(B,C,EL){ ctx.save(); if(B.C.th===C.th&&B.C.z===C.z){ ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(B.c,0,0); ctx.restore(); return; }
+    const at=c=>[P3(c,FC,0,0),P3(c,FC,EL+8,1),P3(c,FC,EL+29,10)], [a0,b0,c0]=at(B.C), [a1,b1,c1]=at(C), kx=b1[2]/b0[2], w=B.c.width/DPR, hh=B.c.height/DPR, x0=Math.min(0,b1[0]-b0[0]*kx), x1=Math.max(W,b1[0]+(w-b0[0])*kx),
+      kg=(a1[1]-b1[1])/(a0[1]-b0[1]), ks=(b1[1]-c1[1])/(b0[1]-c0[1]), cut=clamp(b0[1],0,hh), yb=b1[1]+(cut-b0[1])*ks, y0=yb-cut*ks;
+    ctx.drawImage(B.c,0,cut*DPR,B.c.width,(hh-cut)*DPR,x0,yb,x1-x0,Math.max(H-yb,(hh-cut)*kg)); if(cut>0){ if(y0>0) ctx.drawImage(B.c,0,0,B.c.width,1,x0,0,x1-x0,y0+1);   /* the picture's own top row, the glow of the lights in it */ ctx.drawImage(B.c,0,0,B.c.width,cut*DPR,x0,y0,x1-x0,yb-y0+.6); } ctx.restore(); }
   function drawFG3(){ const Kk=S.kick, C=fg3Cam(Kk), h=S.home||{}, tm=h.time||'day', PAL=fieldPal(), EL1=S.goal+10, now=performance.now(), nowS=now/1000;
     const hc=houseC(), night=tm==='night';
     const hy=C.cy-C.f*Math.tan(C.th), nearY=C.y+3, X0=C.x-60, X1=C.x+60, WL='rgba(240,243,238,.9)';
     /* (12-24) until the ball is in the air the camera stands still, and most of the work is the stands and the grass: they are kept as they were last painted, and painted again only
-       after six times as long as that took. On a quick phone that is every frame, as ever */
-    const kept=Kk.st!=='fly', KB=Kk.back; if(kept&&KB&&KB.key===cv.width+'x'+cv.height+'x'+C.cy&&now-KB.at<KB.ms*6){ ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(KB.c,0,0); ctx.restore(); } else {
+       after six times as long as that took. On a quick phone that is nearly every frame, as ever; on one that falls behind (KLATE), nine times a second */
+    /* (12-24, Bryan: "still seeing a lag on the field goals") in the air too: the camera only tips up a little as it goes, so the picture is laid where the camera has them now (kickBack) */
+    const KB=Kk.back, KEY=cv.width+'x'+cv.height+'x'+C.cy; if(KB&&KB.key===KEY&&now-KB.at<Math.max(KB.ms*6,KLATE>=3?110:0)) kickBack(KB,C,EL1); else {
     /* the sky */
     const sk=GRD?GRD.sky():night?['#04060c','#0b1120','#18213a']:tm==='dusk'?['#2a1d44','#93506c','#ef9f68']:h.rain||h.snow?['#58636f','#848f9b','#a9b2bb']:['#3a7cc2','#75abe0','#cfe5f5'];
     const g=ctx.createLinearGradient(0,0,0,hy); g.addColorStop(0,sk[0]); g.addColorStop(.62,sk[1]); g.addColorStop(1,sk[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
@@ -1852,7 +1864,7 @@ function makeGame(){
     for(let y=Math.ceil(nearY);y<S.goal;y++) [-1,1].forEach(sd=>fgLine(C,FC+sd*HASH-.35,FC+sd*HASH+.35,y,.1,'rgba(240,243,238,.7)'));
     fgLine(C,FC-SIDE-.6,FC+SIDE+.6,EL1+.3,.6,WL); [-1,1].forEach(sd=>{ const a=P3(C,FC+sd*(SIDE+.3),nearY,0), b=P3(C,FC+sd*(SIDE+.3),EL1,0); if(a&&b){ ctx.strokeStyle=WL; ctx.lineWidth=Math.max(1,b[2]*.6); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } });
     fgLine(C,FC-SIDE,FC+SIDE,0,.18,'rgba(76,158,255,.75)');   /* the line of scrimmage */
-    if(kept){ const B=Kk.back||(Kk.back={c:document.createElement('canvas')}), ms=performance.now()-now; if(ms>1.5||B.key){ if(B.c.width!==cv.width||B.c.height!==cv.height){ B.c.width=cv.width; B.c.height=cv.height; } const x=B.c.getContext('2d'); x.drawImage(cv,0,0); B.key=cv.width+'x'+cv.height+'x'+C.cy; B.at=now; B.ms=B.ms==null?ms:B.ms+(ms-B.ms)*.4; } } else Kk.back=null; }
+    { const B=Kk.back||(Kk.back={c:document.createElement('canvas')}), ms=performance.now()-now; if(ms>1.5||B.key){ if(B.c.width!==cv.width||B.c.height!==cv.height){ B.c.width=cv.width; B.c.height=cv.height; } const x=B.c.getContext('2d'); x.drawImage(cv,0,0); B.key=KEY; B.C=C; B.at=now; B.ms=B.ms==null?ms:B.ms+(ms-B.ms)*.4; } } }
     /* the ball: on the hold, then on its way, the wind bending it back */
     const F=Kk.F, bAt=v=>{ if(F.hit&&v>F.fe) return GRD.clank(F,v,EL1); const r=v/F.fe; return [Kk.x0+(F.at-F.drift-Kk.x0)*r+F.drift*r*r,-7+(F.land+7)*v,Math.max(.16,4*F.zpk*v*(1-v))]; };
     let B, u=0; if(Kk.st!=='fly') B=[Kk.x0,-7,.2]; else { u=Math.min(1,F.u||0); B=bAt(u); }
@@ -1874,9 +1886,9 @@ function makeGame(){
     if(B[1]>EL1) ball();
     posts(); if(typeof RITES!=='undefined'){ const q=P3(C,FC+4.7,EL1+.5,0), q1=P3(C,FC+4.7,EL1+.5,4.2); if(q&&q1) RITES.pole(ctx,q[0],q[1],q[1]-q1[1],q[2]*36/W*.8); }
     /* the men, the farthest first */
-    S.P.map(p=>({p,q:P3(C,p.x,p.y,0)})).filter(m=>m.q).sort((a,b)=>b.p.y-a.p.y).forEach(({p,q})=>{ let st=p.state, fr=st==='run'?Math.floor(p.ph||0)%8:0, face=p.facing, lift=p.lift||0; const s=q[2]*36/W*.62;   /* nearer life size here than on the field above, so the field shows between them and the posts */
+    if(window.paintEasy) paintEasy(true); S.P.map(p=>({p,q:P3(C,p.x,p.y,0)})).filter(m=>m.q).sort((a,b)=>b.p.y-a.p.y).forEach(({p,q})=>{ let st=p.state, fr=st==='run'?Math.floor(p.ph||0)%8:0, face=p.facing, lift=p.lift||0; const s=q[2]*36/W*.62;   /* nearer life size here than on the field above, so the field shows between them and the posts */
       if(window.paintedFrame){ const r=paintedFrame(p,st,fr,face,S.t,lift,false,null); st=r[0]; fr=r[1]; face=r[2]; lift=r[3]; }
-      drawPlayer(ctx,kitOf(p),p.num,q[0],q[1],face,st,fr,s,lift*s/1.2,p.si); });
+      drawPlayer(ctx,kitOf(p),p.num,q[0],q[1],face,st,fr,s,lift*s/1.2,p.si); }); if(window.paintEasy) paintEasy(false);
     if(B[1]<=EL1) ball();
     /* good: the crowd's confetti */
     if(said&&Kk.good&&!Kk.cf){ Kk.cf=1; const own=homeK()==='o', cs=crSides()[own?'h':'a'], cc=[cs[0],'#FDFEFC',mixC(cs[0],'#ffffff',.35)], x0=own?0:W*.62;   /* (12-23) in the colours of the side that likes it: all over at home, on the side where most of them sit on the road */
@@ -2673,8 +2685,8 @@ function makeGame(){
     if(FP&&FP.them){ if(S.phase==='done'&&!FP.crd&&S.result){ FP.crd=1; const r=S.result; if(/^Field goal good/.test(r.head)) crNote(1,4.5); else if(r.head==='No good') crNote(0,4.5); else crPlay(r.kind,r.yards,r.head); } }   /* their drive in a solo game: made here, so it says how it came out itself */
     else if(FP&&S.phase==='done'&&!FP.crd){ FP.crd=1; const f0=FP.F.fr[0].s, h=f0&&'cr' in f0?'':String(FP.F.res||''); if(/>\s*Touchdown/i.test(h)) crNote(1,7); else if(/>\s*(Intercepted|Fumble|Strip sack|Sacked|Safety)/i.test(h)) crNote(0,5); }
     if(!FP&&S.cr&&(S.phase==='pre'||S.phase==='regroup'||S.phase==='motion'||S.phase==='live')) S.cr=null; CROWD.game(S.home); const g=typeof MATCH!=='undefined'&&MATCH&&MATCH.crowd?MATCH.crowd(((S.home&&S.home.k)||'o')==='o'):null;
-    if(S.on) CROWD.watch({S,cut,home:(homeK()==='o')!==!!(FP&&FP.them),dd:FP&&FP.F.m&&FP.F.m.dd,late:!!(g&&g.late),left:g?g.left:0,now:performance.now()/1000}); if(S.on&&typeof RITES!=='undefined') RITES.tick({S,cut,hb:(homeK()==='o')!==!!(FP&&FP.them),film:!!FP,dd:FP&&FP.F.m&&FP.F.m.dd,col:crSides().h,img:S.home&&S.home.img,FC}); const tm=document.getElementById('tms'), under=!!tm&&tm.classList.contains('show'); CROWD.work(under?10:1.2);   /* (12-24) while the matchup covers the field the stands change into this game's colours two or three times as fast */
-    if(typeof CAST!=='undefined'&&(FP||S.phase!=='live')){ if(under) CAST.work(7); else if(CAN=!CAN) CAST.work(1.5); } }   /* (12-23) quicker while the matchup covers the field and nothing moves */   /* one of them every other frame, never while you play one (a film is only watched: their drive can be the first thing on the screen, and nobody was there) */
+    if(S.on) CROWD.watch({S,cut,home:(homeK()==='o')!==!!(FP&&FP.them),dd:FP&&FP.F.m&&FP.F.m.dd,late:!!(g&&g.late),left:g?g.left:0,now:performance.now()/1000}); if(S.on&&typeof RITES!=='undefined') RITES.tick({S,cut,hb:(homeK()==='o')!==!!(FP&&FP.them),film:!!FP,dd:FP&&FP.F.m&&FP.F.m.dd,col:crSides().h,img:S.home&&S.home.img,FC}); const tm=document.getElementById('tms'), under=!!tm&&tm.classList.contains('show'), away=S.on&&S.kick&&S.kick.st!=='meter'&&!S.kick.held; if(!away) CROWD.work(under?10:1.2);   /* (12-24, Bryan: the field goals lag) from the run-up until the card nobody is painted: one figure costs a phone two or three frames, and the ball is in the air */   /* (12-24) while the matchup covers the field the stands change into this game's colours two or three times as fast */
+    if(typeof CAST!=='undefined'&&!away&&(FP||S.phase!=='live')){ if(under) CAST.work(7); else if(CAN=!CAN) CAST.work(1.5); } }   /* (12-23) quicker while the matchup covers the field and nothing moves */   /* one of them every other frame, never while you play one (a film is only watched: their drive can be the first thing on the screen, and nobody was there) */
   function crSides(){ const h=S.home||{}, hk=homeK(), HK=KIT[hk], AK=KIT[hk==='o'?'d':'o'], far=h.k==='d'||!!(typeof MATCH!=='undefined'&&MATCH&&MATCH.M&&MATCH.M.pvp), sg=[h,!!h.event,!!h.rain,!!h.snow,HK,AK,far];   /* far: it is a manager who visits, you or the friend you play, and his fans came along */ if(CRC&&CRC.sg.every((v,i)=>v===sg[i])) return CRC;
     const all=k=>k?[k.jersey&&k.jersey[1],k.helmet&&k.helmet[1],k.pants&&k.pants[1],k.sock&&k.sock[1],k.num,k.stripe].filter(c=>/^#[0-9a-f]{6}$/i.test(String(c||''))):[], hc=houseC(), day={rain:!!h.rain,snow:!!h.snow,event:!!h.event,white:!!h.event&&lumC(hc)<.34,far};
     const hw=day.white?'#ECEEF1':hc, ht=day.white?hc:all(HK).find(c=>distC(c,hc)>95)||'#F4F3EE';
