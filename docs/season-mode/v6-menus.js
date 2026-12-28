@@ -29,7 +29,7 @@ const askVs=(a,b)=>`<span class="ak-c">${crest(a)}</span><i>vs</i><span class="a
    the extra point the second tap ran a play or a kick nobody picked. Only Return it lets it through. */
 { let b=null, id='', at=0, x=0, y=0, eat=false; const sig=e=>{ const k=e.target.closest&&e.target.closest('button'); return k?k.id+k.className+k.textContent:''; };
   const second=e=>b&&e.timeStamp-at<300&&Math.hypot(e.clientX-x,e.clientY-y)<30&&!b.getClientRects().length&&sig(e)!==id;
-  if(typeof window!=='undefined'&&window.addEventListener){ window.addEventListener('pointerdown',e=>{ if(eat=!!second(e)) e.stopImmediatePropagation(); },true);
+  if(typeof window!=='undefined'&&window.addEventListener){ window.addEventListener('pointerdown',e=>{ if(eat=!!second(e)) e.stopImmediatePropagation(); },true); window.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; if(eat||second({target:e.target,timeStamp:e.timeStamp,clientX:t.clientX,clientY:t.clientY})) e.stopImmediatePropagation(); },{capture:true,passive:true});   /* (12-25) the same finger said the other way: the kick's meter listens to both */
     window.addEventListener('click',e=>{ if(!e.isTrusted&&!e.detail) return; if(eat||second(e)){ eat=false; e.stopImmediatePropagation(); e.preventDefault(); return; }
       const k=e.target.closest&&e.target.closest('button,.bt'); b=k&&(!k.closest('#scr-game')||k.closest('.subs')||k.closest('#ban,.sty-go')&&!/^\s*Return/.test(k.textContent))?k:null; id=sig(e); x=e.clientX; y=e.clientY; at=1/0; requestAnimationFrame(()=>requestAnimationFrame(()=>{ at=performance.now(); })); },true); } }
 /* NEW SEASON: nothing goes until the packs are opened. From the menu and the hub it opens the league picker; the question comes

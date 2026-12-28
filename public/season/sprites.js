@@ -52,7 +52,15 @@ function uniKit(u,look){ const ar=isHexC(u.arms)?u.arms:u.trim, so=isHexC(u.sock
 function dressTeams(home,away,hTid,aTid){ const hc=kitCols(hTid)||home, ac=kitCols(aTid)||away; let [h,a]=dressFor(hc,ac);
   const kh=kitOf(hTid), ka=kitOf(aTid); if(kh&&isUni(kh.home)) h=uniKit(kh.home,'home'); if(ka&&isUni(ka.away)) a=uniKit(ka.away,'away'); return [h,a]; }
 /* put the kits on: o is your side, d is theirs; every drawn body is redrawn in the new colours */
-function setKits(o,d){ KIT.o=o; KIT.d=d; SPR.clear(); KFS.clear(); }
+/* (12-25) the same two kits the other way round (a drive of the friend you play, shown on your side): the pictures change sides with them. They were thrown away and everybody painted again, there and back */
+/* (12-27) the last two pairs of kits keep their pictures: what a side wore is known by its colours, not by the object it came in (every game dresses both sides afresh), so the next game in the same shirt starts with them ready.
+   WORN: newest first, k the colours, kit the object everything is kept under, m the pictures while nobody wears it. A muddy shirt is not kept */
+const WORN=[], SHELF=900, wornKit=q=>WORN.some(w=>w.kit===q);
+/* a store by kit: gone with everything nobody has worn lately, and of a shirt on the shelf only the last few hundred */
+function shelf(M,most){ const live=new Set(Object.values(KIT)); for(const [q,by] of [...M]) if(!live.has(q)){ if(!wornKit(q)) M.delete(q); else for(const k of by.keys()){ if(by.size<=most) break; by.delete(k); } } }
+function wornAs(kit){ if(!kit||typeof kit!=='object') return kit; const k=JSON.stringify(kit), i=WORN.findIndex(w=>w.k===k), w=i<0?{k,kit,m:null}:WORN.splice(i,1)[0]; WORN.unshift(w); if(WORN.length>4) WORN.length=4; return w.kit; }
+function shelve(){ for(const side of ['o','d']){ const w=WORN.find(q=>q.kit===KIT[side]); if(w) w.m=new Map([...SPR].filter(q=>q[0][0]===side&&!/^m\d/.test(q[0].slice(1))).slice(0,SHELF).map(q=>[q[0].slice(1),q[1]])); } SPR.clear(); for(const k of Object.keys(KIT)) if(/^[od]m\d/.test(k)) delete KIT[k]; }
+function setKits(o,d){ const turn=o&&d&&KIT.o===d&&KIT.d===o; if(!turn){ shelve(); d=wornAs(d); o=wornAs(o); } KIT.o=o; KIT.d=d; if(turn){ for(const k of Object.keys(KIT).filter(k=>/^om/.test(k)||/^dm/.test(k)&&!KIT['o'+k.slice(1)])){ const a='o'+k.slice(1), b='d'+k.slice(1), x=KIT[a]; if(KIT[b]) KIT[a]=KIT[b]; else delete KIT[a]; if(x) KIT[b]=x; else delete KIT[b]; } const L=[...SPR]; SPR.clear(); for(const [k,v] of L) SPR.set((k[0]==='o'?'d':'o')+k.slice(1),v); } else for(const [side,kit] of [['o',o],['d',d]]){ const w=WORN.find(q=>q.kit===kit); if(w&&w.m){ for(const [k,v] of w.m) SPR.set(side+k,v); if(o!==d) w.m=null; } } KFS.clear(); }
 /* seven skin tones, lightest to darkest (shadow, base, light). A real player wears the tone of his own headshot (rated.json
    sk); a man with no player behind him (a lineman, a defender) gets one from his number. */
 const SKIN=[['#b9806a','#e8b496','#f6d2b8'],['#a8704f','#d39a73','#ebbf9b'],['#8a5a3c','#bd8864','#dcab85'],['#6e4228','#9c6a47','#c08a62'],

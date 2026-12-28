@@ -98,7 +98,7 @@ const RING=[['side',1],['qfront',1],['front',1],['qfront',-1],['side',-1],['qbac
 /* the same man in a mirror: his right for his left. A picture shown flipped is painted from this, so near stays near */
 const mz=p=>[p[0],p[1],-(p[2]||0)], mo=(o)=>{ const q={}; for(const k in o) q[k]=Array.isArray(o[k])?mz(o[k]):o[k]; return q; };
 const mir=F=>({...F,roll:-F.roll,tw:-F.tw,yaw:-(F.yaw||0),legR:mo(F.legL),legL:mo(F.legR),armR:mo(F.armL),armL:mo(F.armR),head:mz(F.head),ball:F.ball?{...F.ball,a:mz(F.ball.a),b:mz(F.ball.b),hand:F.ball.hand==='R'?'L':'R',flank:-F.ball.flank}:undefined});
-const PICS=new Map(), IMGS=new Map(); let nImg=0;
+const PICS=new Map(), IMGS=new Map(), KEEP=600;
 /* one man of one frame, seen from one of the eight ways: parts and tones, cut to his own outline */
 function picOf(key,F,view){ let e=PICS.get(key); if(e) return e;
   const v=B3.V[view], cy=Math.cos(F.yaw||0), sy=Math.sin(F.yaw||0), pj=p=>{ const z=p[2]||0, x=p[0]*cy-z*sy, zz=p[0]*sy+z*cy; return B3.prj(v,view==='side'?[p[0],p[1],0]:[x,p[1],zz]); };
@@ -108,8 +108,8 @@ function picOf(key,F,view){ let e=PICS.get(key); if(e) return e;
   const X=Math.ceil(7-x0), Y=Math.ceil(7-y0), size={X,Y,W:X+Math.ceil(x1+7),H:Y+Math.ceil(y1+6)};
   e={pic:B3.drawView(F,view,{size}),x0,x1,y0,y1,X,Y,W:size.W,H:size.H}; PICS.set(key,e); return e; }
 function imgOf(key,e,k,si){ const c=KIT[k], kk=c||PICS; let by=IMGS.get(kk);
-  if(!by){ const live=new Set(Object.values(KIT)); for(const q of [...IMGS.keys()]) if(!live.has(q)) IMGS.delete(q); by=new Map(); IMGS.set(kk,by); }
-  const ik=key+'|'+si; let im=by.get(ik); if(!im){ if(by.size>800) by.clear(); im=P.color(e.pic,c,SKIN[si]); by.set(ik,im); } return im; }
+  if(!by){ shelf(IMGS,300); by=new Map(); IMGS.set(kk,by); }
+  const ik=key+'|'+si; let im=by.get(ik); if(!im){ im=P.color(e.pic,c,SKIN[si]); by.set(ik,im); if(by.size>KEEP) by.delete(by.keys().next().value); } else if(by.size>KEEP*.75){ by.delete(ik); by.set(ik,im); } return im; }   /* (12-27) full: the one nobody has looked at for longest goes. It used to be all of them, in the middle of a play */
 const flushOld=W.paintedFlush; W.paintedFlush=()=>{ if(flushOld) flushOld(); IMGS.clear(); };
 
 const VAR={};
@@ -134,12 +134,14 @@ const faceEnd=(V,E,r)=>{ const g=spot(V,E,r,V.len), f=V.fr.frames[V.fr.frames.le
 /* (12-24) BEHIND A KICK both lines go at once, and every man of them shows a picture that may never have been painted. paintEasy(true) before they are drawn: this frame spends about three thousandths of a
    second on new ones, a man whose picture has to wait keeps the one he had (or his stance), and it is painted in one of the next frames. paintEasy(false) after: everywhere else nothing waits */
 let EASY=null, EMAN=null; W.paintEasy=on=>{ EASY=on?0:null; };
+/* (12-27) ONE FRAME IS ONE PICTURE: how far over he is turned (slantOf) is that of the frame. It was that of the very moment, so the same frame was painted again and again a hair apart, and nothing made ahead was ever the one asked for */
+const turnAt=(V,E,i,u)=>{ const d=E.dr!=null?E.dr:E.fl?(4-E.d8+8)%8:E.d8; return turnIdx({d,sl:V.flat?0:slantOf(d)*smooth(V.fr.frames[i].t+.0005,V.turn?V.turn[0]:.12,V.turn?V.turn[1]:.5)},u); };
+const nameOf=(V,r,i,a,nb)=>V.name+'|'+r+'|'+i+'|'+a.n+'|'+Math.round(a.res*50)+(nb?'|n':'');
+function bodyOf(key,q,a,nb){ const [view,m]=RING[a.n]; let F=q.f; if(Math.abs(a.res)>.04&&view!=='side') F={...F,yaw:a.res}; if(nb) F={...F,ball:undefined}; if(m<0) F=mir(F); return picOf(key,F,view); }
 function drawVar(ctx,V,E,t,x,y,s,who,noBall){ build(V); const i=V.fr.at(Math.min(t,V.len)), fr=V.fr.frames[i], co=corr(V,E,t), it=[];
-  for(const r of V.fr.roles){ if(!who[r]) continue; const g=spot(V,E,r,t), q=fr[r], a=turnIdx(g,q.u), [view,m]=RING[a.n]; let F=q.f; const nb=F.ball&&noBall;
-    const key=V.name+'|'+r+'|'+i+'|'+a.n+'|'+Math.round(a.res*50)+(nb?'|n':''); const im=EMAN&&IMGS.get(KIT[who[r].k]);
+  for(const r of V.fr.roles){ if(!who[r]) continue; const g=spot(V,E,r,t), q=fr[r], a=turnAt(V,E,i,q.u), [view,m]=RING[a.n], nb=q.f.ball&&noBall, key=nameOf(V,r,i,a,nb), im=EMAN&&IMGS.get(KIT[who[r].k]);
     if(EMAN&&EASY>=3&&!(PICS.has(key)&&im&&im.has(key+'|'+who[r].si))){ const w=EMAN.kp; if(!w||w.k!==who[r].k) return 'wait'; it.push({...w,bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s}); continue; }
-    const t0=EMAN?performance.now():0; let e=PICS.get(key);
-    if(!e){ if(Math.abs(a.res)>.04&&view!=='side') F={...F,yaw:a.res}; if(nb) F={...F,ball:undefined}; if(m<0) F=mir(F); e=picOf(key,F,view); }
+    const t0=EMAN?performance.now():0; const e=PICS.get(key)||bodyOf(key,q,a,nb);
     it.push({r,e,key,mx:m*(g.fl?-1:1),bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s,h:q.h,view,k:who[r].k,si:who[r].si}); if(EMAN){ EMAN.kp=it[it.length-1]; imgOf(key,e,who[r].k,who[r].si); EASY+=performance.now()-t0; } }
   { let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const {e,mx,bx,gy} of it){ const a=bx+Math.min(mx*e.x0,mx*e.x1)*s, b=bx+Math.max(mx*e.x0,mx*e.x1)*s; x0=Math.min(x0,a); x1=Math.max(x1,b); y0=Math.min(y0,gy+e.y0*s); y1=Math.max(y1,gy+e.y1*s); } W.drawScene.box=it.length?{x0:x0-4*s,x1:x1+4*s,y0:y0-5*s,y1}:null; }
   /* who is in front: on their feet the man nearer to us; in the pile, whoever the scene lays on top */
@@ -622,13 +624,19 @@ function line(p,m,t){ const P=typeof GAME!=='undefined'&&GAME&&GAME.S&&GAME.S.P;
 /* ═══ READY BEFORE THEY ARE NEEDED ═══ one picture at a time while the page has nothing else to do, never more than a third
    of the time (as painted.js does it): the lines first, every play has them, then the tackles the way most plays end */
 const WARM=[]; let wOn=false, wAt=0;
-function warm(){ if(wAt>=WARM.length){ wOn=false; return; } const go=dl=>{ const t0=performance.now(); let n=0; do{ const w=WARM[wAt++]; try{ w(); }catch(e){} n++; }while(wAt<WARM.length&&performance.now()-t0<4&&dl&&dl.timeRemaining&&dl.timeRemaining()>6); setTimeout(warm,Math.max(12,(performance.now()-t0)*2)); };
+function warm(){ if(typeof PACE!=='undefined'&&PACE.on) return void(WARM.length=wAt=0,wOn=false); if(wAt>=WARM.length){ wOn=false; return; } if(W.PAINTX&&PAINTX.kicking&&PAINTX.kicking()) return void setTimeout(warm,300); const go=dl=>{ const t0=performance.now(); let n=0; do{ const w=WARM[wAt++]; try{ w(); }catch(e){} n++; }while(wAt<WARM.length&&performance.now()-t0<4&&dl&&dl.timeRemaining&&dl.timeRemaining()>6); setTimeout(warm,Math.max(12,(performance.now()-t0)*2)); };
   if(W.requestIdleCallback) requestIdleCallback(go); else requestAnimationFrame(()=>setTimeout(go,0)); }
 const NULLC=typeof document!=='undefined'&&document.createElement?document.createElement('canvas').getContext('2d'):null;
 function warmV(V,d8,fl,who){ build(V); for(let i=0;i<V.fr.frames.length;i++) WARM.push(()=>{ const bx=W.drawScene.box; drawVar(NULLC,V,{d8,fl},V.fr.frames[i].t+.0005,-9e3,-9e3,1,who); W.drawScene.box=bx; }); }
-function warmAll(){ if(!NULLC) return; const run=!wOn; wOn=true; const o={k:'o',si:1}, d={k:'d',si:2}; WARM.length=0; wAt=0;
+function warmAll(){ if(!NULLC||typeof PACE!=='undefined'&&PACE.on) return; const run=!wOn; wOn=true; const o={k:'o',si:0}, d={k:'d',si:0};   /* (12-25) the skin linemen and defenders are drawn with; it was 1 and 2, so every colouring made here was thrown away and made again in the play */ WARM.length=0; wAt=0;
   for(const n of ['set','push','give','hands','anchor']) WARM.push(()=>warmV(ONE[n],6,0,{B:o})); for(const n of ['push','give','hands','anchor','swim']) WARM.push(()=>warmV(ONE[n],2,0,{B:d}));
   for(const [n,ds] of [['drag',[6,7]],['side',[6,7]],['sideL',[6]],['fwd',[6,7]],['front',[6,7]],['boom',[6,7]],['ankle',[6,7]],['gang',[6]],['sackWrap',[6]],['truckStop',[6]],['truckThru',[6]],['stiffJab',[6]],['stiffThrow',[6]],['stiffFlat',[6]]]) for(const q of ds) WARM.push(()=>warmV(VAR[n],q,0,{A:d,B:o,C:d}));
   if(run) warm(); }
 M.warm=warmAll;
+/* (12-27) for the gate (v6-pace.js): one man of one frame of a scene, made ahead. 0 there already, 1 only coloured, 2 drawn. k and si: in whose shirt and skin as well; without them only the drawing.
+   This does not ask where the scene will leave anybody. The list above did, without saying which scene, so four fifths of it failed and nobody was told: every tackle was drawn in the frame of contact */
+M.count=()=>PICS.size; M.frames=V=>{ build(V); return V.fr.frames.length; }; M.roles=V=>{ build(V); return V.fr.roles; };
+M.make=(V,r,i,E,k,si)=>{ build(V); const q=V.fr.frames[i][r]; if(!q) return 0; const a=turnAt(V,E,i,q.u), key=nameOf(V,r,i,a,false); let e=PICS.get(key), did=0; if(!e){ e=bodyOf(key,q,a,false); did=2; } if(k&&KIT[k]){ const by=IMGS.get(KIT[k]); if(!(by&&by.has(key+'|'+si))){ imgOf(key,e,k,si); did=did||1; } } return did; };
+/* how the two of them get up out of it: the same turn as rise() takes, he to his feet facing the way he plays */
+M.ups=(V,E)=>{ build(V); return ['B','A'].filter(r=>V.fr.roles.includes(r)).map(r=>{ const g=spot(V,E,r,V.len), f=V.fr.frames[V.fr.frames.length-1][r], dr=g.d+g.sl+f.u+poseOf(V,r).dl, to=r==='B'?6:2, T=g.fl?(4-to+8)%8:to; let du=turnTo(dr,T); if(Math.abs(du)>3.9) du=3.9; return {C:upClip(V,r,0,du),E:{dr,fl:g.fl}}; }); };
 })();

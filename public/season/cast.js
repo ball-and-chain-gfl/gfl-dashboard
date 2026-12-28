@@ -6,7 +6,7 @@
    its own size, then coloured for a team, a skin and a head of hair; after that a frame only copies it.
      CAST.who(kind,team,seed,day)       one person. team {p,q} two colours; the same seed is always the same person
      CAST.put(ctx,who,pose,t,x,y,face,s,lift)   draw them standing on a point, t seconds into the pose
-     CAST.need(who,pose,faces)          paint ahead; CAST.work(ms) does it a little at a time
+     CAST.need(who,pose,faces)          paint ahead; CAST.work(much) does it one or two at a time
      CAST.crest(img)                    a team's logo as a small pixel picture
    Nothing here knows about a play, and nothing in a play knows about this. */
 const CAST=(()=>{
@@ -345,7 +345,7 @@ function who(kind,team,seed,day){ const t=team||{p:'#3f8fea',q:'#ffffff'}, key=[
 const ALSO=new Map(); function also(o,w,P){ const key=o.id+wkey(w||{})+(P?JSON.stringify(P):''); let q=ALSO.get(key); if(q) return q; q=Object.assign({},o,{w:Object.assign({},o.w,w),P:Object.assign({},o.P,P),id:++nid,last:null}); if(q.w.hat==='hood') q.P[CP]=q.P[CT]; if(q.w.coat||q.w.hat==='hood') q.w.towel=0; q.wk=wkey(q.w); q.pk=Object.values(q.P).map(a=>a[1]).join('')+(q.P[CP]?q.P[CP][0]:''); ALSO.set(key,q); return q; }
 
 /* ═══ PAINTING ═══ parts first (shared by everybody dressed and standing alike), then colours */
-const PICS=new Map(), CVS=new Map(), WANT=[], ASKED=new Set();
+const PICS=new Map(), CVS=new Map(), WANT=[], ASKED=new Set(), SEEN=new Map();
 function paint(o,n,f,v){ const key=o.wk+'|'+n+f+v; let q=PICS.get(key); if(q) return q; const fr=frames(n); if(!fr) return null; const F=fr.F[f%fr.F.length], g=shapes(F,v,o.w,f,n), pic=raster(g.S);
   let x0=72,y0=72,x1=-1,y1=-1; for(let y=0;y<72;y++) for(let x=0;x<72;x++) if(pic[y*72+x]){ if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; }
   if(x1<0){ x0=y0=35; x1=y1=36; } x0=Math.max(0,x0-1); y0=Math.max(0,y0-1); x1=Math.min(71,x1+1); y1=Math.min(71,y1+1); const w=x1-x0+1, h=y1-y0+1, d=new Uint8Array(w*h); for(let y=0;y<h;y++) d.set(pic.subarray((y+y0)*72+x0,(y+y0)*72+x0+w),y*w);
@@ -356,13 +356,16 @@ function canvasOf(o,n,f,v){ const key=o.wk+o.pk+'|'+n+f+v; let c=CVS.get(key); i
   x.putImageData(im,0,0); c={cv,w,h,v,ox:q.ox,oy:q.oy,head:q.head,hand:q.hand,tip:q.tip}; CVS.set(key,c); return c; }
 /* a picture not painted yet is asked for, and the nearest one that is there stands in for it; the first one of anybody is painted on the spot */
 function get(o,n,f,v,now){ const key=o.wk+o.pk+'|'+n+f+v, c=CVS.get(key); if(c) return c; const fr=frames(n); if(!fr) return null;
-  if(!now){ if(!ASKED.has(key)){ ASKED.add(key); WANT.push([o,n,f,v,key]); } for(let i=1;i<fr.F.length;i++){ const a=CVS.get(o.wk+o.pk+'|'+n+((f+i)%fr.F.length)+v); if(a) return a; } if(o.last) return o.last; return null; }
+  if(!now){ if(!ASKED.has(key)){ ASKED.add(key); WANT.push([o,n,f,v,key]); } SEEN.delete(key); SEEN.set(key,[o,n,f,v,key]); if(SEEN.size>60) SEEN.delete(SEEN.keys().next().value); for(let i=1;i<fr.F.length;i++){ const a=CVS.get(o.wk+o.pk+'|'+n+((f+i)%fr.F.length)+v); if(a) return a; } if(o.last) return o.last; if(!(typeof PACE!=='undefined'&&PACE.on)) return null; }   /* (12-27) nobody is left out: with the makers waiting for a quiet moment, one who was never seen is painted there and then */
   return canvasOf(o,n,f,v); }
 /* k: only the first k drawings of it (one is enough to stand there with) */
 function need(o,n,faces,k){ const fr=frames(n); if(!o||!fr) return; (faces||['down']).forEach(fc=>{ const v=viewOf(fc); for(let f=0;f<Math.min(k||99,fr.n||fr.F.length);f++){ const key=o.wk+o.pk+'|'+n+f+v; if(CVS.has(key)||ASKED.has(key)) continue; ASKED.add(key); WANT.push([o,n,f,v,key]); } }); }
 /* what fn asks for goes to the front of the line */
 function first(fn){ const a=WANT.splice(0); a.forEach(w=>ASKED.delete(w[4])); fn(); a.forEach(w=>{ if(!ASKED.has(w[4])){ ASKED.add(w[4]); WANT.push(w); } }); }
-function work(ms){ const t0=performance.now(); while(WANT.length&&performance.now()-t0<ms){ const [o,n,f,v,key]=WANT.shift(); canvasOf(o,n,f,v); ASKED.delete(key); } return WANT.length; }
+/* (12-25) how many are painted now goes by count, never by how long one took: an iPhone's clock only knows whole thousandths, and may say none at all. much 7 (nothing moves, a card is over the field) is two of them, anything less one; and while a play on film runs (much 1.5), one in four of the times it is asked. (12-27) The gate in v6-pace.js asks for them one by one: next(), and whoever stands in the picture now without his own goes first */
+let ask4=0; const running=()=>{ const S=typeof GAME!=='undefined'&&GAME&&GAME.S; return !!S&&S.phase==='live'; };
+function work(much){ if(much>1&&much<5&&running()&&++ask4%4) return WANT.length; for(let n=much>=5?2:1;WANT.length&&n--;){ const [o,n,f,v,key]=WANT.shift(); canvasOf(o,n,f,v); ASKED.delete(key); } return WANT.length; }
+function next(){ if(SEEN.size){ const L=[...SEEN.values()]; for(let i=L.length;i--;){ const [o,n,f,v,key]=L[i]; SEEN.delete(key); if(CVS.has(key)) continue; canvasOf(o,n,f,v); return true; } } while(WANT.length){ const [o,n,f,v,key]=WANT.shift(), had=CVS.has(key); canvasOf(o,n,f,v); ASKED.delete(key); if(!had) return true; } return false; }
 
 /* ═══ A TEAM'S LOGO IN PIXELS ═══ for a flag, the big drum: made small, its edge made hard, a dark line put round it */
 const CREST=new Map();
@@ -404,6 +407,6 @@ function put(ctx,o,n,t,x,y,face,s,lift,now){ if(!o) return; const v=viewOf(face)
   if(o.kind==='flag'&&c.tip) cloth(ctx,o,t+(o.id%5)*.13,X+m*c.tip[0]*s,Y+c.tip[1]*s-lift,s,o.dir||(/ight/.test(face)&&n!=='pole'?-1:1));
   if(o.kind==='chain'&&c.tip){ const q=markOf(o.post||'stick'), z=Math.max(1,s); ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(q.cv,Math.round(X+m*c.tip[0]*s-q.w*z/2),Math.round(Y+(c.tip[1]+1.6)*s-q.h*z-lift),Math.round(q.w*z),Math.round(q.h*z)); ctx.restore(); }   /* never smaller than its own pixels: a 3 has to stay a 3 */
   return {x:X+m*c.hand[0]*s,y:Y+c.hand[1]*s-lift}; }
-function flush(){ CLOTH.clear(); PICS.clear(); CVS.clear(); PEOPLE.clear(); ALSO.clear(); WANT.length=0; ASKED.clear(); }
-return {also,M:{HE,AC,SK},who,put,need,first,work,crest,cloth,flush,frameAt,noel:v=>{ if(v!=null&&v!==NOEL){ NOEL=!!v; PEOPLE.clear(); } return NOEL; },poses:()=>Object.keys(POSE).concat(['run','runFlag']),len:n=>{ const q=frames(n); return q?q.F.length/q.fps+(q.hold?q.hold[1]:0):0; },left:()=>WANT.length,_paint:paint,_frames:frames,_cv:canvasOf,_n:()=>[PICS.size,CVS.size]};
+function flush(){ CLOTH.clear(); PICS.clear(); CVS.clear(); PEOPLE.clear(); ALSO.clear(); WANT.length=0; ASKED.clear(); SEEN.clear(); }
+return {also,M:{HE,AC,SK},who,put,need,first,work,next,crest,cloth,flush,frameAt,noel:v=>{ if(v!=null&&v!==NOEL){ NOEL=!!v; PEOPLE.clear(); } return NOEL; },poses:()=>Object.keys(POSE).concat(['run','runFlag']),len:n=>{ const q=frames(n); return q?q.F.length/q.fps+(q.hold?q.hold[1]:0):0; },left:()=>WANT.length,_paint:paint,_frames:frames,_cv:canvasOf,_n:()=>[PICS.size,CVS.size]};
 })();

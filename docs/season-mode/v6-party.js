@@ -510,7 +510,7 @@ const refMan=()=>CAST.who('ref',REFT,3), postMan=i=>CAST.who('ref',POSTT,i?8:6);
 /* one of them on the field; a picture that isn't painted yet is asked for and painted a little later, never several in one go and seldom while a play is on */
 /* what an official has to say can't wait for its turn to be painted: those few pictures are done on the spot (one a frame, once a game) */
 const SAID=new Set(['td','nogood','first','turn','safety']);
-const stood=(ctx,o,k,t,x,y,f,s)=>{ const C=CAST, S=PARTY.S, live=S&&S.phase==='live'; if((live||(S&&S.kick&&S.kick.st==='meter'))&&C.left()&&++CN%(live?20:4)===0) C.work(.01);   /* the engine paints ahead for everybody between plays; during a play and in the kick view he does it himself */
+const stood=(ctx,o,k,t,x,y,f,s)=>{ const C=CAST, S=PARTY.S, live=S&&S.phase==='live'; if(live&&!(typeof PACE!=='undefined'&&PACE.on)&&C.left()&&++CN%20===0) C.work(.01);   /* the engine paints ahead for everybody between plays; during a play he does it himself. (12-25) Not in the kick view: a picture there held up the needle */
   return C.put(ctx,o,k,t,x,y,f,s,0,!o.last||SAID.has(k)); };
 /* ── the flags ── the home team has scored, and about half the time (nearly always in the playoffs) five of them come running along the back of the end zone with the colours, behind the posts, for as long as
    anybody stays to look. Never on the road, never with less motion asked for, never while he's up in the front row there. */
@@ -573,7 +573,9 @@ const flagsOut=(S,c)=>{ const L=G.LAB, M=typeof MATCH!=='undefined'&&MATCH&&MATC
 if(G.PAINTX&&PAINTX.WARM){ const W=PAINTX.WARM, put=(vs,sts)=>{ const a=[]; for(const v of vs) for(const st of sts) for(let i=0;i<S3[st].frames().length;i++) a.push([v,st,i]); return a; }, at=W.findIndex(w=>w&&w[1]==='dive');
   W.splice(at<0?W.length:at,0,...put(['back','qback'],['thLoad','thSet','thFlick']),...put(['side','back','qback'],['cHands']));
   W.push(...put(['back','qback'],['thHeave','thSide','thJump']),...put(['qback'],['thRun','thCross']),...put(['side','back','qback'],['cBody','cHigh','cLow','cBack','cReach']),...put(['front','qfront','side'],['aProud','aProudB']),...put(['front','qfront'],['mUp'])); }
-if(G.PAINTX&&PAINTX.WARM&&cast()) for(const [who,k,F] of [[refMan,'jog',['up','upRight','right','downRight','down']],[refMan,'stand',['up','down']],[refMan,'td',['down']],[refMan,'nogood',['down']],[refMan,'first',['upRight']],[refMan,'turn',['downRight']],[()=>postMan(0),'td',['down']],[()=>postMan(1),'td',['down']],[()=>postMan(0),'nogood',['down']],[()=>postMan(1),'nogood',['down']]]){
+const SIGNS=[[refMan,'jog',['up','upRight','right','downRight','down']],[refMan,'stand',['up','down']],[refMan,'td',['down']],[refMan,'nogood',['down']],[refMan,'first',['upRight']],[refMan,'turn',['downRight']],[()=>postMan(0),'td',['down']],[()=>postMan(1),'td',['down']],[()=>postMan(0),'nogood',['down']],[()=>postMan(1),'nogood',['down']]];
+if(G.PAINTX) PAINTX.people=()=>{ if(cast()) CAST.first(()=>SIGNS.forEach(([who,k,F])=>CAST.need(who(),k,F))); };   /* (12-27) the gate asks for them first thing behind the matchup card: nobody waits for an official's arms */
+if(G.PAINTX&&PAINTX.WARM&&cast()) for(const [who,k,F] of SIGNS){
   const n=CAST._frames(k).F.length*F.length; PAINTX.WARM.push(()=>CAST.need(who(),k,F)); for(let i=0;i<n;i++) PAINTX.WARM.push(()=>CAST.work(.01)); }
 
 /* ═══ WIRING ═══ each man asks here first; null is the old drawing */

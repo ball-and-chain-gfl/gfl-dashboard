@@ -9,8 +9,8 @@
    No Math.random in here (its own small generator), so the game's rolls are left as they were. */
 const GROUND={marks:true,light:true,arrive:true};   /* the off switches */
 function makeGround(E){
-  const S=E.S, ctx=E.ctx, toS=E.toS, toY=E.toY, SIDE=E.SIDE, DPR=E.DPR, TAU=Math.PI*2;
-  const clamp=(v,a,b)=>v<a?a:v>b?b:v, snap=v=>Math.round(v*DPR)/DPR;
+  const S=E.S, ctx=E.ctx, toS=E.toS, toY=E.toY, SIDE=E.SIDE, TAU=Math.PI*2;
+  const clamp=(v,a,b)=>v<a?a:v>b?b:v, snap=v=>Math.round(v*E.DPR)/E.DPR;
   const CALM=(()=>{ try{ return !!matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } })();
   let sd=7; const rnd=()=>{ sd=(sd+0x6D2B79F5)|0; let t=Math.imul(sd^(sd>>>15),1|sd); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; };
   const hashU=(a,b)=>{ const v=Math.sin(a*12.9898+b*78.233)*43758.5453; return v-Math.floor(v); };   /* the engine's own, so the puddles are where it paints them */
@@ -155,7 +155,7 @@ function makeGround(E){
     if(S.home&&S.home.rain) fill(cov,'rgba(28,42,62,.2)'); ctx.globalAlpha=1; }
   /* the men's shadows: short at noon, longer and to one side as the sun goes down, then four soft ones under the lights */
   const SUN={day:[2.5,.4,7.5,1.9,.06,.17],late:[10,.35,13,2.2,.13,.31],dusk:[13.5,.3,16.5,2.2,.15,.28]};
-  function shade(x,y){ const SC=E.SC, n=nightK(), sun=dry(), a=SUN[LA], b=SUN[LB];
+  function shade(x,y){ const SC=E.SC; if(E.lean){ ctx.fillStyle='rgba(20,8,30,.3)'; ctx.fillRect(Math.round(x-9*SC),Math.round(y-SC),Math.round(18*SC),Math.max(2,Math.round(2.5*SC))); return; } const n=nightK(), sun=dry(), a=SUN[LA], b=SUN[LB];
     if(sun>.02&&n<1&&(a||b)){ const A=a||b, B=b||a, m=A.map((v,i)=>v+(B[i]-v)*LK), al=m[5]*sun*(1-n); ctx.fillStyle='rgba(30,10,40,'+al.toFixed(3)+')'; ctx.beginPath(); ctx.ellipse(x+m[0]*SC,y+m[1]*SC,m[2]*SC,m[3]*SC,m[4],0,TAU); ctx.fill(); }
     if(n>0){ ctx.fillStyle='rgba(20,8,30,'+(.27*n).toFixed(3)+')'; [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([dx,dy])=>{ ctx.beginPath(); ctx.ellipse(x+dx*8*SC,y+dy*1.4*SC,10*SC,1.9*SC,dx*dy*.18,0,TAU); ctx.fill(); }); } }
   /* the night's rays: the same every twenty yards, so one stretch is painted once and laid down as often as it is in sight (it was painted again every frame) */

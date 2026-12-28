@@ -275,9 +275,12 @@ const STORY=(()=>{
   /* the two scores, big, each on a tile in its team's colour; lo: the second one lost */
   const score=(T,lo)=>`<div class="sc">${T.map(([t,n,i],k)=>`<div class="${k&&lo?'l':''}" style="--c:${two()[i]}"><span class="cr">${crest(t)}</span><em>${n}</em></div>`).join('')}</div>`;
 
+  /* (12-25) their drive stands still on its last picture when it ends a half or the game, and that is a film as well: while it was there no big play could be watched. It is over, so the field goes back */
+  const theirsOff=()=>{ if(typeof REEL!=='undefined'&&REEL.on&&!(REEL._busy&&REEL._busy())) safe(()=>REEL.off()); };
+
   /* ── HALFTIME ── one screen: the score, the quarters, the line so far, its three biggest plays, and the way on.
      o, cb, cb2 as a card's: the second button is the onside kick or the touchback, as it was. o.turn: head to head, whose move is next */
-  function half(o,cb,cb2){ const m=M(), g=$s('#scr-game'); if(!g||!m||m.simAll||m.drill) return false; let el=null; const was=G.turn;
+  function half(o,cb,cb2){ const m=M(), g=$s('#scr-game'); if(!g||!m||m.simAll||m.drill) return false; let el=null; const was=G.turn; theirsOff();
     try{ if(m.pvp){ if(o.turn!=null) G.turn=o.turn; reread(); } else tally(1); safe(pull); const [a,b]=m.score, Q=QL(), w=MATCH.wpAt({poss:o.gets==='me'?'me':'cpu',yd:25,left:2*Q}); let sel=null; if(!G.pts.length) G.pts.push([0,.5]); G.pts.push([Math.max(2*Q,lastPt()[0]),w]);
       el=document.createElement('div'); el.className='sty-sh'; el.innerHTML=`<div class="sty-hr">${place()}<div class="tp"><span></span><b>Halftime</b><span></span></div>${score([[ME,a,0],[CPU,b,1]])}</div>${board(0)}${m.lgGame&&!m.pvp&&typeof leagueAtHalf==='function'?safe(leagueAtHalf)||'':''}<div class="sty-ln ln"></div><div class="sty-rs"></div><div class="sty-go"><button class="btn w">${o.btn}</button>${o.btn2?`<button class="btn b2">${o.btn2}</button>`:''}</div>`;
       g.appendChild(el); { const s=el.querySelectorAll('.tp>span'), mn=$s('#bug .menu'), lv=$s('#bug .lv'); if(mn) s[0].appendChild(mn.cloneNode(true)); if(lv) s[1].appendChild(lv.cloneNode(true)); }
@@ -291,7 +294,7 @@ const STORY=(()=>{
 
   /* ── THE FINAL SCREEN ── the winner first, the quarters, the whole line, and the player of the game: whoever added the most win
      chance, from either team. It takes the place of the result line and the two score tiles; everything under them is as it was. */
-  function final(o){ try{ const c=$s('#scr-final .champ'), m=M(); if(!c||!m) return; const FF=!!o.FF; safe(pull); if(m.pvp) reread(); else tally(m.otS||m.ot?4:3);
+  function final(o){ try{ const c=$s('#scr-final .champ'), m=M(); if(!c||!m) return; theirsOff(); const FF=!!o.FF; safe(pull); if(m.pvp) reread(); else tally(m.otS||m.ot?4:3);
       const [a,b]=m.score, Q=QL(), first=o.dn?1:0, T=[[ME,a,0],[CPU,b,1]]; if(first) T.reverse(); const sum=i=>G.qs.reduce((s,q)=>s+q[i],0), adds=sum(0)===a&&sum(1)===b, has=G.plays.length>0&&(adds||!m.pvp); if(has&&!FF&&!o.EN) G.pts.push([Math.max(4*Q,lastPt()[0]),a>b?1:a<b?0:.5]);
       const t1=Math.max(4*Q,has?lastPt()[0]:0), L=dots(10); let sel=top3()[0]||null;
       ['.tag','h3','.fs'].forEach(k=>{ const n=c.querySelector(':scope>'+k); if(n) n.remove(); }); const box=document.createElement('div'); box.className='sty-fin';

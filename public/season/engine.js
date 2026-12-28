@@ -454,7 +454,7 @@ const KINDS={ p:{}, d:{}, got:null, KEYS:{eyes:'kEyes',stiff:'kStiff',after:'kAf
 { const q=typeof location!=='undefined'&&/^($|localhost|127\.|10\.|192\.168\.)/.test(location.hostname||'')&&(String(location.search).match(/[?&]kinds=([a-z,]+)/)||[])[1];   /* (12-24) on a test copy only, never on the league's own address */
    if(q){ KINDS.ON={}; (q==='all'?Object.keys(KINDS.KEYS):q.split(',')).forEach(k=>{ if(KINDS.KEYS[k]) KINDS.ON[KINDS.KEYS[k]]=1; }); } if(typeof location!=='undefined'&&Object.keys(KINDS.ON).length) KINDS.load().then(KINDS.dress); }
 function makeGame(){
-  const cv=$('#fld'), ctx=cv.getContext('2d'); let W=0,H=0,K=0, HV=0, SH=0, SHK=''; const DPR=Math.min(2,devicePixelRatio||1);
+  const cv=$('#fld'), ctx=cv.getContext('2d'); let W=0,H=0,K=0, HV=0, SH=0, SHK=''; let DPR=Math.min(2,devicePixelRatio||1); const DPR0=DPR;   /* (12-25) coarser on a phone that can't keep up (v6-pace.js) */
   let VIEW=30, SC=1.2; const SIDE=26.65, HASH=6.67, OLG=82; let BF=0, FC=0; const EDGE=5;   /* (12-23) how many yards past the sideline the camera may show around a man with the ball (it was 2): the bench and the sticks are there now */
   let D={r:82,n:'Defense',season:''};
   const pickS=(pos,lo,hi,skip)=>POOL.find(p=>p.pos===pos&&p.r>=lo&&p.r<=hi&&p.id!==skip)||POOL.find(p=>p.pos===pos);
@@ -1704,18 +1704,21 @@ function makeGame(){
      thats where youre always aiming right?"). It used to stay in the middle whatever the wind did; of the league's first 20
      misses 14 were stopped where the bar looked good, and 32 good ones where it didn't. Now the band is the good window
      itself, to the edge: the wind moves it and makes it wider or narrower.
-     THE NEEDLE RUNS BY ITSELF (12-24, user: "the accuracy bar on the field goal is laggy for some"). It was moved once a
-     frame, by the same loop that paints the stadium; on a slow phone that is 17 times a second. It is now an animation the
-     browser runs on its own (fgRun), the tap counts at the moment the finger landed and not when the page got round to it
-     (fgTap), and behind the meter the stands and the grass are painted again only as often as the phone can spare. */
+     THE NEEDLE STOPS WHERE YOU SEE IT (12-25, user: "on kicks the only lag is the time between when you tap and where the bar
+     goes"). For a day the browser ran the needle on its own (12-24, "the accuracy bar on the field goal is laggy for some")
+     and the page only heard of the tap later: it ran on until then and sprang back to where it was as the finger landed, or
+     to a place he never saw, because Safari starts such an animation later than asked. What moves it and what stops it are
+     one again: the page puts it there once a frame (runKick, fgPut), and a tap leaves it where it was last put and judges
+     that place (fgTap), whatever the clock says. So the page has to be free while it runs: what a kick needs is painted
+     before there is a kick (fgSoon), whatever is left waits for the needle to turn at an end of the bar, where nobody taps
+     (runKick), and the stands are painted a few rows a frame, as many as the phone can take (kickStand). */
   const fgZone=d=>clamp(.34-(d-18)*.0068,.085,.34)*(S.home&&(S.home.rain||S.home.snow)?.85:1), fgPer=d=>clamp(1.7-(d-18)*.012,1.05,1.7);
   /* (12-23, user: "was just on the 43 and didnt get an option to kick one") offered out to 65 yards, their 48. Up to 57 nothing changed; past that the good window goes on narrowing, a yard at a time */
   const FGMAX=65, fgFar=d=>d>57?1-(d-57)*.055:1;
   const fgWord=d=>{ const w=fgZone(d); return w>.22?'Easy':w>.15?'Fair':w>.1?'Hard':'Long shot'; };
   function fgNeedle(K,at){ const u=(Math.max(0,(at==null?performance.now():at)-K.m0)/1000/K.per)%1; return u<.5?-1+u*4:3-u*4; }   /* a steady sweep, edge to edge and back */
-  /* the same sweep, run by the browser: it keeps moving while the page is busy painting. K.m0 is its clock as well as the meter's; a question on the screen (the loop) stops both */
-  function fgRun(K,n){ n.style.transform='translateX('+(50+fgNeedle(K)*50)+'%)'; if(!n.animate) return; K.an=n.animate([{transform:'translateX(0%)'},{transform:'translateX(100%)'},{transform:'translateX(0%)'}],{duration:K.per*1000,iterations:Infinity,easing:'linear'}); K.an.startTime=K.m0; }
-  function fgStop(K,at){ const n=document.getElementById('fgn'); if(K.an){ K.an.cancel(); K.an=null; } if(n) n.style.transform='translateX('+(50+(at==null?K.pos:at)*50)+'%)'; }
+  /* where the needle stands on the glass: K.np, and nothing else moves it. K.m0 is its clock as well as the meter's; a question on the screen (the loop) stops both */
+  function fgPut(K,v){ const n=K.nd&&K.nd.isConnected?K.nd:K.nd=document.getElementById('fgn'); K.np=v; if(n) n.style.transform='translateX('+(50+v*50)+'%)'; }
   /* the game's wind, set with the home side: calm to a gale, more of it in the rain and snow, from any direction */
   function windGen(h,rnd){ const R=rnd||Math.random, r=R(), wet=!!(h&&(h.rain||h.snow)), mph=r<(wet?.18:.36)?Math.round(R()*2):r<(wet?.58:.8)?4+Math.round(R()*8):12+Math.round(R()*(wet?14:9)); return {mph,a:R()*P2}; }   /* (12-11) rnd: a seeded roll, so both phones in a head-to-head game get the same wind */
   /* the wind on this kick, against the way he kicks it: x across (+ left to right), y along (+ at his back). The teams
@@ -1729,14 +1732,13 @@ function makeGame(){
     return m+' mph, '+[along?(w.y<0?'in his face':'at his back'):null,across?(w.x>0?'left to right':'right to left'):null].filter(Boolean).join(', '); }
   /* the kick's eleven: the line shoulder to shoulder with a wing each end, the holder down, the kicker set off to his left;
      their block team across from them, a man back in the middle to jump */
-  function fgSet(K){ const x0=K.x0, o=S.P.filter(p=>p.side==='o'), dd=S.P.filter(p=>p.side==='d');
-    const put=(p,x,y,st,f)=>Object.assign(p,{x,y,vx:0,vy:0,state:st,facing:f,down:false,fxd:false,lift:0,blocked:false,lockedBy:null,until:0});
+  function fgSpots(K){ const x0=K.x0, o=S.P.filter(p=>p.side==='o'), dd=S.P.filter(p=>p.side==='d'), L=[], put=(...a)=>L.push(a);
     o.filter(p=>p.pos==='OL').sort((a,b)=>a.x-b.x).forEach((p,i)=>put(p,x0+(i-2)*1.3,-.9,'stance3','up'));
     const sl=[[-3.9,-1],[3.9,-1],[-5.1,-1.9],[5.1,-1.9]]; o.filter(p=>p.pos!=='OL'&&p!==K.hold&&p!==K.kicker).forEach((p,i)=>{ const q=sl[i]||[(i%2?1:-1)*6,-2]; put(p,x0+q[0],q[1],'stance','up'); });
     put(K.hold,x0+.5,-7,'kneel','left'); put(K.kicker,x0-1.7,-9.7,'stance','upRight');
     dd.filter(p=>p.pos==='DL').forEach((p,i)=>put(p,x0+(i-1.5)*1.3,.95,'stance','down'));
-    const ds=[[-3.25,1],[3.25,1],[-4.6,1.1],[4.6,1.1],[.2,6.4],[6,1.4]]; dd.filter(p=>p.pos!=='DL').forEach((p,i)=>{ const q=ds[i]||[(i%2?1:-1)*7,1.5]; put(p,x0+q[0],q[1],'stance','down'); });
-    K.base=S.P.map(p=>[p,p.x,p.y]); }
+    const ds=[[-3.25,1],[3.25,1],[-4.6,1.1],[4.6,1.1],[.2,6.4],[6,1.4]]; dd.filter(p=>p.pos!=='DL').forEach((p,i)=>{ const q=ds[i]||[(i%2?1:-1)*7,1.5]; put(p,x0+q[0],q[1],'stance','down'); }); return L; }
+  function fgSet(K){ fgSpots(K).forEach(([p,x,y,st,f])=>Object.assign(p,{x,y,vx:0,vy:0,state:st,facing:f,down:false,fxd:false,lift:0,blocked:false,lockedBy:null,until:0})); K.base=S.P.map(p=>[p,p.x,p.y]); }
   function fgStart(d,pat,rep){ if(S.phase!=='pre'||S.kick) return; if(!pat&&!rep&&!FP&&typeof MATCH!=='undefined'&&MATCH.act) MATCH.act('fg',{d}); const old=document.getElementById('fgm'); if(old) old.remove();
     /* (user 12-11) a kick ends the clip still recording: the extra point is set and started in one step, so the recorder never
        saw the set-up and the touchdown's clip ran on through the kick (the other side then saw it overhead, then in the kick view) */
@@ -1745,7 +1747,7 @@ function makeGame(){
     const K=S.kick={d,st:'meter',w:fgZone(de)*fgFar(d),w0:fgZone(d)*fgFar(d),c,wind:wd,per:fgPer(de),m0:performance.now(),x0,hold:S.QB,kicker:S.RB,conf:[],pat:pat||null};
     if(rep){ if(rep.c!=null) K.c=rep.c; if(rep.w!=null) K.w=rep.w; }
     const g0=clamp(50+(K.c-K.w)*50,0,100).toFixed(2)+'%', g1=clamp(50+(K.c+K.w)*50,0,100).toFixed(2)+'%', grad=`linear-gradient(90deg,#7E1D37 0%,#D9325E ${g0},#4ade80 ${g0},#4ade80 ${g1},#D9325E ${g1},#7E1D37 100%)`;
-    if(window.PARTY&&PARTY.posts) PARTY.posts(true); S.windTxt=windWords(wd); S.phase='kick'; S.ball.holder=null; S.ball.air=null; hint(''); fgSet(K); fgAhead(K);
+    if(window.PARTY&&PARTY.posts) PARTY.posts(true); S.windTxt=windWords(wd); S.phase='kick'; S.ball.holder=null; S.ball.air=null; hint(''); fgSet(K); K.ahead=fgAhead(K);
     $('#acts').innerHTML=''; $('#calls').style.visibility='hidden';
     const wm=Math.hypot(wd.x,wd.y), wa=Math.atan2(wd.x,wd.y)*180/Math.PI;
     const o=document.createElement('div'); o.id='fgm';
@@ -1760,14 +1762,29 @@ function makeGame(){
     $('#fw').appendChild(o);
     /* (user 12-11: "you need to be able to see everything that your opponent does") a kick played back: the needle where they
        stopped it, a beat on the meter, then the kick as it went */
-    if(rep){ o.style.cursor='default'; Object.assign(K,{rep:true,pos:rep.pos,good:!!rep.good,st:'run',t1:performance.now()+650}); fgStop(K); return; }
-    fgRun(K,document.getElementById('fgn')); o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(e.timeStamp); }); }
-  /* (12-24) the pictures the kick is about to need are painted while the needle runs, a few thousandths of a second a frame: the kicker's steps and his swing, the arms of the men who go up, the two off the edges */
-  function fgAhead(K){ const L=[], t0=S.t, cx=document.createElement('canvas').getContext('2d'), seq=(p,n,step,o)=>{ const q=Object.assign({},p,{_pv:undefined},o(0)); for(let i=0;i<n;i++) L.push(()=>{ Object.assign(q,o(i)); let st=q.state, fr=st==='run'?Math.floor(q.ph||0)%8:0, face=q.facing, lift=q.lift||0; if(window.paintedFrame){ const r=paintedFrame(q,st,fr,face,t0+i*step,lift,false,null); st=r[0]; fr=r[1]; face=r[2]; lift=r[3]; } drawPlayer(cx,kitOf(q),q.num,-9e3,-9e3,face,st,fr,1,lift,q.si); }); };
+    if(rep){ o.style.cursor='default'; Object.assign(K,{rep:true,pos:rep.pos,good:!!rep.good,st:'run',t1:performance.now()+650}); fgPut(K,K.pos); return; }
+    fgPut(K,-1); o.addEventListener('pointerdown',e=>{ e.preventDefault(); fgTap(); }); o.addEventListener('touchstart',()=>fgTap(),{passive:true}); }   /* the first word of the finger counts, whichever it is */
+  /* (12-24) the pictures a kick needs: the kicker's steps and his swing, the arms of the men who go up, the two off the edges. A list of jobs, one picture each; a job says whether there was anything to paint */
+  let FGX=null;
+  function fgAhead(K){ const L=[], t0=S.t, cx=FGX||(FGX=document.createElement('canvas').getContext('2d')), job=(p,face,st,fr,lift)=>{ const n=SPR.size; drawPlayer(cx,kitOf(p),p.num,-9e3,-9e3,face,st,fr,1,lift,p.si); return SPR.size>n; },
+      seq=(p,n,step,o)=>{ const q=Object.assign({},p,{_pv:undefined},o(0)); for(let i=0;i<n;i++) L.push(()=>{ Object.assign(q,o(i)); let st=q.state, fr=st==='run'?Math.floor(q.ph||0)%8:0, face=q.facing, lift=q.lift||0; if(window.paintedFrame){ const r=paintedFrame(q,st,fr,face,t0+i*step,lift,false,null); st=r[0]; fr=r[1]; face=r[2]; lift=r[3]; } return job(q,face,st,fr,lift); }); };
     seq(K.kicker,8,1/30,i=>({state:'run',facing:'upRight',vx:3.4,vy:6,ph:i})); seq(K.kicker,24,1/24,()=>({state:'kick',facing:'upRight',vx:0,vy:0}));
-    K.base.forEach(([p,x,y])=>{ if(p.side==='o'||p===K.hold||p===K.kicker) return; const mid=Math.abs(x-K.x0)<1.2&&y<3; if(y>4||p.pos==='DL'&&mid) seq(p,8,.08,i=>({state:'reach',lift:Math.sin(Math.PI*(i+.5)/8)*16})); else if(p.pos!=='DL'&&Math.abs(x-K.x0)>3) ['jog','walk','run'].forEach(st=>{ for(let i=0;i<8;i++) L.push(()=>drawPlayer(cx,kitOf(p),p.num,-9e3,-9e3,x<K.x0?'downRight':'downLeft',st,i,1,0,p.si)); }); }); K.ahead=L; }
-  function fgTap(at){ const K=S.kick; if(!K||K.st!=='meter') return; const now=performance.now(); K.pos=fgNeedle(K,at<=now&&now-at<800?at:now); K.good=Math.abs(K.pos-K.c)<=K.w; K.st='run'; K.t1=performance.now();
-    const w=document.getElementById('fgw'); if(w) w.textContent=''; fgStop(K); }
+    fgSpots(K).forEach(([p,x,y])=>{ if(p.side==='o'||p===K.hold||p===K.kicker) return; const mid=Math.abs(x-K.x0)<1.2&&y<3; if(y>4||p.pos==='DL'&&mid) seq(p,8,.08,i=>({state:'reach',lift:Math.sin(Math.PI*(i+.5)/8)*16})); else if(p.pos!=='DL'&&Math.abs(x-K.x0)>3) ['jog','walk','run'].forEach(st=>{ for(let i=0;i<8;i++) L.push(()=>job(p,x<K.x0?'downRight':'downLeft',st,i,0)); }); });
+    fgSpots(K).forEach(([p,,,st,f])=>{ seq(p,1,0,()=>({state:st,facing:f,vx:0,vy:0,lift:0})); L.push(()=>job(p,f,'block',0,0)); }); return L; }   /* and how they stand, and set themselves */
+  const fgPaint=L=>{ for(let i=60;i--&&L.length;) if(L.shift()()) return true; return false; };   /* on to the next one there is something to paint for */
+  /* (12-25) THEY ARE PAINTED BEFORE THERE IS A KICK, never while the needle runs: once one is likely (third or fourth down in range, the end of a half, a touchdown), between plays, one picture every
+     at a time when the gate opens (12-27, v6-pace.js: the men set, the view at rest). Nobody moves for it. The officials' answers are put at the front of their own line at the same time */
+  let FSN=null;
+  function fgSoon(){ if(S.kick||FP||!S.QB||!S.RB||!(S.P&&S.P.length)||!/^(pre|done)$/.test(S.phase)) return false; const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, td=S.phase==='done'&&!!S.result&&S.result.kind==='td';
+    if(!td&&!(S.goal+17<=FGMAX+12&&(S.down>=3||M&&M.clock<45&&(M.q===2||M.q>=4)))) return false;
+    const sg=[KIT.o,KIT.d,S.P,S.QB,S.RB]; if(!FSN||!FSN.sg.every((v,i)=>v===sg[i])){ FSN={sg,L:fgAhead({x0:FC+BF,hold:S.QB,kicker:S.RB})}; if(window.PARTY&&PARTY.posts) PARTY.posts(true); }
+    return !!FSN.L.length&&fgPaint(FSN.L); }
+  /* the needle stays where it was last put, and that place is what counts */
+  function fgTap(){ const K=S.kick; if(!K||K.st!=='meter') return; K.pos=K.np; K.good=Math.abs(K.pos-K.c)<=K.w; K.st='run'; K.t1=performance.now(); K.turn=false;
+    const w=document.getElementById('fgw'); if(w) w.textContent=''; }
+  /* one step of the needle, by the clock of the frame it is shown in (last): its speed is the clock's, however many frames a phone makes. Only when the page stood still for much longer than its frames usually take (K.av),
+     or was away (another app, the phone locked), it goes on from where it stood: it never leaps to a place nobody saw it on the way to. K.turn: it has just come to an end of the bar */
+  function fgStep(K){ const gap=K.nt==null?0:last-K.nt; if(K.av==null) K.av=16.7; if(gap>Math.max(60,3*K.av)) K.m0+=gap-K.av; if(gap) K.av+=(Math.min(gap,100)-K.av)*.1; K.nt=last; const v=fgNeedle(K,last), end=Math.abs(v)>.9; K.turn=end&&!K.end; K.end=end; fgPut(K,v); }
   /* after the snap: the line sets and holds, their front pushes and the two in the middle go up with their arms high, the
      men off the edges come hard for the holder */
   function fgRush(Kk,t){ const e=clamp(t/.35,0,1);
@@ -1777,10 +1794,11 @@ function makeGame(){
       if(p.pos==='DL'){ p.y=y-.6*e; p.state=mid&&t>.18&&t<1?'reach':'block'; p.lift=mid&&t>.18&&t<.8?Math.sin(Math.PI*(t-.18)/.62)*14:0; return; }
       if(y>4){ p.state=t>.25&&t<.95?'reach':'stance'; p.lift=t>.25&&t<.85?Math.sin(Math.PI*(t-.25)/.6)*18:0; return; }
       if(Math.abs(x-Kk.x0)>3){ const g=clamp(t/.7,0,1); p.x=x+(Kk.x0-x)*.22*g; p.y=y-1.8*g; p.state=g<1?'run':'stance'; p.ph=(p.ph||0)+.3; p.facing=x<Kk.x0?'downRight':'downLeft'; } }); }
-  let KLATE=0;   /* frames of a kick that came late, on this phone: from three on the stands behind it are painted nine times a second at most, on a quick phone as often as ever */
-  function runKick(rdt){ const Kk=S.kick; if(!Kk) return; const now=performance.now(); S.t+=rdt; stepParts(rdt); KLATE=clamp(KLATE+(rdt>.024?1:-.01),0,8);
-    if(Kk.ahead&&(Kk.st==='meter'||now<Kk.t1)){ do{ const f=Kk.ahead.shift(); if(f) f(); else Kk.ahead=null; }while(Kk.ahead&&performance.now()-now<2.5); }
-    if(Kk.st==='meter'){ if(!Kk.an) fgStop(Kk,fgNeedle(Kk)); else if(Kk.an.playState==='paused') Kk.an.startTime=Kk.m0; return; }   /* no animations on this phone: once a frame, as before */
+  let KLATE=0;   /* frames of a kick that came late, on this phone: from three on the stands behind it are painted less often or a few rows at a time, on a quick phone as often as ever */
+  function runKick(rdt){ const Kk=S.kick; if(!Kk) return; const now=performance.now(); S.t+=rdt; stepParts(rdt); if(!Kk.did) KLATE=clamp(KLATE+(rdt>.024?1:-.01),0,8); Kk.did=false;
+    /* the needle first. What is still to be painted, for the kick and for whoever stands round the field (crTick), waits for it to turn: one picture, at an end of the bar */
+    if(Kk.st==='meter'){ fgStep(Kk); if(Kk.turn){ Kk.did=true; if(fgPaint(Kk.ahead)) Kk.turn=false; } return; }
+    if(Kk.rep&&now<Kk.t1) for(let i=KLATE<1?2:1;i--;) fgPaint(Kk.ahead);   /* a kick played back has no needle to hold up, only the beat before it goes */
     const KK=Kk.kicker;
     if(Kk.st==='run'){ const a=clamp((now-Kk.t1)/380,0,1); KK.x=Kk.x0-1.7+1.4*a; KK.y=-9.7+2.4*a; KK.vx=a<1?3.4:0; KK.vy=a<1?6:0; KK.ph=(KK.ph||0)+rdt*14; KK.state='run'; KK.facing='upRight';
       fgRush(Kk,a*.38);
@@ -1801,13 +1819,14 @@ function makeGame(){
     C.yw=Math.atan2(FC-C.x,S.goal+10-C.y)*.85;
     /* (12-08) the kicker and the holder stay above the meter, however short the window (user: 'the bar should be under the kicker
        and holder'), and the tops of the posts stay on the screen: on a short or wide window the lens is shortened until both fit */
-    const key=W+'x'+H; if(Kk.fk!==key){ Kk.fk=key; const m=document.getElementById('fgm'), pn=m&&m.firstElementChild, lim=(pn?pn.getBoundingClientRect().top-cv.getBoundingClientRect().top:H)-14;
+    const key=W+'x'+H, was=(Kk.fz=Kk.fz||{})[key]; if(Kk.fk!==key&&was){ Kk.fk=key; Kk.ff=was[0]; Kk.fcy=was[1]; }   /* (12-25) a size it has had before is framed as it was then: a film watched from the card changes the size and back, and by then the meter it was fitted over is gone */
+    if(Kk.fk!==key){ Kk.fk=key; const m=document.getElementById('fgm'), pn=m&&m.firstElementChild, lim=(pn?pn.getBoundingClientRect().top-cv.getBoundingClientRect().top:H)-14;
       const C1={...C,z:13,th:15.7*Math.PI/180,f:1,cy:0}, q=P3(C1,Kk.x0-1.7,-9.9,0), p=P3(C1,FC,S.goal+10,14.4), kK=q?q[1]:0, kP=p?p[1]:0, top=H*.05;
-      let f=C.f, cy=C.cy; if(kK>kP){ f=Math.min(f,(lim-top)/(kK-kP)); if(cy+f*kK>lim) cy=lim-f*kK; if(cy+f*kP<top) cy=top-f*kP; } Kk.ff=f; Kk.fcy=cy; }
+      let f=C.f, cy=C.cy; if(kK>kP){ f=Math.min(f,(lim-top)/(kK-kP)); if(cy+f*kK>lim) cy=lim-f*kK; if(cy+f*kP<top) cy=top-f*kP; } Kk.ff=f; Kk.fcy=cy; Kk.fz[key]=[f,cy]; }
     C.f=Kk.ff; C.cy=Kk.fcy; return C; }
   function P3(C,x,y,z){ const dx=x-C.x, dy=y-C.y, dz=z-C.z, cw=Math.cos(C.yw), sw=Math.sin(C.yw), rx=dx*cw-dy*sw, ry=dx*sw+dy*cw, s=Math.sin(C.th), c=Math.cos(C.th), yc=ry*s+dz*c, zc=ry*c-dz*s;
     return zc<.4?null:[C.cx+C.f*rx/zc,C.cy-C.f*yc/zc,C.f/zc]; }
-  function fgQuad(C,pts,col){ const q=pts.map(p=>P3(C,p[0],p[1],p[2]||0)); if(q.some(v=>!v)) return; ctx.fillStyle=col; ctx.beginPath(); q.forEach((v,i)=>i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1])); ctx.closePath(); ctx.fill(); }
+  function fgQuad(C,pts,col,x=ctx){ const q=pts.map(p=>P3(C,p[0],p[1],p[2]||0)); if(q.some(v=>!v)) return; x.fillStyle=col; x.beginPath(); q.forEach((v,i)=>i?x.lineTo(v[0],v[1]):x.moveTo(v[0],v[1])); x.closePath(); x.fill(); }
   /* a line painted on the grass, at least a pixel thick however far off */
   function fgLine(C,x1,x2,y,w,col){ const a=P3(C,x1,y,0), b=P3(C,x2,y,0); if(!a||!b) return; const t=P3(C,(x1+x2)/2,y+w/2,0), u=P3(C,(x1+x2)/2,y-w/2,0), h=t&&u?Math.abs(u[1]-t[1]):1;
     ctx.strokeStyle=col; ctx.lineWidth=Math.max(1,h); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); }
@@ -1828,22 +1847,30 @@ function makeGame(){
     const at=c=>[P3(c,FC,0,0),P3(c,FC,EL+8,1),P3(c,FC,EL+29,10)], [a0,b0,c0]=at(B.C), [a1,b1,c1]=at(C), kx=b1[2]/b0[2], w=B.c.width/DPR, hh=B.c.height/DPR, x0=Math.min(0,b1[0]-b0[0]*kx), x1=Math.max(W,b1[0]+(w-b0[0])*kx),
       kg=(a1[1]-b1[1])/(a0[1]-b0[1]), ks=(b1[1]-c1[1])/(b0[1]-c0[1]), cut=clamp(b0[1],0,hh), yb=b1[1]+(cut-b0[1])*ks, y0=yb-cut*ks;
     ctx.drawImage(B.c,0,cut*DPR,B.c.width,(hh-cut)*DPR,x0,yb,x1-x0,Math.max(H-yb,(hh-cut)*kg)); if(cut>0){ if(y0>0) ctx.drawImage(B.c,0,0,B.c.width,1,x0,0,x1-x0,y0+1);   /* the picture's own top row, the glow of the lights in it */ ctx.drawImage(B.c,0,0,B.c.width,cut*DPR,x0,y0,x1-x0,yb-y0+.6); } ctx.restore(); }
+  /* (12-25) WHILE THE NEEDLE RUNS the stands go on moving, but never a whole stand in one frame: a new picture of them grows on a canvas of its own, from the top row down, and takes the kept one's place when it is
+     whole. Half the rows a frame, so a new picture every second one; on a phone that falls behind (KLATE) five rows. Counted in frames, because a phone's own clock (Safari's has whole milliseconds) can't say what a
+     picture cost it. The camera stands still, so what lies in front of the stand (the wall, the grass, the lights) is painted once and laid over it. Three canvases, the same three for every kick */
+  const KCV=[], kickCv=i=>{ const c=KCV[i]||(KCV[i]=document.createElement('canvas')); if(c.width!==cv.width||c.height!==cv.height){ c.width=cv.width; c.height=cv.height; } return c; }, KROWS=22;
+  function kickStand(Kk,KEY,C,now,back,people){ const t0=performance.now(); let N=Kk.next; if(!N||N.key!==KEY) N=Kk.next={c:kickCv(Kk.back.c===KCV[1]?0:1),key:KEY,r:0}; const x=N.c.getContext('2d'); x.setTransform(DPR,0,0,DPR,0,0);
+    if(!N.r){ N.r=KROWS; N.C=C; N.t=now/1000; N.ms=0; back(x); } const n=KLATE>=3?5:11; people(x,N.r-n,N.r,N.t); N.r=Math.max(0,N.r-n);
+    if(!N.r){ x.setTransform(1,0,0,1,0,0); x.drawImage(Kk.fore,0,0); Kk.next=Kk.back; Kk.next.r=0; Kk.back=N; N.at=now; } N.ms+=performance.now()-t0; }
   function drawFG3(){ const Kk=S.kick, C=fg3Cam(Kk), h=S.home||{}, tm=h.time||'day', PAL=fieldPal(), EL1=S.goal+10, now=performance.now(), nowS=now/1000;
     const hc=houseC(), night=tm==='night';
     const hy=C.cy-C.f*Math.tan(C.th), nearY=C.y+3, X0=C.x-60, X1=C.x+60, WL='rgba(240,243,238,.9)';
     /* (12-24) until the ball is in the air the camera stands still, and most of the work is the stands and the grass: they are kept as they were last painted, and painted again only
-       after six times as long as that took. On a quick phone that is nearly every frame, as ever; on one that falls behind (KLATE), nine times a second */
+       after six times as long as that took. On a quick phone that is nearly every frame, as ever; on one that falls behind (KLATE), nine times a second. (12-25) Behind the meter: a few rows a frame (kickStand) */
     /* (12-24, Bryan: "still seeing a lag on the field goals") in the air too: the camera only tips up a little as it goes, so the picture is laid where the camera has them now (kickBack) */
-    const KB=Kk.back, KEY=cv.width+'x'+cv.height+'x'+C.cy; if(KB&&KB.key===KEY&&now-KB.at<Math.max(KB.ms*6,KLATE>=3?110:0)) kickBack(KB,C,EL1); else {
+    const KB=Kk.back, KEY=cv.width+'x'+cv.height+'x'+C.cy, meter=Kk.st==='meter', sees=KB&&KB.key===KEY;
     /* the sky */
-    const sk=GRD?GRD.sky():night?['#04060c','#0b1120','#18213a']:tm==='dusk'?['#2a1d44','#93506c','#ef9f68']:h.rain||h.snow?['#58636f','#848f9b','#a9b2bb']:['#3a7cc2','#75abe0','#cfe5f5'];
-    const g=ctx.createLinearGradient(0,0,0,hy); g.addColorStop(0,sk[0]); g.addColorStop(.62,sk[1]); g.addColorStop(1,sk[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    const back=x=>{ const sk=GRD?GRD.sky():night?['#04060c','#0b1120','#18213a']:tm==='dusk'?['#2a1d44','#93506c','#ef9f68']:h.rain||h.snow?['#58636f','#848f9b','#a9b2bb']:['#3a7cc2','#75abe0','#cfe5f5'];
+      const g=x.createLinearGradient(0,0,0,hy); g.addColorStop(0,sk[0]); g.addColorStop(.62,sk[1]); g.addColorStop(1,sk[2]); x.fillStyle=g; x.fillRect(0,0,W,H);
     /* the ground inside the stands (above them is sky) */
-    fgQuad(C,[[C.x-90,nearY],[C.x+90,nearY],[C.x+90,EL1+8.2],[C.x-90,EL1+8.2]],PAL.s1);
+      fgQuad(C,[[C.x-90,nearY],[C.x+90,nearY],[C.x+90,EL1+8.2],[C.x-90,EL1+8.2]],PAL.s1,x);
     /* (12-23) the stand behind the end zone, the same people as on the field above, the lights along the top */
-    fgQuad(C,[[X0,EL1+8,.9],[X1,EL1+8,.9],[X1,EL1+8+22*.95,.9+22*.42],[X0,EL1+8+22*.95,.9+22*.42]],night?'#16181d':'#24272c');
-    if(typeof CROWD!=='undefined'){ const c=crSides(); CROWD.ask(0,c.h[0],c.h[1],c.day); CROWD.ask(1,c.a[0],c.a[1],c.day); CROWD.kick({ctx,W,H,FC,hc,night,now:nowS,rows:22,at:(x,r)=>P3(C,x,EL1+8.3+r*.95,.9+r*.42)}); }
-    [[C.x-34,EL1+31],[C.x+34,EL1+31],[C.x,EL1+31]].forEach(([lx,ly],i)=>{ const q=P3(C,lx,ly,14); if(!q) return; const w=q[2]*7, hh=q[2]*1.6;
+      fgQuad(C,[[X0,EL1+8,.9],[X1,EL1+8,.9],[X1,EL1+8+KROWS*.95,.9+KROWS*.42],[X0,EL1+8+KROWS*.95,.9+KROWS*.42]],night?'#16181d':'#24272c',x); };
+    /* the people from row a up to row b, on the canvas x */
+    const people=(x,a,b,t)=>{ if(typeof CROWD==='undefined') return; const c=crSides(); CROWD.ask(0,c.h[0],c.h[1],c.day); CROWD.ask(1,c.a[0],c.a[1],c.day); CROWD.kick({ctx:x,W,H,FC,hc,night,now:t,rows:b,at:(u,r)=>r<a?null:P3(C,u,EL1+8.3+r*.95,.9+r*.42)}); };
+    const fore=()=>{ [[C.x-34,EL1+31],[C.x+34,EL1+31],[C.x,EL1+31]].forEach(([lx,ly],i)=>{ const q=P3(C,lx,ly,14); if(!q) return; const w=q[2]*7, hh=q[2]*1.6;
       ctx.fillStyle='#3b3f46'; ctx.fillRect(q[0]-w/2,q[1]-hh/2,w,hh); ctx.fillStyle=night||tm==='dusk'?'#FFF6D8':'#d8dde2';
       for(let k=0;k<6;k++) ctx.fillRect(q[0]-w/2+w*(k+.15)/6,q[1]-hh*.3,w*.7/6,hh*.6);
       if(night||tm==='dusk'){ const gl=ctx.createRadialGradient(q[0],q[1],2,q[0],q[1],w*1.3); gl.addColorStop(0,'rgba(255,246,216,'+(night?.55:.3)+')'); gl.addColorStop(1,'rgba(255,246,216,0)'); ctx.fillStyle=gl; ctx.fillRect(q[0]-w*1.4,q[1]-w*1.4,w*2.8,w*2.8); } });
@@ -1864,7 +1891,12 @@ function makeGame(){
     for(let y=Math.ceil(nearY);y<S.goal;y++) [-1,1].forEach(sd=>fgLine(C,FC+sd*HASH-.35,FC+sd*HASH+.35,y,.1,'rgba(240,243,238,.7)'));
     fgLine(C,FC-SIDE-.6,FC+SIDE+.6,EL1+.3,.6,WL); [-1,1].forEach(sd=>{ const a=P3(C,FC+sd*(SIDE+.3),nearY,0), b=P3(C,FC+sd*(SIDE+.3),EL1,0); if(a&&b){ ctx.strokeStyle=WL; ctx.lineWidth=Math.max(1,b[2]*.6); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } });
     fgLine(C,FC-SIDE,FC+SIDE,0,.18,'rgba(76,158,255,.75)');   /* the line of scrimmage */
-    { const B=Kk.back||(Kk.back={c:document.createElement('canvas')}), ms=performance.now()-now; if(ms>1.5||B.key){ if(B.c.width!==cv.width||B.c.height!==cv.height){ B.c.width=cv.width; B.c.height=cv.height; } const x=B.c.getContext('2d'); x.drawImage(cv,0,0); B.key=KEY; B.C=C; B.at=now; B.ms=B.ms==null?ms:B.ms+(ms-B.ms)*.4; } } }
+    };
+    if(sees&&meter&&Kk.fore){ kickStand(Kk,KEY,C,now,back,people); kickBack(Kk.back,C,EL1); }
+    else if(sees&&!meter&&now-KB.at<Math.max(KB.ms*6,KLATE>=3?110:0)) kickBack(KB,C,EL1);
+    else { const cl=i=>{ const c=kickCv(i), x=c.getContext('2d'); x.setTransform(1,0,0,1,0,0); x.clearRect(0,0,c.width,c.height); x.drawImage(cv,0,0); return c; };
+      if(meter){ ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.clearRect(0,0,W,H); fore(); Kk.fore=cl(2); ctx.restore(); } back(ctx); people(ctx,0,KROWS,nowS); if(meter){ ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(Kk.fore,0,0); ctx.restore(); } else fore();
+      const ms=performance.now()-now, B=Kk.back; Kk.back={c:cl(B&&B.c===KCV[1]?1:0),key:KEY,C,at:now,ms:!B||meter?ms:B.ms+(ms-B.ms)*.4}; Kk.next=null; }
     /* the ball: on the hold, then on its way, the wind bending it back */
     const F=Kk.F, bAt=v=>{ if(F.hit&&v>F.fe) return GRD.clank(F,v,EL1); const r=v/F.fe; return [Kk.x0+(F.at-F.drift-Kk.x0)*r+F.drift*r*r,-7+(F.land+7)*v,Math.max(.16,4*F.zpk*v*(1-v))]; };
     let B, u=0; if(Kk.st!=='fly') B=[Kk.x0,-7,.2]; else { u=Math.min(1,F.u||0); B=bAt(u); }
@@ -2665,17 +2697,22 @@ function makeGame(){
     const q=xmas(); if(q){ const w=K*1.75, h=w*20/19; ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(q.ring,Math.round(cx-w/2),Math.round(by-2.55*hv),Math.round(w),Math.round(h)); ctx.restore(); } }
   /* a name for the end zone: long ones take two lines, so the letters stay big */
   /* (12-24) WHAT IS PAINTED IN AN END ZONE is kept as a picture. Sizing and setting those letters again for every step of a zoom took as long as all the players together; while the zoom moves the picture is laid down
-     larger or smaller, and it is painted at its own size when the view comes to rest. Painted on the grass: sized in yards and centred on the field, with the home team's logo either side of the name, all a little see-through like paint on turf */
-  const EZ=new Map(), ezOK=w=>w>0&&w<3e4&&K>0&&K<600; let EZK=0; const ezFont=()=>{ try{ return !document.fonts||document.fonts.check('700 20px Silkscreen'); }catch(e){ return true; } };
-  function ezArt(name,hc,logo,wd){ const key=name+'|'+hc+'|'+(logo?logo.src:''), e=EZ.get(key), r=e?K/e.K:0, rest=Math.abs(K-EZK)<K*5e-4; if(e&&(e.ok||!ezFont())&&(r===1||(rest?Math.abs(r-1)<.0015:r>.6&&r<1.25))) return e;
-    const c=e?e.c:document.createElement('canvas'), dp=10*K, q=Math.min(DPR,4096/wd), x=c.getContext('2d'); c.width=Math.ceil(wd*q); c.height=Math.ceil(dp*q); x.setTransform(q,0,0,q,0,0);   /* never wider than 4096, however close the view */
+     larger or smaller, and it is painted at its own size when the view comes to rest. (12-25) Never while a play is on: the view creeps to its place for a second or more, and every creep of it had the letters
+     sized and set again, about twice a second for as long as the end zone showed. From the snap until the next huddle it is the picture made before the snap, or a second one made for a closer view. Painted on the grass: sized in yards and centred on the field, with the home team's logo either side of the name, all a little see-through like paint on turf */
+  const EZ=new Map(), ezOK=w=>w>0&&w<3e4&&K>0&&K<600; let EZK=0, EZR=0, EZB=0; const ezFont=()=>{ try{ return !document.fonts||document.fonts.check('700 20px Silkscreen'); }catch(e){ return true; } };
+  try{ document.fonts.load('700 20px Silkscreen').catch(()=>{}); }catch(e){}   /* (12-27) asked for before the first end zone is painted, so it is not painted twice */
+  function ezArt(name,hc,logo,wd){ const key=name+'|'+hc+'|'+(logo?logo.src:''), e=EZ.get(key), busy=/^(live|ret|done)$/.test(S.phase), ok=ezFont(); if(!e) EZ.size>5&&EZ.clear();
+    if(!e){ const n={fit:ezPaint(null,name,hc,logo,wd,K,ok),near:null}; EZ.set(key,n); return n.fit; }
+    if(!busy&&EZR>5&&!EZB&&Math.abs(K-EZK)<K*1e-4){ const kn=W/27, may=()=>typeof PACE==='undefined'||!PACE.on||PACE.grab(); const plain=ok&&!e.fit.ok; if(plain||Math.abs(K/e.fit.K-1)>=.0015){ if(plain||may()){ EZB=1; e.fit=ezPaint(e.fit,name,hc,logo,wd,K,ok); } } else if((!e.near||e.near.ok!==ok&&ok||Math.abs(e.near.K-kn)>.01)&&may()){ EZB=1; e.near=ezPaint(e.near,name,hc,logo,(wd/K)*kn,kn,ok); } }   /* one a frame, and only once the view has stood still for six. plain: painted before the lettering had come, the one thing that does not wait its turn */
+    const n=e.near; return n&&n.K>e.fit.K&&K>e.fit.K*1.02?n:e.fit; }
+  function ezPaint(e,name,hc,logo,wd,K,ok){ const c=e?e.c:document.createElement('canvas'), dp=10*K, q=Math.min(DPR0,4096/wd), x=c.getContext('2d'); c.width=Math.ceil(wd*q); c.height=Math.ceil(dp*q); x.setTransform(q,0,0,q,0,0);   /* never wider than 4096, however close the view */
     x.fillStyle='rgba(255,255,255,.055)'; const st=K*2.6; for(let u=-dp;u<wd;u+=st*2){ x.beginPath(); x.moveTo(u,dp); x.lineTo(u+dp,0); x.lineTo(u+dp+st,0); x.lineTo(u+st,dp); x.fill(); }
     const cx=wd/2, em=dp/2, L=ezLines(name), lg=K*5.6, gap=K*1, room=K*(logo?27.5-2*(lg+gap)/K+6:28);
     let fs=K*(L.length>1?3.9:5.4); const set=()=>{ x.font='700 '+fs+'px Silkscreen, Inter, sans-serif'; return Math.max(...L.map(t=>x.measureText(t).width)); }; let tw=set(); if(tw>room){ fs*=room/tw; tw=set(); }
     x.globalAlpha=.88; x.textAlign='center'; x.textBaseline='middle'; x.lineJoin='round'; x.strokeStyle=mixC(hc,'#000000',.55); x.lineWidth=Math.max(2,K*.42);
     L.forEach((t,i)=>{ const y=em+(L.length>1?(i-.5)*Math.min(fs*1.02,K*3.9):0); x.strokeText(t,cx,y); x.fillStyle='#F6F8F3'; x.fillText(t,cx,y); });
     if(logo){ const k=Math.min(lg/logo.naturalWidth,lg/logo.naturalHeight), w=logo.naturalWidth*k, h=logo.naturalHeight*k; [-1,1].forEach(sd=>x.drawImage(logo,cx+sd*(tw/2+gap+lg/2)-w/2,em-h/2,w,h)); }
-    if(EZ.size>5) EZ.clear(); const n={c,K,q,ok:ezFont()}; EZ.set(key,n); return n; }
+    return {c,K,q,ok}; }
   const ezLines=n=>{ const w=n.split(/\s+/).filter(Boolean); if(n.length<=11||w.length<2) return [n]; let best=null; for(let i=1;i<w.length;i++){ const a=w.slice(0,i).join(' '), b=w.slice(i).join(' '), m=Math.max(a.length,b.length); if(!best||m<best.m) best={m,l:[a,b]}; } return best.l; };
   /* ── (12-24) SPEED YOU CAN SEE ── the man with the ball, really moving and nobody within three yards of him: a thin line trails off each side of him, longer the faster he truly runs, and a second pair for the very fastest (about 90, 93
      and 95 of Speed; anybody slower leaves none). Measured from where he is drawn, so a film of it shows the same. It changes nothing about him */
@@ -2697,7 +2734,7 @@ function makeGame(){
     if(FP&&FP.them){ if(S.phase==='done'&&!FP.crd&&S.result){ FP.crd=1; const r=S.result; if(/^Field goal good/.test(r.head)) crNote(1,4.5); else if(r.head==='No good') crNote(0,4.5); else crPlay(r.kind,r.yards,r.head); } }   /* their drive in a solo game: made here, so it says how it came out itself */
     else if(FP&&S.phase==='done'&&!FP.crd){ FP.crd=1; const f0=FP.F.fr[0].s, h=f0&&'cr' in f0?'':String(FP.F.res||''); if(/>\s*Touchdown/i.test(h)) crNote(1,7); else if(/>\s*(Intercepted|Fumble|Strip sack|Sacked|Safety)/i.test(h)) crNote(0,5); }
     if(!FP&&S.cr&&(S.phase==='pre'||S.phase==='regroup'||S.phase==='motion'||S.phase==='live')) S.cr=null; CROWD.game(S.home); const g=typeof MATCH!=='undefined'&&MATCH&&MATCH.crowd?MATCH.crowd(((S.home&&S.home.k)||'o')==='o'):null;
-    if(S.on) CROWD.watch({S,cut,home:(homeK()==='o')!==!!(FP&&FP.them),dd:FP&&FP.F.m&&FP.F.m.dd,late:!!(g&&g.late),left:g?g.left:0,now:performance.now()/1000}); if(S.on&&typeof RITES!=='undefined') RITES.tick({S,cut,hb:(homeK()==='o')!==!!(FP&&FP.them),film:!!FP,dd:FP&&FP.F.m&&FP.F.m.dd,col:crSides().h,img:S.home&&S.home.img,FC}); const tm=document.getElementById('tms'), under=!!tm&&tm.classList.contains('show'), away=S.on&&S.kick&&S.kick.st!=='meter'&&!S.kick.held; if(!away) CROWD.work(under?10:1.2);   /* (12-24, Bryan: the field goals lag) from the run-up until the card nobody is painted: one figure costs a phone two or three frames, and the ball is in the air */   /* (12-24) while the matchup covers the field the stands change into this game's colours two or three times as fast */
+    if(S.on) CROWD.watch({S,cut,home:(homeK()==='o')!==!!(FP&&FP.them),dd:FP&&FP.F.m&&FP.F.m.dd,late:!!(g&&g.late),left:g?g.left:0,now:performance.now()/1000}); if(S.on&&typeof RITES!=='undefined') RITES.tick({S,cut,hb:(homeK()==='o')!==!!(FP&&FP.them),film:!!FP,again:!!(FP&&FP.soft),dd:FP&&FP.F.m&&FP.F.m.dd,col:crSides().h,img:S.home&&S.home.img,FC}); const tm=document.getElementById('tms'), under=!!tm&&tm.classList.contains('show'), away=typeof PACE!=='undefined'&&PACE.on||S.on&&S.kick&&!S.kick.turn&&!S.kick.held; if(!away) CROWD.work(under?10:1.2);   /* (12-27) away: the gate in v6-pace.js makes them, when nothing moves; this is for a page without it */   /* (12-24, Bryan: the field goals lag) from the meter until the card nobody is painted: one figure costs a phone two or three frames, and the needle runs or the ball is in the air. (12-25) While it runs only as it turns */   /* (12-24) while the matchup covers the field the stands change into this game's colours two or three times as fast */
     if(typeof CAST!=='undefined'&&!away&&(FP||S.phase!=='live')){ if(under) CAST.work(7); else if(CAN=!CAN) CAST.work(1.5); } }   /* (12-23) quicker while the matchup covers the field and nothing moves */   /* one of them every other frame, never while you play one (a film is only watched: their drive can be the first thing on the screen, and nobody was there) */
   function crSides(){ const h=S.home||{}, hk=homeK(), HK=KIT[hk], AK=KIT[hk==='o'?'d':'o'], far=h.k==='d'||!!(typeof MATCH!=='undefined'&&MATCH&&MATCH.M&&MATCH.M.pvp), sg=[h,!!h.event,!!h.rain,!!h.snow,HK,AK,far];   /* far: it is a manager who visits, you or the friend you play, and his fans came along */ if(CRC&&CRC.sg.every((v,i)=>v===sg[i])) return CRC;
     const all=k=>k?[k.jersey&&k.jersey[1],k.helmet&&k.helmet[1],k.pants&&k.pants[1],k.sock&&k.sock[1],k.num,k.stripe].filter(c=>/^#[0-9a-f]{6}$/i.test(String(c||''))):[], hc=houseC(), day={rain:!!h.rain,snow:!!h.snow,event:!!h.event,white:!!h.event&&lumC(hc)<.34,far};
@@ -2712,10 +2749,14 @@ function makeGame(){
     let ball=S.yd, line=S.yd+tg, down=dn; if(r&&(r.kind==='gain'||r.kind==='loss'||r.kind==='inc')){ ball=clamp(S.yd+(r.kind==='inc'?0:r.yards||0),1,99); if(ball>=line){ line=ball+10; down=1; } else down=Math.min(4,dn+1); }
     CROWD.sideline({ctx,W,H,FC,SIDE,SC,toS,yd:S.yd,ball,line:line>=100?null:line,down,crew:(!S.ret||!!pt)&&!conv,day:crSides().day,now,fresh,who:{S,sides:[crSides().h,crSides().a],kits:[KIT[hk],KIT[ak]],img:S.home&&S.home.img,off:(homeK()==='o')!==them?0:1,carrier:S.ret&&S.ret.R&&S.phase==='ret'?S.ret.R:S.phase==='live'||S.phase==='done'?S.carrier:null,goal:S.goal,live:S.phase==='live'||S.phase==='ret',loose:clearRun()&&S.carrier.y>9},man:(n,num,x,y,face,st,fr,lift,si)=>benchMan(n?ak:hk,num,x,y,face,st,fr,lift,si)}); BMS=0; BML=BMW; BMW=false; }
   /* (12-24) THE BENCH COMES INTO VIEW ALL AT ONCE when the camera pulls back or runs out to a sideline, thirteen men in pictures that may never have been painted: on a slow phone the game stood still for them. One new picture
-     a frame (two or three on a quick phone); the man whose turn has not come keeps the one he had, and one never seen yet comes a few frames later. As long as somebody was left out, the turn is his before anybody's next step */
+     a frame, and only when the gate is open (12-27, v6-pace.js: never while the men or the view move); what somebody waits for is made at the next quiet moment (benchNext) (12-25: counted, never timed: an iPhone's clock says a picture took nothing, and then all thirteen came in one frame); the man whose turn has not come keeps the one he had, and one never seen yet comes a few frames later. As long as somebody was left out, the turn is his before anybody's next step */
   const BENCH=new Map(); let BMS=0, BMW=false, BML=false; const benchHas=(k,[face,st,fr],si)=>SPR.has(k+viewOf(face)+st+fiOf(st,fr)+':null:'+si);
-  function benchMan(k,num,x,y,face,st,fr,lift,si){ const id=k+num; let q=[face,st,fr], fresh=!benchHas(k,q,si); if(fresh&&(BMS>=3||BML)){ const o=BENCH.get(id); if(o&&benchHas(k,o,si)){ q=o; fresh=false; } else if(BMS>=3){ BMW=true; return; } }
-    const t0=fresh?performance.now():0; drawPlayer(ctx,k,num,x,y,q[0],q[1],q[2],SC,lift,si); if(fresh) BMS+=performance.now()-t0+.01; BENCH.set(id,q); }
+  const BQ=new Map(), gated=()=>typeof PACE!=='undefined'&&PACE.on;
+  function benchNext(){ for(const [id,[k,q,si]] of BQ){ BQ.delete(id); if(KIT[k]&&!benchHas(k,q,si)){ sprite(k,viewOf(q[0]),q[1],fiOf(q[1],q[2]),null,si); return true; } } return false; }
+  /* what he is drawn as while his own picture waits: the one he had, or anything he has of himself standing there, turned his way if there is one */
+  function benchElse(k,id,q,si){ const o=BENCH.get(id); if(o&&benchHas(k,o,si)) return o; const L=[[q[0],'stance',0],[q[0],'stRest',0],[q[0],'stHips',0],['downRight','stance',0],['down','stance',0]]; if(/eft/.test(q[0])) L[3]=['downLeft','stance',0]; return L.find(a=>benchHas(k,a,si))||null; }
+  function benchMan(k,num,x,y,face,st,fr,lift,si){ const id=k+num; let q=[face,st,fr], fresh=!benchHas(k,q,si); if(gated()){ if(fresh){ const o=benchElse(k,id,q,si); BQ.delete(id); BQ.set(id,[k,q,si]); if(o) q=o; } drawPlayer(ctx,k,num,x,y,q[0],q[1],q[2],SC,lift,si); BENCH.set(id,q); return; } if(fresh&&(BMS>=1||BML)){ const o=BENCH.get(id); if(o&&benchHas(k,o,si)){ q=o; fresh=false; } else if(BMS>=1){ BMW=true; return; } }
+    drawPlayer(ctx,k,num,x,y,q[0],q[1],q[2],SC,lift,si); if(fresh) BMS++; BENCH.set(id,q); }
   function stadium(){
     const hk=homeK(), ak=hk==='o'?'d':'o', hc=houseC(), ac=(KIT[ak]&&KIT[ak].jersey[1])||'#3d4049';
     const EL0=-S.yd-10, EL1=S.goal+10, R=(x0,y0,x1,y1,c)=>{ x0+=FC; x1+=FC; const [a,b]=toS(x0,y1),[c2,d]=toS(x1,y0); if(c2<0||a>W||d<0||b>H) return; ctx.fillStyle=c; ctx.fillRect(Math.floor(a),Math.floor(b),Math.ceil(c2-a)+1,Math.ceil(d-b)+1); };
@@ -2723,7 +2764,7 @@ function makeGame(){
     ctx.fillStyle='#202327'; ctx.fillRect(0,0,W,H);
     /* (12-23) the stands are the crowd's own file: two sides, each with its own mood, a row of people at a time (v6-crowd.js) */
     const ev=S.home&&S.home.event, nowS=performance.now()/1000, md=typeof CROWD!=='undefined'?CROWD.mood():['calm','calm'];
-    crStands(EL0,EL1,hc,nowS); if(typeof RITES!=='undefined') RITES.cloth(ctx,toS,SC,EL1);
+    crStands(EL0,EL1,hc,nowS); if(typeof RITES!=='undefined'&&!lean()) RITES.cloth(ctx,toS,SC,EL1);
     /* the wall, padded in the home colour, and the grass inside it */
     const wc=mixC(hc,'#000000',.25);
     const PAL=fieldPal(); R(-SIDE-6.6,EL0-4.6,SIDE+6.6,EL1+4.6,wc); R(-SIDE-6,EL0-4,SIDE+6,EL1+4,PAL.s1);
@@ -2750,7 +2791,7 @@ function makeGame(){
     if(PPL) PPL.far(EL1,1); farPosts(EL1,nowS); if(typeof RITES!=='undefined'){ const [px,py]=toS(FC+4.7,EL1+.5); if(py>-20&&py<H+K*6) RITES.pole(ctx,px,py,K*4.6,SC); } if(PPL){ PPL.far(EL1,0); PPL.shade(EL1); } R(-3.1,EL0-.3,3.1,EL0-.05,'#F0CE26'); R(-.22,EL0-1.4,.22,EL0-.3,'#F0CE26');
   }
   /* (12-23) THE GROUND (v6-ground.js): the marks the game leaves, the light as it moves, weather coming in, what can be knocked over. Without that file the field is as it was. */
-  const GRD=typeof makeGround==='function'?makeGround({S,ctx,toS,toY,SIDE,DPR,burst:(x,y,n,o)=>burst(x,y,n,o),film:()=>FP,get W(){ return W; },get H(){ return H; },get K(){ return K; },get FC(){ return FC; },get SC(){ return SC; }}):null;
+  const GRD=typeof makeGround==='function'?makeGround({S,ctx,toS,toY,SIDE,get DPR(){ return DPR; },get lean(){ return lean(); },burst:(x,y,n,o)=>burst(x,y,n,o),film:()=>FP,get W(){ return W; },get H(){ return H; },get K(){ return K; },get FC(){ return FC; },get SC(){ return SC; }}):null;
   let RAYCV=null;
   /* at night the sidelines sit outside the light: their turf is a good deal darker */
   function fieldPal(){ return GRD?GRD.pal(fieldPalOf):fieldPalOf(S.home||{}); }
@@ -2785,7 +2826,7 @@ function makeGame(){
         ctx.fillStyle=base; ctx.fillRect(sl,e1,sr-sl,e0-e1); ctx.save(); try{ ctx.beginPath(); ctx.rect(sl,e1,sr-sl,e0-e1); ctx.clip();
         /* stripes, name and logo: one picture (ezArt), laid where the zone is */
         const im=S.home&&S.home.img, E=ezArt(name,hc,im&&im.complete&&im.naturalWidth?im:null,sr-sl), f=K/E.K, w=E.c.width/E.q*f, h=E.c.height/E.q*f; ctx.imageSmoothingEnabled=f!==1||E.q!==DPR; if(f===1) ctx.drawImage(E.c,Math.round(sl*DPR)/DPR,Math.round(e1*DPR)/DPR,w,h); else ctx.drawImage(E.c,sl,e1,w,h); }finally{ ctx.restore(); } ctx.textBaseline='alphabetic';
-        const pw=Math.max(3,Math.round(K*.45)); ctx.fillStyle='#FF6A1C'; [[sl,e0],[sl,e1],[sr,e0],[sr,e1]].forEach(([x,y],i)=>{ if(!GRD||!GRD.gone(a===S.goal,i)) ctx.fillRect(Math.round(x-pw/2),Math.round(y-pw/2),pw,pw); }); }); EZK=K; }
+        const pw=Math.max(3,Math.round(K*.45)); ctx.fillStyle='#FF6A1C'; [[sl,e0],[sl,e1],[sr,e0],[sr,e1]].forEach(([x,y],i)=>{ if(!GRD||!GRD.gone(a===S.goal,i)) ctx.fillRect(Math.round(x-pw/2),Math.round(y-pw/2),pw,pw); }); }); EZR=Math.abs(K-EZK)<K*1e-4?EZR+1:0; EZK=K; EZB=0; }
     if(GRD) GRD.marks();
     fieldPaint(PAL,top,bot,sl,sr);
     around();
@@ -2822,7 +2863,7 @@ function makeGame(){
       ctx.restore(); }
     /* THE LIGHT, over the stands and the field alike: a warm sun by day, a low orange sun at dusk, under the lights at
        night (a glow from the light towers above), and a grey wash in the rain */
-    if(GRD) GRD.light(); else { const h=S.home||{}, tm=h.time; if(tm==='day'&&!h.rain&&!h.snow){ ctx.fillStyle='rgba(255,244,210,.05)'; ctx.fillRect(0,0,W,H); }
+    if(GRD){ if(!lean()) GRD.light(); } else { const h=S.home||{}, tm=h.time; if(tm==='day'&&!h.rain&&!h.snow){ ctx.fillStyle='rgba(255,244,210,.05)'; ctx.fillRect(0,0,W,H); }
       if(tm==='dusk'){ const g=ctx.createLinearGradient(0,0,W,H*.6); g.addColorStop(0,'rgba(255,140,50,.20)'); g.addColorStop(.55,'rgba(230,90,70,.10)'); g.addColorStop(1,'rgba(70,30,110,.18)'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
         if(!h.rain&&!h.snow){ const sg=ctx.createRadialGradient(W*.05,-H*.05,4,W*.05,-H*.05,H*.55); sg.addColorStop(0,'rgba(255,214,140,.32)'); sg.addColorStop(.35,'rgba(255,170,90,.12)'); sg.addColorStop(1,'rgba(255,170,90,0)'); ctx.fillStyle=sg; ctx.fillRect(0,0,W,H); } }
       if(h.rain){ ctx.fillStyle='rgba(28,42,62,.2)'; ctx.fillRect(0,0,W,H); } }
@@ -2880,7 +2921,7 @@ function makeGame(){
       /* PAINTED, second pass: the looser falls, dives, catches and get-ups pick their own drawing by their own clock (v6-painted.js) */
       if(window.paintedFrame){ const q=paintedFrame(p,st,fr,face,S.t,lift,S.ball.holder===p&&S.phase!=='pre',S.fx); st=q[0]; fr=q[1]; face=q[2]; lift=q[3]; }
       if(LYING.has(st)||st==='slide'||st==='tdFall'||st==='getup'||st==='getupS') p.grd=1;
-      if(!p.grd&&p.side==='o') fast(p,x,y);
+      if(!p.grd&&p.side==='o'&&!lean()) fast(p,x,y);
       /* a ring under his feet in his tier's colour; on a kick, a punt or an onside kick only the
          returner's (user 12-10: "no need for rings for ratings on the kick off", "the returner can have their ring under them") */
       const upW=st==='tWall'&&p.cele0!=null&&S.t-p.cele0>.25&&S.t-p.cele0<2.6;   /* (12-24) up in the front row: nothing of his is left lying on the grass below */
@@ -2929,7 +2970,7 @@ function makeGame(){
       ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalCompositeOperation='multiply'; ctx.drawImage(RAYCV,0,0); ctx.restore(); }
     if(GRD) GRD.over();
     if(XE) ENTRY.over(ctx,W,H,toS,S.t);
-    if(typeof RITES!=='undefined') RITES.over(ctx,W,H,toS,K,SC); if(typeof CROWD!=='undefined') CROWD.glow(ctx);   /* phones and flashes are lights: over the night, not under it */
+    if(!lean()){ if(typeof RITES!=='undefined') RITES.over(ctx,W,H,toS,K,SC); if(typeof CROWD!=='undefined') CROWD.glow(ctx); }   /* phones and flashes are lights: over the night, not under it */
     if(S.ret&&!SM) drawRet();
     const air=S.ball.air; if(air){
       /* it comes in at the hands of the man it is thrown to: chest high, or overhead when he goes up for it */
@@ -2946,7 +2987,7 @@ function makeGame(){
       if((air.power||0)>.6&&f>0&&!air.rocket){ for(let k=1;k<=4;k++){ const g=Math.max(0,f-k*.035), gx=air.from.x+(air.to.x-air.from.x)*g, gy=air.from.y+(air.to.y-air.from.y)*g, [sx,sy]=toS(gx,gy);
         ctx.globalAlpha=.42-k*.09; drawBall(ctx,sx,sy,up(g),SC,Math.atan2((ty-fy)-dl,tx-fx),true); } ctx.globalAlpha=1; }
       if(!HB||!HB.hide) drawBall(ctx,bx,by,lift,SC,Math.atan2((ty-fy)-dl,tx-fx)); }   /* (12-23) until it leaves his hand it is painted in it */
-    if(S.parts&&S.parts.length){ for(const p of S.parts){ if(p.u) continue; const [x,y]=toS(p.x,p.y), al=Math.max(0,1-p.age/p.life), yy=y-p.z*K*.6;
+    if(S.parts&&S.parts.length&&!lean()){ for(const p of S.parts){ if(p.u) continue; const [x,y]=toS(p.x,p.y), al=Math.max(0,1-p.age/p.life), yy=y-p.z*K*.6;
         if(p.sh==='ring'){ const r=(p.r0+p.gr*p.age)*K; ctx.globalAlpha=al*.9; ctx.strokeStyle=p.col; ctx.lineWidth=Math.max(1.5,2.2*SC*al+.5); ctx.beginPath(); ctx.ellipse(x,yy,r,r*.42,0,0,P2); ctx.stroke(); }   /* (12-11) a shock ring on the grass */
         else if(p.sh==='puff'){ ctx.globalAlpha=al*.45; ctx.fillStyle=p.col; ctx.beginPath(); ctx.arc(x,yy,p.s*SC*.6+p.gr*p.age*K*.5,0,P2); ctx.fill(); }   /* (12-11) a puff of smoke */
         else { ctx.globalAlpha=al; ctx.fillStyle=p.col; ctx.fillRect(Math.round(x-p.s/2),Math.round(yy-p.s/2),p.s,p.s); } } ctx.globalAlpha=1; }
@@ -3061,6 +3102,10 @@ function makeGame(){
     FC=F.m.fc; BF=F.m.bf;
     FP={F,X,P:Array.from({length:F.m.n},()=>({})),ci:-1,r:0,sp:opt.sp||1,end:F.fr[F.fr.length-1].r/1000,hold:opt.hold??.8,ev:0,onEnd:opt.onEnd,k0,swap:!!opt.swap,them:!!opt.them,shown:false};   /* (12-23) them: their drive in a solo game (v6-reel.js), the men already in their own colours */
     plays(false);   /* a play seen again has the whole field: the row of plays comes back with it (restore, or the next down) */
+    /* (12-25, Bryan: "the new drive summary with the replays doesnt show the play, it only shows the endzone") a film has the field to itself. A field goal or an extra point holds its
+       picture under its card until the card is closed, and draw() paints a kick before anything else: the film ran behind it. The kick is in GAME.snap, so it is back exactly as it was
+       when the film is over (and stays off the screen until then) */
+    S.kick=null; if(typeof RITES!=='undefined'&&RITES.aside) RITES.aside(1);
     S.P=FP.P; S.ret=null; S.read=null; S.rec=[]; S.hold=null; S.drawR=null; S.selR=null; S.mot=null; S.parts=[]; S.pops=[]; S.stretch=null; S.seq=null; S.ps=null; S.fx=null; S.loose=null; S.landed=null; S.bobble=null; S.pitchV=null; S.snapV=null; S.sig=undefined;
     const el=document.querySelector('#res'); if(el) el.className='result';
     FP.ci=0; filmApply(0); filmTick(0); }
@@ -3082,7 +3127,7 @@ function makeGame(){
       p.x=x/90; p.y=y/90; p.ph=h/90; p.vx=(V(Z,j)-V(A,j))/1.2; p.vy=(V(Z,j+1)-V(A,j+1))/1.2; }); }
   /* and its own camera and speed: eye() is asked once a frame and may answer with a spot, a width in yards and a speed */
   function filmEye(Q,rdt){ const e=Q.eye({S,view:VIEW,W,H,r:Q.r,dt:rdt,end:Q.end}); if(!e) return; if(e.v){ VIEW=e.v; if(W){ const z=punch(); K=W/(VIEW*z); SC=36/(VIEW*z); } } if(e.x!=null) S.cam.x=clamp(e.x,FC-SIDE+VIEW/2-2,FC+SIDE-VIEW/2+2); if(e.y!=null) S.cam.y=e.y; if(e.sp) Q.sp=e.sp; }
-  function filmEnd(done){ const Q=FP; if(!Q) return; FP=null; if(Q.swap) setKits(Q.k0.o,Q.k0.d);
+  function filmEnd(done){ const Q=FP; if(!Q) return; FP=null; if(typeof RITES!=='undefined'&&RITES.aside) RITES.aside(0); if(Q.swap) setKits(Q.k0.o,Q.k0.d);
     Q.P.forEach(p=>{ if(!isFinite(p.vx)||!isFinite(p.vy)) p.vx=p.vy=0; });   /* (12-24) a film keeps no speeds; coast() ran on without one and the whole field was gone while the result still showed */
     /* (12-11) a return's or an onside kick's film leaves its state behind: the live loop must not go on running it */
     if(S.ret){ S.ret=null; if(S.phase==='ret') S.phase='done'; }
@@ -3126,8 +3171,10 @@ function makeGame(){
   /* a runner with nobody left in front of him */
   const clearRun=()=>{ const c=S.carrier; return !!(c&&S.phase==='live'&&!c.down&&c.vy>4.5&&c.y>3&&!S.P.some(p=>p.side!==c.side&&!p.down&&p.y>c.y-.5&&Math.hypot(p.x-c.x,p.y-c.y)<16)); };
   const punch=()=>FEEL.off?1:1-.055*Math.max(0,1-(performance.now()-FEEL.z0)/190);
-  /* (12-24) behind a card, or on a measurement, the stadium's own show says where to look (v6-rites.js): for this one drawing only, the game's camera is back where it was before anything reads it */
-  function eyed(){ const e=typeof RITES!=='undefined'&&S.phase!=='kick'&&W?RITES.eye({x:S.cam.x,y:S.cam.y,v:VIEW,W,H,HV,FC,goal:S.goal}):null; if(!e) return draw(); const z=[S.cam,VIEW,K,SC]; S.cam={x:e.x,y:e.y}; VIEW=e.v; K=W/VIEW; SC=36/VIEW; try{ draw(); } finally { [S.cam,VIEW,K,SC]=z; } }
+  /* (12-24) behind a card, or on a measurement, the stadium's own show says where to look (v6-rites.js): for this one drawing only, the game's camera is back where it was before anything reads it.
+     (12-25) never while a film runs: after a touchdown the view stayed on the end zone and its stand, and the play tapped on the drive's field was run out of the picture. (Their drive in a
+     solo game stands still on its last picture under its card, and there the show has the view as before) */
+  function eyed(){ const e=typeof RITES!=='undefined'&&!(FP&&!FP.them)&&S.phase!=='kick'&&W?RITES.eye({x:S.cam.x,y:S.cam.y,v:VIEW,W,H,HV,FC,goal:S.goal}):null; PE.eye=e; if(!e) return draw(); const z=[S.cam,VIEW,K,SC]; S.cam={x:e.x,y:e.y}; VIEW=e.v; K=W/VIEW; SC=36/VIEW; try{ draw(); } finally { [S.cam,VIEW,K,SC]=z; } }
   function show(){ const n=performance.now(), q=FEEL.tr*FEEL.tr;
     if(q>=.008&&!FEEL.off){ const s=n/1000, dx=Math.round(6*q*(.6*Math.sin(s*67)+.4*Math.sin(s*113+2))), dy=Math.round(5*q*(.6*Math.sin(s*79+1)+.4*Math.sin(s*131))); ctx.save(); ctx.translate(dx,dy); eyed(); ctx.restore(); } else eyed();
     /* the mark under the finger: a square ring that opens, blue for a throw, orange for a runner */
@@ -3136,15 +3183,21 @@ function makeGame(){
     if(FEEL.td) tdWord(n); }
   function tdWord(n){ const T=FEEL.td, t=(n-T.t0)/1000, G=document.getElementById('scr-game'), L='TOUCHDOWN', N=L.length; if(t>2.15||(G&&G.classList.contains('ban'))){ FEEL.td=null; return; }
     const fs=Math.floor(W/8.2); ctx.save(); ctx.font='700 '+fs+'px Silkscreen, Inter, sans-serif'; const ws=[...L].map(c=>ctx.measureText(c).width), gap=Math.max(1,fs*.03), tot=ws.reduce((a,b)=>a+b,0)+gap*(N-1), k=Math.min(1,(W-26)/tot); let x=(W-tot*k)/2; const cy=Math.round(Math.max(HV*.3,136)), out=clamp((t-1.8)/.3,0,1);
-    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='miter';
+    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='miter'; const key=[W,DPR,tot].join(); if(!T.cel||T.cel.key!==key) T.cel=tdCells(L,ws,k,fs,T.col,x,gap*k,key); const C=T.cel;
     for(let i=0;i<N;i++){ const w=ws[i]*k, cx=x+w/2, u=FEEL.off?1:clamp((t-i*.05)/.13,0,1); x+=w+gap*k; if(u<=0) continue; if(u>=1&&T.n<=i){ T.n=i+1; if(!FEEL.off) FEEL.tr=Math.min(.55,FEEL.tr+.13); }
-      const s=k*(1+1.5*(1-u)*(1-u)), hot=clamp(1-(t-i*.05-.13)/.5,0,1), dy=out*out*(H*.12)*(1+.12*(i%3)); ctx.save(); ctx.globalAlpha=Math.min(1,u*2)*(1-out); ctx.translate(cx,cy-dy); ctx.scale(s,s); ctx.shadowColor='rgba(0,0,0,.55)'; ctx.shadowBlur=14; ctx.shadowOffsetY=3; ctx.lineWidth=Math.max(5,fs*.17); ctx.strokeStyle=T.col; ctx.strokeText(L[i],0,0); ctx.shadowColor='transparent'; ctx.fillStyle=hot>.55?'#FFF7D1':'#FDFEFC'; ctx.fillText(L[i],0,0); ctx.restore(); }
+      const s=k*(1+1.5*(1-u)*(1-u)), hot=clamp(1-(t-i*.05-.13)/.5,0,1), dy=out*out*(H*.12)*(1+.12*(i%3)); ctx.save(); ctx.globalAlpha=Math.min(1,u*2)*(1-out); if(u>=1) ctx.drawImage(C.c,i*C.w,0,C.w,C.h,(C.x[i]-C.w/2)/DPR,cy-dy-C.h/2/DPR,C.w/DPR,C.h/DPR); ctx.translate(cx,cy-dy); ctx.scale(s,s); if(u<1){ ctx.shadowColor='rgba(0,0,0,.55)'; ctx.shadowBlur=14; ctx.shadowOffsetY=3; ctx.lineWidth=Math.max(5,fs*.17); ctx.strokeStyle=T.col; ctx.strokeText(L[i],0,0); ctx.shadowColor='transparent'; } ctx.fillStyle=hot>.55?'#FFF7D1':'#FDFEFC'; ctx.fillText(L[i],0,0); ctx.restore(); }
     ctx.restore(); }
+  /* (12-25) each letter's edge and its soft shadow, made once for the word: nine blurred shadows a frame, for two seconds, in the end zone, is a lot to ask of a phone */
+  function tdCells(L,ws,k,fs,col,x,gap,key){ const m=Math.ceil(26+fs*.17*k*DPR), w=2*Math.ceil(Math.max(...ws)*k*DPR/2+m), h=2*Math.ceil(fs*.8*k*DPR+m), c=document.createElement('canvas'), X=[]; c.width=w*L.length; c.height=h; const g=c.getContext('2d'); g.font='700 '+fs+'px Silkscreen, Inter, sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.lineJoin='miter';
+    g.shadowColor='rgba(0,0,0,.55)'; g.shadowBlur=14; g.shadowOffsetY=3; g.lineWidth=Math.max(5,fs*.17); g.strokeStyle=col;
+    for(let i=0;i<L.length;i++){ const cx=(x+ws[i]*k/2)*DPR, at=Math.round(cx); X.push(at); x+=ws[i]*k+gap; g.setTransform(DPR*k,0,0,DPR*k,w*(i+.5)+cx-at,h/2); g.strokeText(L[i],0,0); } return {c,w,h,x:X,key}; }
+  /* (12-25) KEEPING UP (v6-pace.js): what it is handed, once a frame. lean: the second step of a phone that can't keep up, no confetti, no lights and nothing carried about */
+  const lean=()=>typeof PACE!=='undefined'&&PACE.plain, PE={S,get film(){ return FP; },get held(){ return performance.now()<FEEL.until; },kitOf:p=>kitOf(p),who:i=>who(i),get view(){ return VIEW; },eye:null,kick:fgSoon,bench:benchNext,sharp(q){ const v=Math.min(DPR0,q); if(v!==DPR){ DPR=v; size(); } }};
   /* how far ahead of him the camera may look before his feet leave the bottom of a short screen */
   const camTop=()=>K&&H?Math.max(4,(HV*.29-34)/K):99;
-  function loop(now){ const ms=now-last||0, rdt=Math.min(.04,ms/1000); last=now; if(S.on){ fit(); if(LVB&&LVB._h&&!(S.phase==='live'&&S.ball&&S.ball.holder===S.QB&&!S.runCall)) corner(''); }
+  function loop(now){ if(typeof PACE!=='undefined'&&PACE.half&&now-last<PACE.half&&now>last){ requestAnimationFrame(loop); return; } const ms=now-last||0, rdt=Math.min(.04,ms/1000); last=now; if(typeof PACE!=='undefined') try{ PACE.tick(ms,PE); }catch(e){ if(!PE.bad){ PE.bad=1; console.error(e); } } if(S.on){ fit(); if(LVB&&LVB._h&&!(S.phase==='live'&&S.ball&&S.ball.holder===S.QB&&!S.runCall)) corner(''); }
     /* (12-23) a question is up (v6-menus.js ask): everything on the field holds still under it, a kick's needle too */
-    if(S.on&&typeof ASK_UP!=='undefined'&&ASK_UP){ const Kk=S.kick; if(Kk){ Kk.m0+=ms; if(Kk.an&&Kk.an.playState==='running') Kk.an.pause(); if(Kk.t1) Kk.t1+=ms; if(Kk.t2) Kk.t2+=ms; } try{ show(); if(typeof SND!=='undefined') SND.idle(rdt); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; }   /* the stands' noise goes on dying away meanwhile */
+    if(S.on&&typeof ASK_UP!=='undefined'&&ASK_UP){ const Kk=S.kick; if(Kk){ Kk.m0+=ms; if(Kk.nt!=null) Kk.nt+=ms; if(Kk.t1) Kk.t1+=ms; if(Kk.t2) Kk.t2+=ms; } try{ show(); if(typeof SND!=='undefined') SND.idle(rdt); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; }   /* the stands' noise goes on dying away meanwhile */
     /* (12-23) the picture stops for a beat on a big hit: nothing moves on, not even the film */
     if(S.on&&!S.kick&&!S.hold&&performance.now()<FEEL.until){ FEEL.tr=Math.max(0,FEEL.tr-.9*rdt); try{ show(); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; } FEEL.tr=Math.max(0,FEEL.tr-1.9*rdt);
     if(S.on&&S.P&&S.P.length&&!FP) frame(rdt);
@@ -3404,12 +3457,12 @@ function makeGame(){
      (switching apps, low memory) every picture kept on the graphics chip comes back blank and the field comes back with
      none of its settings. So when it comes back: sized again (or it is drawn at half size in the top corner) and the
      players' and tackles' pictures dropped, to be painted again as they are next drawn (a moment's work) */
-  cv.addEventListener('contextrestored',()=>{ size(); if(typeof SPR!=='undefined') SPR.clear(); if(window.paintedFlush) paintedFlush(); EZ.clear(); XM=null; });   /* (12-24) and the end zones' paint, the garland and the wreath */
+  cv.addEventListener('contextrestored',()=>{ size(); if(typeof SPR!=='undefined'){ SPR.clear(); WORN.forEach(w=>{ w.m=null; }); } if(typeof PACE!=='undefined') PACE.again(); if(window.paintedFlush) paintedFlush(); EZ.clear(); XM=null; });   /* (12-24) and the end zones' paint, the garland and the wreath */
   cv.addEventListener('contextrestored',()=>{ if(typeof CROWD!=='undefined') CROWD.flush(); });   /* (12-23) and the crowd's rows */
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(!S.on) return; const r=cv.getBoundingClientRect(); if(Math.round(r.width*DPR)===cv.width&&Math.round(r.height*DPR)===cv.height) return; size(); try{ show(); }catch(e){} }).observe(cv);   /* this comes after the frame was drawn and before it is seen, and a new size wipes the canvas: drawn again on the spot, or the field blinks black (12-23) */
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
-  return { _feel:FEEL, _punt:{ball:puntBall,skip:puntSkip}, puntShow:puntStart, puntAt:()=>S.phase==='ret'&&S.ret&&S.ret.kind==='mypunt'&&!S.ret.called?puntBall(S.ret).y:null, _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, focusY(){ return focusY(); }, kickOff(){ kickOff(); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='motion') runMotion(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&fgNeedle(S.kick), zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, staSet(a){ if(STA_ON&&a&&a.length===5) STA=a.map(Number); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(window.PARTY) PARTY.newGame();if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf,at){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); if(at) lineBack(at); }, line(){ return lineNow(); },
+  return { _feel:FEEL, _punt:{ball:puntBall,skip:puntSkip}, puntShow:puntStart, puntAt:()=>S.phase==='ret'&&S.ret&&S.ret.kind==='mypunt'&&!S.ret.called?puntBall(S.ret).y:null, _readSlow:()=>readSlow(), _rpoThrow(pw){ if(S.read&&S.read.kind==='rpo'&&S.phase==='live'&&S.ball.holder===S.QB&&!S.carrier&&!S.ball.air){ if(!S.read.done) rpoPass(); if(pw!=null){ const r=S.read.r, q=leadOf(r,pw), [px,py]=toS(q.x,q.y); throwTo(px,py,pw,r); } } },   /* (12-09) test hook, as a player's press (pw null: he keeps it) and release (throws, tap pw 0 to hold pw 1) */ _read(a){ if(S.read&&!S.read.done&&S.ball.holder===S.QB&&!S.carrier&&(S.read.kind!=='rpo'||S.t<=(PLAYS[S.call].rpo.win||9))){ if(a==='keep'&&S.read.kind==='read') readKeep(); if(a==='pull'&&S.read.kind==='rpo') rpoPull(); } }, _toS(x,y){ return toS(x,y); }, _dirt(){ return [...DIRT]; }, ret(o,cb){ retStart(o||{kind:'ko'},cb); }, focusY(){ return focusY(); }, kickOff(){ kickOff(); }, onside(cb){ onsStart(cb); }, _ret(){ return S.ret; }, _tick(dt){ if(S.phase==='ret') retTick(dt); else if(S.phase==='motion') runMotion(dt); else if(S.phase==='live'){ update(S.seq?dt*.8:dt); if(S.fx) runFx(dt); if(MATCH&&MATCH.liveTick) MATCH.liveTick(dt); } }, _retLane(x){ const T=S.ret; if(!T) return; if(T.st==='air') T.lane=x; else if(!T.R.down) retLane(T.R,x); }, _tap(px,py){ labTap(px,py); }, _fg:{ start:d=>fgStart(d), tap:()=>fgTap(), needle:()=>S.kick&&S.kick.np, zone:d=>fgZone(d), word:d=>fgWord(d) }, _kitOf(p){ return kitOf(p); }, men(d){ return menOf(d); }, dlab:DLAB, _slip(p,c){ slip(p,!!c); }, staOn(v){ STA_ON=v!==false; if(!STA_ON) STA=STA.map(()=>100); }, hurtOn(v){ HURT_ON=v!==false; }, roster(g){ roster=g.slice(0,5); STA=roster.map(p=>STA_ON&&p&&p.sta!=null?p.sta:100); }, sub(i,p){ if(roster) roster[i]=p; STA[i]=STA_ON&&p&&p.sta!=null?p.sta:100; }, stamina(){ return STA.slice(); }, staSet(a){ if(STA_ON&&a&&a.length===5) STA=a.map(Number); }, ballX(){ return BF; }, setD(d){ D=d; }, windGen(h,rnd){ return windGen(h,rnd); }, setHome(h){ S.home=h; if(h&&!h.wind) h.wind=windGen(h); DIRT=new Map(); if(window.PARTY) PARTY.newGame();if(h&&h.logo){ const im=new Image(); im.src=h.logo; h.img=im; } }, sit(yd,down,togo,bf,at){ if(bf!=null){ BF=bf; S.nextBF=null; } sitOnly(yd,down,togo); if(at) lineBack(at); }, line(){ return lineNow(); },
     returner(){ const r=retPick(); return (r&&r.w&&r.w.n)||''; },
     /* (12-10) the extra point on the kick meter: from their 15, the ball in the middle; cb(good) when it lands */
     pat(cb){ BF=0; S.nextBF=null; S.kick=null; sitOnly(85,1,10); fgStart(S.goal+17,cb); }, regroup, refresh(){ buttons(); },
@@ -3429,8 +3482,9 @@ function makeGame(){
     kickAbort(){ const K=S.kick; if(!K||!K.rep) return; const el=document.getElementById('fgm'); if(el) el.remove(); S.kick=null; S.phase='pre'; $('#calls').style.visibility=''; if(K.pat) K.pat(K.good,K); if(KREST){ KREST(); KREST=null; } },
     /* clips: the shelf, finishing the play still recording, and putting the field back as it was after a clip plays on it */
     clips(){ if(REC&&S.phase==='done') recEnd(); return CLIPS.slice(); }, filmDone(){ return !!(FP&&FP.shown); },
-    snap(){ const el=document.querySelector('#res'); return {S:Object.assign({},S,{cam:Object.assign({},S.cam)}),VIEW,FC,BF,res:el?{h:el.innerHTML,c:el.className}:null}; },
-    restore(z){ Object.keys(S).forEach(k=>{ if(!(k in z.S)) delete S[k]; }); Object.assign(S,z.S); VIEW=z.VIEW; if(W){ K=W/VIEW; SC=36/VIEW; } FC=z.FC; BF=z.BF; const el=document.querySelector('#res'); if(el&&z.res){ el.innerHTML=z.res.h; el.className=z.res.c; } buttons(); }, filmReset(){ FILMS=[]; REC=null; }, films(){ return REC?[...FILMS,Object.assign(filmOf(REC),{part:1})]:FILMS.slice(); }, filmCount(){ return FILMS.length+(REC?1:0); }, filmStop(){ recEnd(); },
+    snap(){ const el=document.querySelector('#res'), cl=document.getElementById('calls'); return {S:Object.assign({},S,{cam:Object.assign({},S.cam)}),VIEW,FC,BF,cl:cl?cl.style.visibility:null,res:el?{h:el.innerHTML,c:el.className}:null}; },
+    restore(z){ Object.keys(S).forEach(k=>{ if(!(k in z.S)) delete S[k]; }); Object.assign(S,z.S); VIEW=z.VIEW; if(W){ K=W/VIEW; SC=36/VIEW; } FC=z.FC; BF=z.BF; const el=document.querySelector('#res'); if(el&&z.res){ el.innerHTML=z.res.h; el.className=z.res.c; }
+      /* (12-25) the plays a kick has hidden stay hidden, and how much of the field shows is right in the very next picture (it was the film's for one) */ const cl=document.getElementById('calls'); if(cl&&z.cl!=null) cl.style.visibility=z.cl; fit(); buttons(); }, filmReset(){ FILMS=[]; REC=null; }, films(){ return REC?[...FILMS,Object.assign(filmOf(REC),{part:1})]:FILMS.slice(); }, filmCount(){ return FILMS.length+(REC?1:0); }, filmStop(){ recEnd(); },
     playFilm, filmFx(o){ if(FP) Object.assign(FP,o); if(o&&o.hype) crNote(1,6); }, filmSpeed(x){ if(FP) FP.sp=x; if(S.ret&&S.ret.rep) S.ret.sp=x; }, filmAbort(){ filmEnd(false); }, filmPlaying(){ return !!FP; },
     qtr(q){ if(GRD) GRD.qtr(q); }, ground:GRD, _draw(){ draw(); }, filmAt(){ return FP?FP.r*1000:null; }, filmSeek(ms){ if(FP) FP.r=Math.max(FP.r,ms/1000); }, filmView(){ return VIEW; },   /* (12-23) for their drives: where the film is, on to a moment in it, how wide it looks */
     /* (12-23) the field before a game has started: midfield, nobody on it yet. It is what is there when the match-up sheet is put away */

@@ -22,7 +22,7 @@ const SIT=0, STAND=1, UPA=2, UPB=3, SUNK=4, BSIT=5, BUP=6, NP=7;   /* the last t
 const CLAP=7, ONE=8, HEAD=9, FOUR=10, TWA=11, TWB=12, BST=13, XP=14, ALT={[CLAP]:STAND,[ONE]:UPA,[HEAD]:SUNK,[FOUR]:UPA,[TWA]:UPA,[TWB]:UPB,[BST]:BSIT};
 const H01=(a,b,c)=>{ const v=Math.sin(a*12.9898+(b||0)*78.233+(c||0)*37.719)*43758.5453; return v-Math.floor(v); };
 const calmMotion=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion:reduce)');
-const still=()=>!!(calmMotion&&calmMotion.matches);
+let HOLD=false; const less=()=>!!(calmMotion&&calmMotion.matches), still=()=>HOLD||less();   /* HOLD: a phone that can't keep up (v6-pace.js): they feel what they feel, but nobody bobs or waves */
 
 /* ── THE PEOPLE ── letters: H h hair or hat, F f skin, e eyes, m mouth, S s D shirt (plain, lit, shaded), N the number, A a sleeve,
    K hand, P p trousers, C c b hat, its shade and its brim, Q hood, T t towel, G the foam finger, W scarf */
@@ -111,7 +111,7 @@ function paintProps(side,day){ const c=cvs(256,64), x=pen(c), P={cv:c,sign:[],fl
   const q=cloth(side.c), bar=side.t&&distC(side.t,side.c)>80?side.t:pale(side.c)?'#8b929c':'#F4F3EE'; for(let f=0;f<3;f++){ const fx=f*22; R(fx,13,1,26,'#c9ccd1'); for(let i=0;i<18;i++){ const w=Math.round(Math.sin(i*.55-f*2.1)*1.4*(i/12)); const sh=Math.cos(i*.55-f*2.1)<-.3; for(let y=0;y<11;y++) R(fx+1+i,14+w+y,1,1,y>3&&y<7?bar:sh?q[2]:q[0]); } P.flag.push([fx,12,21,28]); }
   /* an umbrella: their colour, or plain dark */
   [side.c,'#30353d'].forEach((k,i)=>{ const u=cloth(k), ux=70+i*20, rows=[[6,4],[4,8],[2,12],[1,14],[0,16],[0,16]]; rows.forEach(([a,w],y)=>{ R(ux+a,14+y,w,1,u[0]); R(ux+a+Math.floor(w*.68),14+y,Math.ceil(w*.32),1,u[2]); if(y>1) R(ux+5,14+y,1,1,u[2]); R(ux+a+1,14+y,Math.max(1,w>>2),1,u[1]); }); [0,5,10,15].forEach(a=>R(ux+a,20,1,1,u[2])); R(ux+8,20,1,8,'#b9bdc4'); P.umb.push([ux,14,16,14]); });
-  return P; }
+  c._r=runs(new Uint32Array(x.getImageData(0,0,256,64).data.buffer),256,64); return P; }
 
 /* ── THE PICTURES: each side's people, one small picture to a row, pose and group, painted a few a frame and kept until the colours, the weather or the day change ── */
 let A=[null,null], NEXT=[null,null], SEATCV=null, SEATK='';
@@ -120,15 +120,18 @@ function sideKey(n,c,t,day){ return n+c+t+(day.rain?'r':'')+(day.snow?'s':'')+(d
 function ask(n,c,t,day){ const key=sideKey(n,c,t,day); if(NEXT[n]&&NEXT[n].key===key) return; if(A[n]&&A[n].key===key&&A[n].done){ NEXT[n]=null; return; } PK.clear();
   NEXT[n]={key,side:{n,c,t},day,st:[],at:0,props:null,done:false}; }
 const strip=(v,p,g)=>(p*V+v)*G+g;
-/* a slice of the painting: ms = how long it may take this frame. The poses that show first (sitting, standing) come first, for both sides turn about: neither fills its seats before the other */
+/* a slice of the painting: how much of it this frame, by the count and never by the clock (12-25: a phone that draws later says it took no time at all): one small picture, half a dozen behind a card (the engine asks for 10
+   then, and for 1.2 otherwise), and none while a play is running. The poses that show first (sitting, standing) come first, for both sides turn about: neither fills its seats before the other */
 const ORDER=[]; [SIT,STAND,UPA,UPB,SUNK,BSIT,BUP].forEach(p=>{ for(let v=0;v<V;v++) for(let g=0;g<G;g++) ORDER.push([v,p,g]); });
-function work(ms){ const t0=performance.now(); while(NEXT[0]||NEXT[1]){ const n=!NEXT[0]||NEXT[1]&&NEXT[1].at<NEXT[0].at?1:0, N=NEXT[n];
-    if(N.at<ORDER.length){ const [v,p,g]=ORDER[N.at++], c=cvs(SW,SH), x=pen(c), im=x.createImageData(SW,SH); paintRow(new Uint32Array(im.data.buffer),0,N.side,N.day,v,p,g); x.putImageData(im,0,0); N.st[strip(v,p,g)]=c; if(!A[n]&&N.at>=V*G){ A[n]=N; PK.clear(); } if(performance.now()-t0>ms) return; continue; }
-    N.props=paintProps(N.side,N.day); N.done=true; A[n]=N; NEXT[n]=null; PK.clear(); if(performance.now()-t0>ms) return; }
-  more(t0,ms); }
+/* the picture itself, for the kick's view, and the same people as a list for the stand's (runs) */
+function paintStrip(N,v,p,g){ const c=cvs(SW,SH), x=pen(c), im=x.createImageData(SW,SH), d=new Uint32Array(im.data.buffer); paintRow(d,0,N.side,N.day,v,p,g); x.putImageData(im,0,0); c._r=runs(d,SW,SH); return c; }
+let LIVE=false; function work(much){ if(LIVE&&A[0]&&A[1]) return 0; const all=Math.max(1,Math.round(much*.6)); let left=all; while(NEXT[0]||NEXT[1]){ if(left--<=0) return all; const n=!NEXT[0]||NEXT[1]&&NEXT[1].at<NEXT[0].at?1:0, N=NEXT[n];
+    if(N.at<ORDER.length){ const [v,p,g]=ORDER[N.at++]; N.st[strip(v,p,g)]=paintStrip(N,v,p,g); if(!A[n]&&N.at>=V*G){ A[n]=N; PK.clear(); } continue; }
+    N.props=paintProps(N.side,N.day); N.done=true; A[n]=N; NEXT[n]=null; PK.clear(); }
+  return all-more(left); }
 /* the home side's own extra poses (v6-rites.js says which): painted once the usual ones are done, the ones no longer asked for let go */
 let EX=[]; const V_G=V*G; function extra(L){ if(L.length===EX.length&&L.every(p=>EX.includes(p))) return; EX=L.slice(); const N=A[0]; if(N) for(let p=NP;p<XP;p++) if(!EX.includes(p)) for(let i=0;i<V_G;i++) N.st[p*V_G+i]=undefined; }
-function more(t0,ms){ const N=A[0]; if(!N||!N.done||NEXT[0]) return; for(const p of EX) for(let i=0;i<V_G;i++){ if(N.st[p*V_G+i]) continue; const c=cvs(SW,SH), x=pen(c), im=x.createImageData(SW,SH); paintRow(new Uint32Array(im.data.buffer),0,N.side,N.day,(i/G)|0,p,i%G); x.putImageData(im,0,0); N.st[p*V_G+i]=c; if(performance.now()-t0>ms) return; } }
+function more(left){ const N=A[0]; if(!N||!N.done||NEXT[0]) return left; for(const p of EX) for(let i=0;i<V_G;i++){ if(N.st[p*V_G+i]) continue; if(left<=0) return 0; left--; N.st[p*V_G+i]=paintStrip(N,(i/G)|0,p,i%G); } return left; }
 const has=p=>{ const N=A[0]; if(!N) return false; for(let i=0;i<V_G;i++) if(!N.st[p*V_G+i]) return false; return true; };
 /* the empty stand: concrete steps, a folded seat at every place, the stairs between the blocks */
 function seats(hc){ const key=hc; if(SEATCV&&SEATK===key) return SEATCV; SEATK=key; const c=SEATCV=cvs(SW,RP*8), x=pen(c), R=(a,b,w,h,k)=>{ x.fillStyle=k; x.fillRect(a,b,w,h); };
@@ -136,7 +139,7 @@ function seats(hc){ const key=hc; if(SEATCV&&SEATK===key) return SEATCV; SEATK=k
   for(let r=0;r<8;r++){ const y=r*RP; R(0,y,SW,RP,r%2?'#212428':'#24272c'); R(0,y+RP-1,SW,1,'#17191c');
     for(let i=0;i<NSEC;i++){ const sx=i*SEC; for(let k=0;k<SEATS;k++){ const a=sx+LEFT(7-r)+k*SP; R(a+1,y+2,8,6,st); R(a+1,y+2,8,1,sl); R(a+8,y+3,1,5,sd); R(a+1,y+7,8,2,sd); }
       [[sx,4],[sx+SEC-3,3]].forEach(([q,w])=>{ R(q,y,w,RP,'#383d45'); R(q,y,w,1,'#565c66'); R(q,y+5,w,1,'#4c525b'); R(q,y+4,w,1,'#262a2f'); R(q,y+10,w,1,'#262a2f'); }); } }
-  R(0,0,SW,RP*8,'rgba(9,11,15,.15)'); return c; }
+  R(0,0,SW,RP*8,'rgba(9,11,15,.15)'); c._px=new Uint32Array(x.getImageData(0,0,SW,RP*8).data.buffer); return c; }
 
 /* ── THE TWO MOODS ── */
 const MOOD=[{m:'calm',t0:-99,was:'calm',end:0,k:0},{m:'calm',t0:-99,was:'calm',end:0,k:0}]; let seen=null, saidK=null, gone=0, homeRef=null, wasPhase='', stopAt=0;
@@ -145,7 +148,7 @@ function set(n,m,now,secs){ const M=MOOD[n]; if(secs) M.end=now+secs; if(M.m===m
 function react(n,secs,now){ set(n,'roar',now,secs); set(1-n,'sunk',now,secs*1.05); }
 /* once a frame. o = {S, home: the home side has the ball, film, dd: the down as filmed, late: the last two minutes of a close half, phase, now,
    left: how far the home stand has emptied (0-1)} */
-function watch(o){ const now=o.now, S=o.S; if(!S) return;
+function watch(o){ const now=o.now, S=o.S; if(!S) return; SB=S; LIVE=S.phase==='live'||S.phase==='ret';
   if(o.left>gone) gone=o.left;
   const ball=o.home?0:1;
   if(o.cut) seen=S.cr; else if(S.cr&&S.cr!==seen){ seen=S.cr; react(S.cr.o?ball:1-ball,S.cr.s||4,now); } else if(!S.cr) seen=null;
@@ -165,7 +168,7 @@ const PO=[0,0,0]; let RT=false, BR=null; /* RT: a ritual has the home stand (v6-
   else if(m==='up'){ PO[0]=pick(m,q?h:(now*1.15+h*6)%1,h); lift=q?0:(Math.sin((now*2.3+h*2)*Math.PI)>.2?1:0); }
   else if(m==='sunk') PO[0]=SUNK;
   else if(m==='hush') PO[0]=SIT;
-  else { PO[0]=H01(r,g,Math.floor(now/9+h*9))<.13?STAND:SIT; lift=q?0:(Math.sin(now*1.25+h*40)>.55?1:0); }
+  else { PO[0]=H01(r,g,HOLD?7:Math.floor(now/9+h*9))<.13?STAND:SIT; lift=q?0:(Math.sin(now*1.25+h*40)>.55?1:0); }
   PO[1]=Math.round(lift); return PO; }
 
 /* ── THE FIELD VIEW ── o = {ctx,W,H,K,SC,DPR,FC,SIDE,EL0,EL1,toS,wall} colours come from ask(). One stand behind each end line and one down
@@ -212,40 +215,84 @@ function lights(o,x0,yb,s,r,parts,now){ for(const [n,a,b] of parts){ const M=MOO
 /* a row, and which part of it is whose. Rows count up from the far wall; below it (r<0) they run down both sides of the field and join up again behind the near end line. The three front rows left of the posts are the house's own: that is where a man goes up after a touchdown at home (WALLX in v6-party.js) */
 const segsOf=(r,a,b,L)=>(r>=0||r<=L.near?[[a,b]]:[[a,Math.min(b,L.xl)],[Math.max(a,L.xr),b]]).filter(q=>q[1]>q[0]);
 function split(r,segs){ const P=[], R=PR(r), own=r>=0&&r<3?SW/2-24:-1e9; for(const [a,b] of segs){ let u=a; for(const q of R){ const x=Math.max(q[0],u,own), y=Math.min(q[1],b); if(y<=x) continue; if(x>u) P.push([0,u,x]); P.push([1,x,y]); u=y; } if(b>u) P.push([0,u,b]); } return P; }
-/* THE STAND IS KEPT AS ONE PICTURE, a little wider than the screen, and laid down again where the camera has gone. It is painted afresh after six times as long as it took: every frame on a quick phone, six to ten times
-   a second on a slow one, where the people cost more than the whole play (12-24) */
-/* (12-24) WHILE THE VIEW PULLS BACK OR COMES IN the same picture is laid down smaller or larger about the end line, where everything in the stand keeps its place, instead of being painted again for every step of the
-   zoom: on a slow phone that was the whole stand, every frame, for as long as the view moved. Pulling back it is painted with more round the edge, so it still covers the screen until its next turn, and while the view moves its people may wait a little longer for theirs */
-const KM=16; let KEEP=null, KC=null, KS=0;
-function stand(o){ const {W,H,FC,toS}=o, dp=o.DPR||1, t0=performance.now(), snap=v=>Math.round(v*dp)/dp, x=snap(toS(FC,0)[0]), y=snap(toS(0,o.EL1)[1]), key=[dp,W,H,o.hc,o.edge,!!o.night,o.EL0-o.EL1].join(), KW=KM+Math.round(W*.11), out=o.SC<KS*.9999, zoom=out||o.SC>KS*1.0001; KS=o.SC;
-  /* where a kept picture goes now: its left and top edge, and how much larger */
-  const lay=k=>{ const f=o.SC/k.s; return [x-(k.x+k.m)*f,y-(k.y+k.m)*f,f]; };
-  let k=KEEP&&KEEP.key===key&&t0-KEEP.t<KEEP.ms*(zoom?10:6)?KEEP:null, at=k&&lay(k);
-  if(!k||at[2]>1.3||at[0]>0||at[1]>0||at[0]+(W+k.m*2)*at[2]<W||at[1]+(H+k.m*2)*at[2]<H){ const m=out?KW:KM, w=Math.ceil((W+KW*2)*dp), h=Math.ceil((H+KW*2)*dp); if(!KC||KC.width!==w||KC.height!==h){ KC=document.createElement('canvas'); KC.width=w; KC.height=h; }
-    const c=KC.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,w,h); c.setTransform(dp,0,0,dp,0,0); const on=draw(Object.assign({},o,{ctx:c,W:W+m*2,H:H+m*2,toS:(a,b)=>{ const q=toS(a,b); return [q[0]+m,q[1]+m]; }})), ms=performance.now()-t0;
-    k=KEEP={key,x,y,m,s:o.SC,t:t0,ms:ms<1.2?0:Math.min(ms,26),on,fx:FX.map(f=>f.slice())}; at=lay(k); }
-  FX.length=0; if(!k.on) return; const [dx,dy,f]=at, z=o.ctx, w=W+k.m*2, h=H+k.m*2; z.save(); z.imageSmoothingEnabled=false; z.drawImage(KC,0,0,w*dp,h*dp,dx,dy,w*f,h*f); z.restore(); for(const q of k.fx){ const e=q.slice(); e[1]=dx+e[1]*f; e[2]=dy+e[2]*f; e[3]*=f; FX.push(e); } }
-function draw(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,H,FC,toS}=o, now=o.now, s=o.SC, dp=o.DPR||1, snap=v=>Math.round(v*dp)/dp, rp=RP*s; FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
-  const X0=snap(toS(FC,0)[0]-SW/2*s), base=snap(toS(0,o.EL1)[1]), foot=toS(0,o.EL0)[1], SC0=seats(o.hc), e=o.edge*o.K/s, L={xl:SW/2-e,xr:SW/2+e,near:Math.ceil((base-foot)/rp)*1-1};
-  const a=Math.floor((0-X0)/s)-2, b=Math.ceil((W-X0)/s)+2, rTop=Math.min(DEEP,Math.ceil(base/rp)+1), rBot=Math.floor((base-H)/rp)-1;
-  /* nothing but the field in the picture: nothing to draw */
-  const on=b>a&&(rTop>=0||a<L.xl||b>L.xr||rBot<=L.near); if(on){
-    for(let r=rTop;r>=rBot;r-=8){ const n=Math.min(8,r-rBot+1); for(let u=a;u<b;){ const f=wrap(u), w=Math.min(b-u,SW-f); ctx.drawImage(SC0,f,(8-n)*RP,w,n*RP,X0+u*s,base-(r+1)*rp,w*s,n*rp); u+=w; } }
-    for(let r=rTop;r>=rBot;r--){ const yb=base-r*rp, Q=segsOf(r,a,b,L), P=split(r,Q); if(!P.length) continue; o.back=r<=L.near?r:null; BR=r<=L.near?L.near-r:null; rows(ctx,o,X0,yb,s,r,P,Q,now); props(ctx,o,X0,yb,s,r,P,now); lights(o,X0,yb,s,r,P,now); }
-    if(rTop>0){ const g=ctx.createLinearGradient(0,base,0,base-24*rp); g.addColorStop(0,'rgba(12,14,18,0)'); g.addColorStop(1,'rgba(12,14,18,.42)'); ctx.fillStyle=g; ctx.fillRect(0,0,W,base); } }   /* the seats darken a little going up */
-  ctx.restore(); return on; }
+/* ═══ THE STAND'S PICTURE ═══ (12-25, the owner, on his phone: "it lags the most when it zooms out and you see a lot of the crowd, and it also lags a lot when the play starts and the ball is in the air")
+   The stand was kept as one picture of the screen, and how often it was painted again went by how long the painting had taken by the page's own clock. An iPhone only notes down what is to be drawn and draws it later,
+   somewhere else, so that clock said nothing: the whole stand, a hundred to a thousand copies, was painted every frame. NOTHING IN HERE LOOKS AT HOW LONG ANYTHING TOOK.
+   In the sizes of the art the stand never changes, whatever the camera does: it only gets larger or smaller. So it is put together in those sizes, in plain memory, eight rows at a time (a SLAB), and kept in a canvas
+   on the graphics chip that a frame lays down in one to six pieces. There are two of those canvases: one is on the screen and nobody writes in it, the other gets the next picture, never more than one slab a frame,
+   and they change places when it is whole, about seven times a second. A slab nobody has moved in is not painted again.
+   (12-27) WHILE THE VIEW MOVES, OR A PLAY IS ON (v6-pace.js says so), NOBODY'S NEXT POSE IS PAINTED. A slab that comes into view is painted by itself, before it is there, into the picture on the screen, as the people in that
+   picture stand; the rest of it stays as it is. What the crowd feels still shows: when their mood changes they get up, or sit down, over about a second, never more than a slab a frame, and then a crowd on its feet goes on jumping for
+   nothing: the two canvases hold it a moment apart and take turns. A jump to somewhere else (a new play, a film) paints what is missing at once: the only frame with more than one slab. No stand in the picture, no work.
+   Everything here goes by the time between frames, not by frames: a screen that shows 120 a second gets as much painted in a second as one that shows 60 */
+const SL=8, SLH=SL*RP, TOPS=Math.floor(DEEP/SL), BEAT=.13, EVERY=.014, SLOW=.03, REACH=5, ROOM=12, VMAX=48; let PIC=null, SB=null;
+/* what it has done so far, for the readout and the tests: pieces laid down, slabs painted, jumps, whole pictures */
+const TALLY={laid:0,painted:0,cuts:0,swaps:0,off:0};
+/* THE SAME PEOPLE AS LISTS: only the pixels that are there, run by run, so a slab is put together without looking at the empty ones */
+let RID=0; function runs(d,w,h){ let n=0, m=0; for(let y=0;y<h;y++) for(let x=0,i=y*w;x<w;x++,i++) if(d[i]){ m++; if(!x||!d[i-1]) n++; }
+  const R={id:++RID,Y:new Uint32Array(h+1),X:new Uint16Array(n),N:new Uint16Array(n),O:new Uint32Array(n),D:new Uint32Array(m)}; let q=0, o=0; for(let y=0;y<h;y++){ R.Y[y]=q; for(let x=0;x<w;x++){ let i=y*w+x; if(!d[i]) continue; const a=x; R.O[q]=o; while(x<w&&d[i]){ R.D[o++]=d[i++]; x++; } R.X[q]=a; R.N[q++]=x-a; } } R.Y[h]=q; return R; }
+function blit(P,R,f,sy,w,h,x,y){ const B=P.buf, W=P.w, {Y,X,N,O,D}=R, e=f+w; for(let j=0;j<h;j++){ const ty=y+j; if(ty<0||ty>=SLH) continue; const row=ty*W+x-f; for(let q=Y[sy+j],z=Y[sy+j+1];q<z;q++){ let a=X[q], b=a+N[q]; if(b<=f) continue; if(a>=e) break; let k=O[q]-a; if(a<f) a=f; if(b>e) b=e; if(a+x-f<0) a=f-x; if(b+x-f>W) b=W+f-x; for(k+=a;a<b;a++) B[row+a]=D[k++]; } } }
+/* rows(), props() and copy() draw on this as they would on a canvas: it only writes down what goes where */
+const PAPER={L:null,h:0,drawImage(cv,f,sy,w,h,x,y){ const R=cv._r; if(!R) return; f=Math.round(f); w=Math.round(w); x=Math.round(x); y=Math.round(y); this.L.push(R,f,sy,w,h,x,y); let q=this.h; q=Math.imul(q^R.id,16777619); q=Math.imul(q^(f*1024+w),16777619); q=Math.imul(q^(x*256+y+sy*7),16777619); this.h=q^(q>>>15); }};
+/* row r as it stands at the moment of this picture (P.now): once for the whole picture, so its rows are all of one moment */
+function note(P,o,r){ const e=P.rows[((r%P.rows.length)+P.rows.length)%P.rows.length]; if(e.r===r&&e.id===P.id) return e; e.r=r; e.id=P.id; e.L.length=0; const L=P.L, Q=segsOf(r,P.xa,P.xb,L), oo=P.oo; oo.night=o.night; e.Q=Q; e.P=split(r,Q); oo.back=r<=L.near?r:null; BR=r<=L.near?L.near-r:null; PAPER.L=e.L; PAPER.h=2166136261; rows(PAPER,oo,0,0,1,r,e.P,Q,P.now); props(PAPER,oo,0,0,1,r,e.P,P.now); e.h=PAPER.h; return e; }
+const slabSum=(P,o,i)=>{ let h=i; for(let r=Math.min(DEEP,i*SL+SL-1);r>=i*SL-REACH;r--) h=Math.imul(h^note(P,o,r).h,16777619)^(h>>>13); return h; };
+function compose(P,o,i){ const {w,xa,buf}=P, top=i*SL+SL-1, S=P.seats; buf.fill(0);
+  for(let j=0;j<SL;j++){ const r=top-j; if(r>DEEP) continue; for(const [p,q] of note(P,o,r).Q) for(let y=j*RP;y<j*RP+RP;y++) for(let u=p;u<q;){ const f=wrap(u), n=Math.min(q-u,SW-f); buf.set(S.subarray(y*SW+f,y*SW+f+n),y*w+u-xa); u+=n; } }
+  for(let r=Math.min(DEEP,top);r>=i*SL-REACH;r--){ const L=note(P,o,r).L, y=(top+1-r)*RP; for(let k=0;k<L.length;k+=7) blit(P,L[k],L[k+1],L[k+2],L[k+3],L[k+4],L[k+5]-xa,y+L[k+6]); }
+  /* the seats darken a little going up */
+  if(i>=0) for(let y=0,k=0;y<SLH;y++){ const a=.42*Math.min(1,((i+1)*SLH-y-.5)/(24*RP)), m=Math.round(256*(1-a)), q=256-m, rb=18*q*65536+12*q, g=14*q*256, air=((Math.round(a*255)<<24)|(18<<16)|(14<<8)|12)>>>0; for(let x=0;x<w;x++,k++){ const c=buf[k]; buf[k]=c?((255<<24)|((((c&0xff00ff)*m+rb)/256)&0xff00ff)|((((c&0xff00)*m+g)/256)&0xff00))>>>0:air; } } }
+/* slab i into canvas b, if it is not there already as it should be */
+const slotOf=(P,i)=>(((-i-1)%P.n)+P.n)%P.n, fullOf=(P,i)=>i>=0||i*SL<=P.L.near, isIn=(P,b,i)=>P.at[b][slotOf(P,i)].i===i, isNew=(P,b,i)=>{ const e=P.at[b][slotOf(P,i)]; return e.i===i&&e.gen===P.gen; };
+/* the people of canvas b's moment: whose turn it is to be written down (note) */
+const turn=(P,b)=>{ P.id=P.m[b].id; P.now=P.m[b].now; }, isAt=(P,b,i)=>{ const e=P.at[b][slotOf(P,i)]; return e.i===i&&e.gen===P.gen&&e.id===P.m[b].id; };
+/* is there anything new to paint of it; and paint it */
+function same(P,o,b,i){ const e=P.at[b][slotOf(P,i)]; if(e.i!==i||e.gen!==P.gen||e.h!==slabSum(P,o,i)) return false; e.id=P.id; e.sig=P.m[b].sig; return true; }
+function put(P,o,b,i){ const e=P.at[b][slotOf(P,i)], h=slabSum(P,o,i); if(same(P,o,b,i)) return false; e.id=P.id; e.sig=P.m[b].sig; compose(P,o,i); const x=P.x[b], y=slotOf(P,i)*SLH; if(fullOf(P,i)) x.putImageData(P.im,0,y); else { const l=P.L.xl-P.xa, r=P.L.xr-P.xa; x.putImageData(P.im,0,y,0,0,l,SLH); x.putImageData(P.im,0,y,r,0,P.w-r,SLH); } e.i=i; e.gen=P.gen; e.h=h; TALLY.painted++; return true; }
+function newPic(key,o,k,deep){ const half=(o.edge+5)*k, xa=Math.floor(SW/2-half), xb=Math.ceil(SW/2+half), w=xb-xa, n=Math.ceil((o.H+ROOM*2)*VMAX/36/SLH)+3, e=o.edge*k, c=[cvs(w,n*SLH),cvs(w,n*SLH)], x=c.map(q=>q.getContext('2d')), im=x[0].createImageData(w,SLH);
+  return {key,xa,xb,w,n,c,x,im,buf:new Uint32Array(im.data.buffer),L:{xl:Math.ceil(SW/2-e)+1,xr:Math.floor(SW/2+e)-1,near:Math.ceil(-deep/RP)-1},at:c.map(()=>Array.from({length:n},()=>({i:null,gen:0,h:0,id:0,sig:''}))),rows:Array.from({length:n*SL+REACH*2+SL*2},()=>({r:null,id:0,L:[]})),oo:{night:false,back:null},on:0,id:0,ids:0,gen:1,now:0,q:null,m:c.map(()=>({id:0,now:-9,sig:''})),tt:9,ls:9,sig:'',rd:0,was:false,s:0,v:null,d:[0,0,0,0],a0:null,a1:null,seats:null}; }
+/* SEE: the last picture had a stand in it. need(): 0 everybody is painted, 1 some of their poses are not, 2 a side has nobody at all yet (a game whose matchup card was tapped away at once), 3 and that is on the screen */
+let SEE=false; function stand(o){ FX.length=0; SEE=false; const {W,H,FC,toS}=o, z=o.ctx, s=o.SC, dp=o.DPR||1, now=o.now; if(!(s>0)||!(W>0)||!(H>0)) return; RT=typeof RITES!=='undefined'&&RITES.busy(now); BR=null;
+  const snap=v=>Math.round(v*dp)/dp, X0=snap(toS(FC,0)[0]-SW/2*s), base=snap(toS(0,o.EL1)[1]), k=Math.round(o.K/s*1e4)/1e4, deep=Math.round((o.EL1-o.EL0)*k*10)/10, key=[W,H,k,o.edge,deep].join();
+  let P=PIC; if(!P||P.key!==key) P=PIC=newPic(key,o,k,deep); const L=P.L, nt=-(L.near+1)*RP;
+  /* what the screen shows of it, in its own sizes, with a little to spare for the shake of a hit: left, right, top, bottom (up is minus) */
+  const a=(-ROOM-X0)/s, b=(W+ROOM-X0)/s, t=(-ROOM-base)/s, u=(H+ROOM-base)/s, V=P.v||[a,b,t,u], jump=Math.abs(t-V[2])>SLH*1.5||Math.abs(a-V[0])>SLH*1.5, GATE=typeof PACE!=='undefined'&&PACE.on, dt=GATE?Math.max(.004,Math.min(.1,PACE.ms/1000)):1/60, dv=j=>P.d[j], fast=!jump&&Math.abs(s/(P.s||s)-1)>.24*dt; if(jump) P.q=null; [a,b,t,u].forEach((v,j)=>{ P.d[j]=jump?0:P.d[j]+((v-V[j])/dt-P.d[j])*Math.min(1,dt*16); });   /* d: how fast each edge goes, evened out over a few frames (a picture lies on whole points) */
+  const list=(a,b,t,u)=>{ const R=[], side=a<L.xl||b>L.xr; for(let i=Math.min(TOPS,Math.ceil(-t/SLH)-1),e=Math.floor(-u/SLH);i>=e;i--) if(side||fullOf(P,i)) R.push(i); return R; }, clip=v=>Math.min(SLH*1.6,v), see=list(a,b,t,u);
+  const soon=list(a-55-clip(Math.max(0,-dv(0))*.4),b+55+clip(Math.max(0,dv(1))*.4),t-40-clip(Math.max(0,-dv(2))*.4),u+40+clip(Math.max(0,dv(3))*.4)); P.v=[a,b,t,u]; P.s=s; P.tt+=dt; P.ls+=dt;
+  if(!soon.length&&!see.length){ P.q=null; return; } SEE=see.length>0;
+  if(P.a0!==A[0]||P.a1!==A[1]||P.hc!==o.hc){ P.a0=A[0]; P.a1=A[1]; P.hc=o.hc; P.seats=seats(o.hc)._px; P.gen++; P.q=null; }   /* other colours, other weather */
+  const lo=see.length?see[see.length-1]:0, hi=see.length?see[0]:0, want=soon.filter(i=>!see.length||Math.max(hi,i)-Math.min(lo,i)<P.n), off=1-P.on, S=SB, air=!!(S&&S.ball&&S.ball.air), play=!!S&&/^(live|ret|motion|regroup)$/.test(S.phase);
+  /* is this a time to paint their next poses at leisure? Not while the view moves or a play is on; a ritual behind a card is there to be looked at. Nor behind the matchup card, which covers it: there each slab is painted once */
+  const busy=GATE?PACE.mode===3||!PACE.mode&&!(RT&&!play):fast||air, M0=MOOD[0], M1=MOOD[1], sig=M0.m+M0.t0+M1.m+M1.t0+(RT?'r':'')+(still()?'s':'')+P.gen, up=!still()&&(M0.m==='roar'||M1.m==='roar'?.29:M0.m==='up'||M1.m==='up'?.43:0), t0=Math.max(M0.t0,M1.t0);
+  if(sig!==P.sig||busy&&!P.was){ P.sig=sig; P.rd=0; } P.was=busy;
+  const swap=()=>{ P.on=1-P.on; P.tt=0; P.q=null; TALLY.swaps++; }, moment=b=>{ P.m[b]={id:++P.ids,now,sig}; turn(P,b); }, mine=q=>{ if(P.ls<q) return false; P.ls=0; return true; };
+  if(see.some(i=>!isIn(P,P.on,i))){ if(see.every(i=>isNew(P,off,i))) swap(); else { TALLY.cuts++; moment(P.on); P.q=null; P.tt=0; for(const i of see) if(!isIn(P,P.on,i)) put(P,o,P.on,i); } }
+  else { const goes=Math.abs(dv(2))+Math.abs(dv(3))>12, far=i=>i>hi?i-hi:i<lo?lo-i:0, miss=want.filter(i=>!isIn(P,P.on,i)||busy&&goes&&P.at[P.on][slotOf(P,i)].sig!==P.m[P.on].sig&&!see.includes(i)).sort((x,y)=>far(x)-far(y));
+    if(miss.length){ if(mine(EVERY)&&(!GATE||!PACE.mode||PACE.grab())){ turn(P,P.on); put(P,o,P.on,miss[0]); } }   /* something is coming into view: that slab, and only that one */
+    else { const on=P.m[P.on], of=P.m[off], pair=up&&on.sig===sig&&of.sig===sig&&Math.min(on.now,of.now)>=t0+.55&&Math.abs(Math.abs(on.now-of.now)/up-1)<.45, set=on.sig===sig&&on.now>=t0+.8;
+      if(!P.q){ if(!busy){ if(P.tt>=BEAT-.02&&see.length){ moment(off); P.q=see.slice(); } }
+        else if(pair){ const m=see.filter(i=>!isAt(P,off,i)); if(m.length) P.q=m; else if(P.tt>=up) swap(); }
+        else if((!set||up)&&P.rd<6&&now-t0>=.2&&P.tt>=(P.rd?up||.35:.12)&&see.length){ P.rd++; moment(off); P.q=see.slice(); } }
+      if(P.q){ turn(P,off); while(P.q.length){ if(same(P,o,off,P.q[0])){ P.q.shift(); continue; } if(busy||!GATE?mine(busy&&P.rd>2?SLOW:EVERY):mine(EVERY)&&(!PACE.mode||PACE.grab())) put(P,o,off,P.q.shift()); break; }
+        if(!P.q.length){ const m=see.filter(i=>!isAt(P,off,i)); if(m.length) P.q=m; else if(!pair&&P.tt>=(busy?0:BEAT-.004)) swap(); else if(pair) P.q=null; } } } }
+  /* and laid down: the far end across the whole width, the two sides, the near end. Every edge on a whole pixel of the screen, so two pieces meet without a line between them */
+  z.save(); z.imageSmoothingEnabled=false; const C=P.c[P.on], RH=P.n*SLH, X=v=>Math.round((X0+v*s)*dp)/dp, Y=v=>Math.round((base+v*s)*dp)/dp, lay=(y0,y1,x0,x1)=>{ if(x0<P.xa){ if(x0<P.xa-1) TALLY.off++; x0=P.xa; } if(x1>P.xb){ if(x1>P.xb+1) TALLY.off++; x1=P.xb; } const l=X(x0), r=X(x1); if(r<=l) return; for(let y=y0;y<y1;){ const m=Math.floor(y/RH)*RH, e=Math.min(y1,m+RH), p=Y(y), q=Y(e); y=e; if(q<=p) continue; z.drawImage(C,(l-X0)/s-P.xa,(p-base)/s-m,(r-l)/s,(q-p)/s,l,p,r-l,q-p); TALLY.laid++; } };
+  if(t<0&&u>-SLH*(TOPS+1)) lay(Math.max(t,-SLH*(TOPS+1)),Math.min(u,0),a,b); if(t<-SLH*(TOPS+1)){ z.fillStyle='rgba(12,14,18,.42)'; z.fillRect(-ROOM,-ROOM,W+ROOM*2,Y(-SLH*(TOPS+1))+ROOM); }
+  if(u>0&&t<nt){ const y0=Math.max(t,0), y1=Math.min(u,nt); if(a<L.xl) lay(y0,y1,a,L.xl); if(b>L.xr) lay(y0,y1,L.xr,b); } if(u>nt) lay(Math.max(t,nt),u,a,b); z.restore();
+  /* the lights of the rows in the picture */
+  if(o.night||MOOD[0].m==='roar'||MOOD[1].m==='roar') for(let r=Math.min(DEEP,Math.ceil(-t/RP)),e=Math.floor(-u/RP)-1;r>=e;r--){ const Q=segsOf(r,Math.max(a,P.xa),Math.min(b,P.xb),L); if(Q.length) lights(o,X0,base-r*RP*s,s,r,split(r,Q),now); } }
 /* ── BEHIND THE KICKER ── the far stand again, each row laid along the line it makes from there. o.at(x, r) gives where the floor of row r is at x yards: [x, y, pixels to a yard] */
-function kick(o){ RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,FC}=o, now=o.now, half=SW/2*36/W, SC0=seats(o.hc); FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
+function kick(o){ const h0=HOLD; HOLD=false; SEE=true; RT=typeof RITES!=='undefined'&&RITES.busy(o.now); BR=null; const {ctx,W,FC}=o, now=o.now, half=SW/2*36/W, SC0=seats(o.hc); FX.length=0; ctx.save(); ctx.imageSmoothingEnabled=false;
   for(let r=o.rows-1;r>=0;r--){ const p=o.at(FC-half,r), q=o.at(FC+half,r), m=o.at(FC,r); if(!p||!q||!m) continue; const a=(q[0]-p[0])/SW, b=(q[1]-p[1])/SW, d=m[2]*36/W; if(a<=0) continue;
     const u0=Math.floor((-6-p[0])/a), u1=Math.ceil((W+6-p[0])/a);
     ctx.save(); ctx.transform(a,0,0,d,p[0],p[1]); LEAN=b/d; STEP=Math.min(SW,Math.max(24,1.1/Math.max(1e-6,Math.abs(b))));
     for(let u=u0;u<u1;){ const f=wrap(u), w=Math.min(u1-u,SW-f,stepEnd(u)); ctx.drawImage(SC0,f,(r&1?6:7)*RP,w,RP,u,-RP+lean(u),w,RP); u+=w; }
     const Q=[[u0,u1]], P=split(r,Q), n0=FX.length; rows(ctx,o,0,0,1,r,P,Q,now); props(ctx,o,0,0,1,r,P,now); lights(o,0,0,1,r,P,now); LEAN=0; ctx.restore();
     for(let i=n0;i<FX.length;i++){ const f=FX[i], x=f[1], y=f[2]; f[1]=p[0]+a*x; f[2]=p[1]+b*x+d*y; f[3]=d; } }
-  ctx.restore(); glow(ctx); }
+  ctx.restore(); glow(ctx); HOLD=h0; }
 /* after the night is laid over everything: phones and flashes are lights, so they go on top of it */
-function glow(ctx){ for(const f of FX){ if(!f[0]){ const [,x,y,s]=f; ctx.fillStyle='rgba(214,226,255,.16)'; ctx.fillRect(x-s*2,y-s*2,s*5,s*5); ctx.fillStyle='#E9EEFA'; ctx.fillRect(x,y,s*1.4,s*1.4); }
-    else { const [,x,y,s,u]=f, k=Math.sin(u*Math.PI), L=s*(3+k*6), w=Math.max(1,s*1.2); ctx.fillStyle='rgba(255,255,255,'+(.35+.6*k).toFixed(2)+')'; ctx.fillRect(x-L,y-w/2,L*2,w); ctx.fillRect(x-w/2,y-L,w,L*2); ctx.fillRect(x-w*1.5,y-w*1.5,w*3,w*3); } } FX.length=0; if(typeof SIDEL!=='undefined') SIDEL.warm(ctx); }
+function glow(ctx){ const PH=FX.filter(f=>!f[0]); if(PH.length){ ctx.fillStyle='rgba(214,226,255,.16)'; for(const [,x,y,s] of PH) ctx.fillRect(x-s*2,y-s*2,s*5,s*5); ctx.fillStyle='#E9EEFA'; for(const [,x,y,s] of PH) ctx.fillRect(x,y,s*1.4,s*1.4); }
+  for(const f of FX) if(f[0]){ { const [,x,y,s,u]=f, k=Math.sin(u*Math.PI), L=s*(3+k*6), w=Math.max(1,s*1.2); ctx.fillStyle='rgba(255,255,255,'+(.35+.6*k).toFixed(2)+')'; ctx.fillRect(x-L,y-w/2,L*2,w); ctx.fillRect(x-w/2,y-L,w,L*2); ctx.fillRect(x-w*1.5,y-w*1.5,w*3,w*3); } } FX.length=0; if(typeof SIDEL!=='undefined') SIDEL.warm(ctx); }
 /* ═══ THE SIDELINE ═══ The chain crew: two men with the orange sticks, ten yards of chain between them, one stick at the line to gain; one man with the down marker at the ball; on the far side
    only a marker and the line to gain. Their own small sprites, on the players' pixel and with the players' dark edge. They stand off the field and are drawn before anybody on it. */
 const TOP=['....CCCCC.....','...CCCCCCC....','..CCCCCCCCC...','..bbbbbbbbb...','...FFFFFFF....','...FeFFFeF....','...FFFFFFF....','....FFFff.....','..sSSVVVSSD...','.sSVVVVVVVSD..','.sSVVVVVVVSD..','.sSVVVVVVVSD..','.AAVVVVVVVAA..','.AAVVVVVVVAA..','.KKVVVVVVVKK..','.KK.SSSSS.KK..'],
@@ -261,7 +308,7 @@ let CREW=null; function crewArt(){ if(CREW) return CREW; const c=cvs(18*6,30), x
 const DIG={1:['.##..','###..','.##..','.##..','.##..','.##..','####.'],2:['####.','....#','....#','.###.','#....','#....','#####'],3:['####.','....#','....#','.###.','....#','....#','####.'],4:['#..#.','#..#.','#..#.','#####','...#.','...#.','...#.']};
 const CR={ref:null,film:null,at:{},v:{}};
 /* one of the crew: k his name, sd which side of the field, want where he should be (yards up the field), now. He walks there if it is a play's worth away, and is simply there if it is a new drive */
-function post(k,want,dt){ const c=CR.at[k]; if(c==null||Math.abs(want-c)>46||still()){ CR.at[k]=want; CR.v[k]=0; return want; } const d=want-c, st=Math.min(Math.abs(d),Math.max(6,Math.abs(d)*1.1)*dt); CR.at[k]=c+Math.sign(d)*st; CR.v[k]=Math.abs(d)>.05?Math.sign(d):0; return CR.at[k]; }
+function post(k,want,dt){ const c=CR.at[k]; if(c==null||Math.abs(want-c)>46||less()){ CR.at[k]=want; CR.v[k]=0; return want; } const d=want-c, st=Math.min(Math.abs(d),Math.max(6,Math.abs(d)*1.1)*dt); CR.at[k]=c+Math.sign(d)*st; CR.v[k]=Math.abs(d)>.05?Math.sign(d):0; return CR.at[k]; }
 let sideT=0;
 /* o = {ctx,W,H,FC,SIDE,SC,toS,yd,ball: where the ball will be spotted, line: the line to gain (null goal to go), down, crew: whether they are out, now, fresh: a new film or game, bench: [[k,num],...] and man() to draw a player} */
 function sideline(o){ const {ctx,W,H,FC,SIDE,toS,yd}=o, s=o.SC, now=o.now, dt=Math.min(.1,Math.max(0,now-sideT)); sideT=now; if(o.fresh) CR.at={};
@@ -269,14 +316,14 @@ function sideline(o){ const {ctx,W,H,FC,SIDE,toS,yd}=o, s=o.SC, now=o.now, dt=Ma
   /* the men on each bench: they come up to the line for something good, and stand about otherwise */
   for(const [sd,vis,n] of [[-1,seenL,0],[1,seenR,1]]){ if(!vis){ if(WHO) WHO.side(sd,true); continue; } const m=MOOD[n].m, up=m==='roar', k=Math.min(1,Math.max(0,(now-MOOD[n].t0)/.6)), f=up?k:MOOD[n].was==='roar'?1-k:0;
     const L=[]; for(let i=0;i<13;i++){ const h=H01(i,n,7), a0=32.3+Math.floor(i/3)*8.4+(i%3)*2.3+H01(i,n,3)*1.4, st=WHO?WHO.seat(n,i):null, d0=st!=null?st:3.2+((i*2)%3)*.75+h*.4-f*(1+h*.9)+(WHO?WHO.room(n,a0):0), [a,d]=WHO&&WHO.spot?WHO.spot(n,i,a0,d0):[a0,d0], y=a-yd, [px,py]=toS(FC+sd*(SIDE+d),y); if(py<-6||py>H+60||px<-24||px>W+24) continue; L.push([py,px,i,h]); }
-    if(WHO) for(const e of WHO.side(sd)) L.push(e); L.sort((p,q)=>p[0]-q[0]); for(const [py,px,i,h] of L){ if(typeof px==='function'){ px(); continue; } const hop=up&&!still()?Math.max(0,Math.sin(now*8+h*20))*4*s:0; if(WHO&&WHO.bench(n,i,px,py,up,hop)) continue; const q=WHO&&WHO.stand?WHO.stand(n,i,up):null; if(q){ o.man(n,(i*7+11)%90+3,px,py,q[2],q[0],q[1],0,i%7); continue; } o.man(n,(i*7+11)%90+3,px,py,up||h<.3?'down':sd<0?'downRight':'downLeft',up&&h>.25?'celebrate':'stance',up?Math.floor(now*5+h*8)%2:0,hop,i%7); } }
+    if(WHO) for(const e of WHO.side(sd)) L.push(e); L.sort((p,q)=>p[0]-q[0]); for(const [py,px,i,h] of L){ if(typeof px==='function'){ px(); continue; } const hop=up&&!still()?Math.max(0,Math.sin(now*8+h*20))*4*s:0; if(WHO&&WHO.bench(n,i,px,py,up,hop)) continue; const q=WHO&&WHO.stand?WHO.stand(n,i,up):null; if(q){ o.man(n,(i*7+11)%90+3,px,py,q[2],q[0],q[1],0,i%7); continue; } o.man(n,(i*7+11)%90+3,px,py,up||h<.3?'down':sd<0?'downRight':'downLeft',up&&h>.25?'celebrate':'stance',up&&!still()?Math.floor(now*5+h*8)%2:0,hop,i%7); } }
   if(!o.crew) return; ctx.save(); ctx.imageSmoothingEnabled=false; const art=crewArt(), B=(x,y,w,h,c)=>{ ctx.fillStyle=c; ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h))); };
   const PPL=typeof CAST!=='undefined'?CAST:null;
   const man=(sd,key,want,what)=>{ const a=post(key,want,dt), v=CR.v[key], [x,y]=toS(FC+sd*(SIDE+(WHO?what==='stick'?2.75:1.75:what==='stick'?1.8:.95)+(WHO?WHO.shy(key,sd,a)*1.7:0)),a-yd);   /* two yards off the field, as in the NFL: the line itself is the official's (v6-sideline.js). The marker a step in front of the chain: on first down two of them share a yard line */
     if(y<-70*s||y>H+10||x<-20*s||x>W+20*s) return null;
     /* (12-23) painted like everybody else round the field (v6-cast.js): he stands facing the field with a hand on his stick, and runs up or down the line with it. The small art below is for a page without them */
-    const p=PPL&&PPL.who('chain',null,'lbm'.indexOf(key[0])*2+(sd>0?1:0)+3,o.day); if(p){ p.post=what; if(!p.rdy){ p.rdy=1; PPL.need(p,'post',['left']); PPL.need(p,'runFlag',['up','down']); } PPL.put(ctx,p,v&&!still()?'runFlag':'post',now+sd*.4+key.charCodeAt(0)*.3,x,y,v&&!still()?(v>0?'up':'down'):sd>0?'left':'right',s,0,!p.last); return [x,y]; }
-    const fr=v?1+Math.floor(now*7)%2:0, t=v>0?1:0, bob=v&&!still()?Math.floor(now*14)%2:0, mx=x+sd*8*s;
+    const p=PPL&&PPL.who('chain',null,'lbm'.indexOf(key[0])*2+(sd>0?1:0)+3,o.day); if(p){ p.post=what; if(!p.rdy){ p.rdy=1; PPL.need(p,'post',['left']); PPL.need(p,'runFlag',['up','down']); } PPL.put(ctx,p,v&&!less()?'runFlag':'post',now+sd*.4+key.charCodeAt(0)*.3,x,y,v&&!less()?(v>0?'up':'down'):sd>0?'left':'right',s,0,!p.last); return [x,y]; }
+    const fr=v?1+Math.floor(now*7)%2:0, t=v>0?1:0, bob=v&&!less()?Math.floor(now*14)%2:0, mx=x+sd*8*s;
     B(mx-6*s,y-s,12*s,2*s,'rgba(0,0,0,.4)'); ctx.save(); ctx.translate(Math.round(mx),Math.round(y-bob*s)); if(sd<0) ctx.scale(-1,1); ctx.drawImage(art,(t*3+fr)*18,0,18,30,-9*s,-28.5*s,18*s,30*s); ctx.restore();
     /* the stick: a long orange pole with a ball on top; the marker: the same with the down on it */
     const by=y-bob*s; B(x-1.5*s,by-48*s,3*s,48*s,'#140e12'); B(x-.5*s,by-48*s,1.4*s,47*s,'#FF7A1A');
@@ -288,6 +335,6 @@ function sideline(o){ const {ctx,W,H,FC,SIDE,toS,yd}=o, s=o.SC, now=o.now, dt=Ma
   if(seenR) run(1,'R'); else { post('lR',o.line??o.ball,9); post('bR',(o.line??o.ball)-10,9); post('mR',o.ball,9); }
   if(seenL) run(-1,'L'); else { post('lL',o.line??o.ball,9); post('mL',o.ball,9); }
   ctx.restore(); }
-function flush(){ CREW=null; KEEP=KC=null; PK.clear();  A=[null,null]; NEXT=[null,null]; SEATCV=null; }
-return {watch,stand,kick,glow,sideline,ask,work,flush,game,react:(n,s)=>react(n,s,performance.now()/1000),mood:()=>MOOD.map(M=>M.m),left:v=>{ if(v!=null) gone=v; return gone; },ready:()=>!!(A[0]&&A[1]&&!NEXT[0]&&!NEXT[1]),extra,has,POSE:{SIT,STAND,UPA,UPB,SUNK,CLAP,ONE,HEAD,FOUR,TWA,TWB,BST},quiet:(n,secs)=>{ set(n,'sunk',performance.now()/1000,secs); },_a:()=>A,_c:{SW,SH,V,NP,G,SEC},_who:{among,PR,split,segsOf,sx,paintRow}};
+function flush(){ CREW=null; PIC=null; PK.clear();  A=[null,null]; NEXT=[null,null]; SEATCV=null; }
+return {watch,stand,kick,glow,sideline,ask,work,flush,game,react:(n,s)=>react(n,s,performance.now()/1000),mood:()=>MOOD.map(M=>M.m),left:v=>{ if(v!=null) gone=v; return gone; },ready:()=>!!(A[0]&&A[1]&&!NEXT[0]&&!NEXT[1]),need:()=>NEXT[0]&&!A[0]||NEXT[1]&&!A[1]?SEE?3:2:NEXT[0]||NEXT[1]?1:0,extra,has,POSE:{SIT,STAND,UPA,UPB,SUNK,CLAP,ONE,HEAD,FOUR,TWA,TWB,BST},quiet:(n,secs)=>{ set(n,'sunk',performance.now()/1000,secs); },calm:v=>{ HOLD=!!v; },tally:TALLY,_p:()=>PIC,_a:()=>A,_c:{SW,SH,V,NP,G,SEC},_who:{among,PR,split,segsOf,sx,paintRow}};
 })();

@@ -125,6 +125,6 @@ function after(w){ const g=$g('#scr-game'), fn=$g('#scr-final'), fw=$g('#fw'); i
 /* the button on the card: the field as it was set up behind it */
 function off(){ if(!Z||Z.k!=='warm') return; Z=null; const S=S_(); if(CAM&&S.ret&&S.ret.ready){ S.cam.x=CAM.x; S.cam.y=CAM.y; } CAM=null; }
 /* the engine, once a frame before it draws: the men to draw instead of the play's, or null. px: pixels to a yard, h: how far down the screen the camera's own yard is, H: the height of the field */
-function men(px,h,H){ if(!Z) return null; const S=S_(); if(!S.ret||!S.ret.ready||!crew()){ if(Z.k==='warm'){ Z=null; CAM=null; } return null; } const v=Z.vis||H, y=v/px; if(Z.k==='warm') Z.q=Math.max(.6,Math.min(1,(y-4.6)/18.6)); S.cam.x=0; S.cam.y=Z.mid+(Z.k==='warm'?1.1:-1)-(h-v/2)/px; const t=now()-Z.t0; return Z.k==='warm'?warm(t):Z.cup?cup(t):walk(t); }
+function men(px,h,H){ if(!Z) return null; const S=S_(); if(!S.ret||!S.ret.ready||!crew()){ if(Z.k==='warm'&&!GAME.filmPlaying()){ Z=null; CAM=null; }   /* (12-25) a play watched from the card: they are still there when it is over */ return null; } const v=Z.vis||H, y=v/px; if(Z.k==='warm') Z.q=Math.max(.6,Math.min(1,(y-4.6)/18.6)); S.cam.x=0; S.cam.y=Z.mid+(Z.k==='warm'?1.1:-1)-(h-v/2)/px; const t=now()-Z.t0; return Z.k==='warm'?warm(t):Z.cup?cup(t):walk(t); }
 return {begin,after,off,men,ahead,soon,kit:{way,on,look,step,bare,five,skin,fans},get on(){ return !!Z; },get kind(){ return Z&&Z.k; },_z:()=>Z};
 })();

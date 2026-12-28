@@ -36,15 +36,15 @@ const score=()=>{ const M=mt(), s=M&&M.score||[0,0]; return mine()?[s[0],s[1]]:[
 
 /* ── ONCE A FRAME ── o = {S,cut,hb: the home side has the ball,film,dd,col: the home crowd's two colours,img} */
 function tick(o){ O=o; const S=o.S, M=mt(), h=S&&S.home; if(!h) return;
-  if(!G||G.home!==h){ const s=G=null; G={home:h,n:0,show:null,did:{},last:'',q:M?M.q:1,r:Math.floor(performance.now()),four:0,takes:-1,ask:0}; A=null; const [a,b]=score(); G.hs=G.pre=a; G.as=b; G.cr=S.cr; G.kd=S.kick; G.rd=S.ret; G.ph=S.phase; G.id=club(); }
+  if(!G||G.home!==h){ const s=G=null; G={home:h,n:0,show:null,did:{},last:'',q:M?M.q:1,r:Math.floor(performance.now()),four:0,takes:-1,ask:0}; off(); const [a,b]=score(); G.hs=G.pre=a; G.as=b; G.cr=S.cr; G.kd=S.kick; G.rd=S.ret; G.ph=S.phase; G.id=club(); }
   const [hs,as]=score(); if(hs!==G.hs){ G.pre=G.hs; G.preA=G.as; G.hs=hs; } G.as=as;
-  const ph=S.phase; if(o.cut){ G.ph=ph; G.cr=S.cr; G.kd=S.kick; G.rd=S.ret; }
+  const ph=S.phase; if(o.cut||o.again){ G.ph=ph; G.cr=S.cr; G.kd=S.kick; G.rd=S.ret; }   /* (12-25) again: a play he has asked to see a second time. The stadium has had its say about it: no whistle, and nothing counted twice */
   if(ph==='done'&&G.ph!=='done') whistle(S,'play'); else if(S.kick&&S.kick.said&&performance.now()>=S.kick.said&&G.kd!==S.kick){ G.kd=S.kick; whistle(S,'kick'); } else if(S.ret&&S.ret.st==='over'&&G.rd!==S.ret){ G.rd=S.ret; whistle(S,'ret'); }
   G.ph=ph;
   const choose=ph==='pre'||ph==='regroup'||ph==='motion';
   if(choose&&!O.film&&(S.down>=3)) want('chains');
   if(M&&M.q!==G.q){ if(M.q===4&&G.q===3) G.four=-1; else G.four=0; G.q=M.q; }
-  if(G.four===-1&&(choose||banUp())&&!A){ G.four=clock(); if(choose&&!banUp()&&!still()&&!FING.down&&clock()-FING.t>.6) A={k:'four',t0:clock(),dur:2.8,free:1,eye:glance}; }
+  if(G.four===-1&&(choose||banUp())&&!A){ G.four=clock(); if(choose&&!O.film&&!banUp()&&!still()&&!FING.down&&clock()-FING.t>.6) A={k:'four',t0:clock(),dur:2.8,free:1,eye:glance}; }   /* (12-25) never on a film: in the other manager's drive the view went up to the stand while his play was being run */
   if(G.four>0&&(ph==='live'||clock()-G.four>3.4)) G.four=0; if(A&&A.free&&!choose) off();
   if(A){ if(A.card?!banUp():(clock()-A.t0>A.dur||A.phase&&A.phase!==ph)) off(); }
   paint(M); }
@@ -60,7 +60,11 @@ function whistle(S,what){ G.n++; const cr=S.cr, fresh=cr&&cr!==G.cr; G.cr=cr;
   if(what!=='kick'&&O.hb&&(what==='ret'?S.ret.res&&S.ret.res.td:cr&&fresh&&cr.o&&cr.s>=7)) want('td'); if(O.film&&O.hb&&fresh&&cr.o&&cr.s>=7&&watching()){ const [h,a]=score(); touchdown(6,h+6,h+':'+a,0,1); return; } if(what==='play') chains(S); }
 const watching=()=>{ const M=mt(); return !!(M&&M.pvp&&document.getElementById('rpbar')); };
 const begin=(k,x)=>{ did(k); A=Object.assign({k,t0:clock()},x); };
-function off(){ A=null; }
+function off(){ A=null; HELD=null; }
+/* (12-25, Bryan: "the new drive summary with the replays doesnt show the play, it only shows the endzone") A FILM HAS THE FIELD TO ITSELF. After a touchdown the card's show holds the view on the end zone and
+   its stand; a play tapped on the drive's field ran under that same view, out of the picture. The engine says when a film starts (1) and when it is over (0): what is on behind the card waits, view and people,
+   and goes on from where it was */
+let HELD=null; function aside(on){ if(on){ if(A&&A.card){ HELD=[A,clock()-A.t0]; A=null; } } else if(HELD){ A=HELD[0]; A.t0=clock()-HELD[1]; HELD=null; } }
 /* everybody a ritual needs, painted ahead of it: the stand's own extra poses, then the people, when the painters have nothing else to do and no play is on */
 const POSES={1:['CLAP'],2:['CLAP'],3:[],4:['ONE','CLAP'],5:['CLAP'],6:['ONE'],7:[],8:[],9:['ONE','CLAP'],10:['CLAP'],11:['CLAP'],12:[]};
 function paint(M){ const P=CROWD.POSE, C=PPL(), S=O.S, [a,b]=score(), L=['BST',...POSES[G.id]], close=Math.abs(a-b)<=8, f=forced(), add=k=>{ if(!L.includes(k)) L.push(k); };
@@ -206,5 +210,5 @@ const TOW=1.8;   /* how long the stand is quiet before the towels */
 const four=()=>!!(G&&G.four>0&&clock()>=G.four+.1&&clock()-G.four<3.1);
 function fingers(ctx,q,s,col){ if(!q) return; ctx.fillStyle=col||'#f0c9a0'; for(let i=0;i<4;i++) ctx.fillRect(Math.round(q.x+(i*2-3.5)*s),Math.round(q.y-5*s),Math.max(1,Math.round(s)),Math.round(4*s)); }
 const safe=(f,d)=>(...a)=>{ try{ return f(...a); }catch(e){ if(!safe.e){ safe.e=1; console.error(e); } A=null; X=null; return d; } };
-return {may,did,tick:safe(tick),card,off,eye:safe(eye,null),low,busy:safe(busy,false),crowd:safe(crowd,null),phones,men:safe(men,null),lead:safe(lead,null),cloth:safe(cloth),over:safe(over),pole:safe(pole),four,fingers,_s:()=>({G,A,X}),_letters:letters,_club:club};
+return {may,did,tick:safe(tick),card,off,aside,eye:safe(eye,null),low,busy:safe(busy,false),crowd:safe(crowd,null),phones,men:safe(men,null),lead:safe(lead,null),cloth:safe(cloth),over:safe(over),pole:safe(pole),four,fingers,_s:()=>({G,A,X}),_letters:letters,_club:club};
 })();

@@ -18,6 +18,7 @@ const SIDEL=(()=>{
 const cl=(v,a,b)=>v<a?a:v>b?b:v;
 const H=(a,b,c)=>{ const v=Math.sin(a*12.9898+(b||0)*78.233+(c||0)*37.719)*43758.5453; return v-Math.floor(v); };
 const calmMotion=typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion:reduce)'), still=()=>!!(calmMotion&&calmMotion.matches);
+let HOLD=false;   /* (12-25) a phone that can't keep up (v6-pace.js): they change what they do twice a second, all at once, and only walk where they have to be */
 const PP=()=>typeof CAST!=='undefined'&&CAST.poses?CAST:null;
 /* ── who they are ── the same faces every time for the same club: its number comes from its two colours */
 let O=null, TM=[null,null], TK=['',''];
@@ -73,7 +74,7 @@ const BK_=new Map(); function shy(k,sd,a){ if(!O) return 0; const c=O.carrier, c
 /* ── what the stands feel, and since when ── */
 const MD=[{m:'calm',t:0},{m:'calm',t:0}];
 /* once a frame, before anybody is drawn. o = what v6-crowd.js gets, and S, sides, kits, img, off (which side has the ball), loose (the man with it is away from everybody), carrier, goal, live */
-let lastT=0; function begin(o){ LJ=[]; if(!PP()){ O=null; return false; } O=o; O.dt=cl(o.now-lastT,0,.1); lastT=o.now; const m=typeof CROWD!=='undefined'?CROWD.mood():['calm','calm']; for(let n=0;n<2;n++) if(MD[n].m!==m[n]){ MD[n].m=m[n]; MD[n].t=o.now; }
+let lastT=0; function begin(o){ LJ=[]; if(!PP()){ O=null; return false; } O=o; O.dt=cl(o.now-lastT,0,.1); lastT=o.now; if(HOLD&&!(CUT&&CUT.on)) o.now=Math.floor(o.now*2)/2; const m=typeof CROWD!=='undefined'?CROWD.mood():['calm','calm']; for(let n=0;n<2;n++) if(MD[n].m!==m[n]){ MD[n].m=m[n]; MD[n].t=o.now; }
   O.td=!!(o.S.cr&&o.S.cr.s===7&&o.S.cr.o); O.key=o.down>=3; veil+=((o.live?1:0)-veil)*Math.min(1,O.dt*4); team(0); team(1); news(); return true; }
 let veil=0;
 /* the officials on the two lines stand on the paint itself, which goes on after everything outside it: they are drawn once the field is there, before the players */
@@ -210,5 +211,5 @@ function far(end,back){ if(!O) return; const o=O, C=PP(), s=o.SC, [,yb]=o.toS(0,
 /* while a play is on, everything outside the lines goes a shade darker, so nobody out there is taken for a receiver */
 function shade(end){ if(!O||veil<.02) return; const {ctx,W,toS,FC,SIDE}=O; ctx.fillStyle='rgba(7,12,14,'+(.3*veil).toFixed(3)+')'; const x0=toS(FC-SIDE-6,0)[0], x1=toS(FC-SIDE-.6,0)[0], x2=toS(FC+SIDE+.6,0)[0], x3=toS(FC+SIDE+6,0)[0], y1=toS(0,end+.6)[1], y0=toS(0,end+4)[1], H_=O.H;
   if(x1>0) ctx.fillRect(Math.floor(x0),Math.max(0,Math.floor(y0)),Math.ceil(x1-x0),H_); if(x2<W) ctx.fillRect(Math.ceil(x2),Math.max(0,Math.floor(y0)),Math.ceil(x3-x2),H_); if(y1>0) ctx.fillRect(Math.ceil(x1),Math.floor(y0),Math.floor(x2)-Math.ceil(x1),Math.floor(y1)-Math.floor(y0)); }
-return {begin,side,line,warm,cut,shot,room,seat,spot,stand,_ev:EV,_bare:bare,_dice:DICE,_way:WAY,_row:ROW,_wat:WAT,shy,bench,people:n=>TM[n],beat:()=>BEAT(),far,shade,_at:AT,_o:()=>O};
+return {begin,side,line,warm,cut,shot,calm:v=>{ HOLD=!!v; },room,seat,spot,stand,_ev:EV,_bare:bare,_dice:DICE,_way:WAY,_row:ROW,_wat:WAT,shy,bench,people:n=>TM[n],beat:()=>BEAT(),far,shade,_at:AT,_o:()=>O};
 })();

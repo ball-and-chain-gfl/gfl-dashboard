@@ -1143,11 +1143,13 @@ function scenePic(k,si,kind,role,i,view,tilt){ const c=KIT[k], e=sceneBase(kind,
      went on showing the last game's (or the other side's) colours in the tackles (user 12-06). A kit neither side wears
      any more (last game's) goes, pictures and all, so there are never more than the two in use. */
   const kk=c||NOKIT; let by=SIMG.get(kk);
-  if(!by){ const live=new Set(Object.values(KIT)); for(const q of [...SIMG.keys()]) if(!live.has(q)) SIMG.delete(q); by=new Map(); SIMG.set(kk,by); }
+  if(!by){ shelf(SIMG,120); by=new Map(); SIMG.set(kk,by); }
   const ik=e.key+'|'+si; let img=by.get(ik); if(!img){ img=P.color(e.pic,c,SKIN[si]); by.set(ik,img); }
   return {pts:e.pts,hR:e.hR,hL:e.hL,img}; }
 /* (12-13) after a graphics reset the tackle pictures kept here are blank: the field drops them to be painted again */
 window.paintedFlush=()=>SIMG.clear();
+/* (12-25) whether a man's drawing has been made (its colouring is a tenth of the work): the pictures made before a play start with those (v6-pace.js) */
+window.paintedHas=(view,state,fi)=>PIC.has(view+'|'+state+'|'+fi+'|0')||PIC.has(view+'|'+state+'|'+fi+'|1');
 /* (12-11, user: "we have the ability to have 45-degree angles") a man in a scene can turn his whole body: a keyframe's turn
    (its 15th number) in eighths of a circle to his right, minus to his left, up to a quarter turn, swaps his picture for the
    three-quarter or the square-on one. Side on, to his right opens him to us. Side on the man behind is behind him, from
@@ -1271,18 +1273,29 @@ const WARM=[]; ['run','carry'].forEach(st=>{ for(const v of ['side','back','fron
 const warmStates=(views,sts)=>{ if(FL) for(const v of views) for(const st of sts){ if(FL.STAGES[st]) for(let s=0;s<FL.STAGES[st];s++) for(let l=0;l<FL.LEGS;l++) WARM.push([v,st,s*FL.LEGS+l]);
   else for(let i=0;i<framesOf(st).length;i++) WARM.push([v,st,i]); } };
 const warmScenes=(views)=>{ if(window.SCENES3) for(const v of views) for(const kind of ['tackle','wrap','hit','shoe','drag']) for(const role of ['B','A']){ const T=SCENES3.track(kind,role); if(T) for(let i=0;i<T.frames.length;i++) WARM.push(['scene',kind,role,i,v]); } };
+/* (12-25) what a kick shows, behind the first runs: the kicker's swing, the men who go up, the two off the edges, how the lines set themselves. It used to be painted while the needle ran */
+warmStates(['qback'],['kick']); for(let i=0;i<8;i++) WARM.push(['qfront','jog',i],['qfront','walk',i]); WARM.push(...[10,21,32,43].map(i=>['front','reach',i]),['back','stance',0],['back','stance',30],['front','stance',0],['qback','stance',0],['qfront','stance',0],['side','kneel',0],['back','block',0],['front','block',0]);
 warmStates(['side','back','front'],['dive','down','getup']); warmScenes(['side']); warmStates(['side'],['getupS']); warmStates(['side','back','front'],['reach','catchLow','oneHand','leap']);
 warmScenes(['back','front']); warmStates(['side','back','front'],['downB','slip','fallF']); warmStates(['qback','qfront'],['reach','catchLow','oneHand']);
 warmStates(['back','side','qback'],['basket','backShoulder']); warmStates(['side','back','front'],['cradle','juggle','slide']); warmStates(['side','back','front'],['tdFall']); warmStates(['front'],['mgun','sprinkler']); warmStates(['qfront'],['griddy','scuba']); warmStates(['side'],['bowArrow']); warmStates(['side','back','front','qback','qfront'],['oneHandX','spinMove']);
 warmStates(['side','qback','qfront'],['point','helpUp','highFive']);
-const later=window.requestIdleCallback?f=>requestIdleCallback(f):f=>requestAnimationFrame(()=>setTimeout(f,0));
+/* (12-25) and never while a play is on, or a kick (v6-pace.js says so, through PAINTX.kicking) */
+const later0=window.requestIdleCallback?f=>requestIdleCallback(f):f=>requestAnimationFrame(()=>setTimeout(f,0)), later=f=>window.PAINTX&&PAINTX.kicking&&PAINTX.kicking()?void setTimeout(()=>later(f),300):later0(f);
 let wAt=0;
-function warm(){ const t0=performance.now();
+/* (12-25) a kick is on, from the meter to the card: nobody paints ahead, the needle has to stop at the tap */
+const kicking=()=>{ const K=typeof GAME!=='undefined'&&GAME&&GAME.S&&GAME.S.kick; return !!K&&!K.held; };
+/* (12-27) ONE PIECE, when the gate says so (v6-pace.js): the page's own timers below are only for a page without it. make: one drawing by its name, true if there was anything to draw */
+const make={man:(view,state,i,plain)=>{ const k=view+'|'+state+'|'+i+'|'+(plain?1:0); if(PIC.has(k)) return false; pic(view,state,i,plain); return true; }, scene:(kind,role,i,view,plain)=>{ const tilt=role==='A'?-1:1; if(SPIC.has(kind+'|'+role+'|'+i+'|'+view+'|'+tilt+'|'+(plain?1:0))) return false; sceneBase(kind,role,i,view,tilt,plain?1:0); return true; },
+  frames:st=>FL&&FL.STAGES[st]?FL.STAGES[st]*FL.LEGS:framesOf(st).length, track:(kind,role)=>{ const T=window.SCENES3&&SCENES3.track(kind,role); return T?T.frames.length:0; },
+  /* the next of the long list that is not there yet */
+  next(){ while(wAt<WARM.length){ const w=WARM[wAt++]; if(typeof w==='function') continue; if(w[0]==='scene'?make.scene(w[1],w[2],w[3],w[4],0):make.man(w[0],w[1],w[2],0)) return true; } return false; }, left:()=>WARM.length-wAt, count:()=>PIC.size+SPIC.size};
+const gated=()=>typeof PACE!=='undefined'&&PACE.on;
+function warm(){ if(gated()) return; if(kicking()) return void setTimeout(warm,300); const t0=performance.now();
   /* (one the game has already painted costs nothing: on to the next) */
   do{ const w=WARM[wAt++]; if(typeof w==='function') w(); else if(w[0]==='scene') sceneBase(w[1],w[2],w[3],w[4],w[2]==='A'?-1:1,0); else pic(w[0],w[1],w[2],0); }
   while(wAt<WARM.length&&performance.now()-t0<.5);
   if(wAt<WARM.length) setTimeout(()=>later(warm),Math.max(8,2*(performance.now()-t0))); else WARM.length=0; }
 const warmGo=()=>setTimeout(()=>later(warm),400);
 if(document.readyState==='complete') warmGo(); else window.addEventListener('load',warmGo,{once:true});
-window.PAINTX={OWN,BALLH,WARM,FLUIDSH,LIEF,LIEB,TUCKF,CATCHV};   /* the lists, for the files of new drawings that load after this one */
+window.PAINTX={OWN,BALLH,WARM,kicking,make,FLUIDSH,LIEF,LIEB,TUCKF,CATCHV};   /* the lists, for the files of new drawings that load after this one */
 })();
