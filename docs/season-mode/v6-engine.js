@@ -1892,7 +1892,7 @@ function makeGame(){
     fgLine(C,FC-SIDE-.6,FC+SIDE+.6,EL1+.3,.6,WL); [-1,1].forEach(sd=>{ const a=P3(C,FC+sd*(SIDE+.3),nearY,0), b=P3(C,FC+sd*(SIDE+.3),EL1,0); if(a&&b){ ctx.strokeStyle=WL; ctx.lineWidth=Math.max(1,b[2]*.6); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } });
     fgLine(C,FC-SIDE,FC+SIDE,0,.18,'rgba(76,158,255,.75)');   /* the line of scrimmage */
     };
-    if(sees&&meter&&Kk.fore){ kickStand(Kk,KEY,C,now,back,people); kickBack(Kk.back,C,EL1); }
+    if(sees&&meter&&Kk.fore){ if(!(now-Kk.sAt<12)){ Kk.sAt=now; kickStand(Kk,KEY,C,now,back,people); } kickBack(Kk.back,C,EL1); }   /* (12-27) every sixtieth of a second: a screen of 120 paints no more of them than one of 60 */
     else if(sees&&!meter&&now-KB.at<Math.max(KB.ms*6,KLATE>=3?110:0)) kickBack(KB,C,EL1);
     else { const cl=i=>{ const c=kickCv(i), x=c.getContext('2d'); x.setTransform(1,0,0,1,0,0); x.clearRect(0,0,c.width,c.height); x.drawImage(cv,0,0); return c; };
       if(meter){ ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.clearRect(0,0,W,H); fore(); Kk.fore=cl(2); ctx.restore(); } back(ctx); people(ctx,0,KROWS,nowS); if(meter){ ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(Kk.fore,0,0); ctx.restore(); } else fore();
@@ -3195,7 +3195,7 @@ function makeGame(){
   const lean=()=>typeof PACE!=='undefined'&&PACE.plain, PE={S,get film(){ return FP; },get held(){ return performance.now()<FEEL.until; },kitOf:p=>kitOf(p),who:i=>who(i),get view(){ return VIEW; },eye:null,kick:fgSoon,bench:benchNext,sharp(q){ const v=Math.min(DPR0,q); if(v!==DPR){ DPR=v; size(); } }};
   /* how far ahead of him the camera may look before his feet leave the bottom of a short screen */
   const camTop=()=>K&&H?Math.max(4,(HV*.29-34)/K):99;
-  function loop(now){ if(typeof PACE!=='undefined'&&PACE.half&&now-last<PACE.half&&now>last){ requestAnimationFrame(loop); return; } const ms=now-last||0, rdt=Math.min(.04,ms/1000); last=now; if(typeof PACE!=='undefined') try{ PACE.tick(ms,PE); }catch(e){ if(!PE.bad){ PE.bad=1; console.error(e); } } if(S.on){ fit(); if(LVB&&LVB._h&&!(S.phase==='live'&&S.ball&&S.ball.holder===S.QB&&!S.runCall)) corner(''); }
+  function loop(now){ if(typeof PACE!=='undefined'&&PACE.skip(now,last)){ requestAnimationFrame(loop); return; } const ms=now-last||0, rdt=Math.min(.04,ms/1000); last=now; if(typeof PACE!=='undefined') try{ PACE.tick(ms,PE); }catch(e){ if(!PE.bad){ PE.bad=1; console.error(e); } } if(S.on){ fit(); if(LVB&&LVB._h&&!(S.phase==='live'&&S.ball&&S.ball.holder===S.QB&&!S.runCall)) corner(''); }
     /* (12-23) a question is up (v6-menus.js ask): everything on the field holds still under it, a kick's needle too */
     if(S.on&&typeof ASK_UP!=='undefined'&&ASK_UP){ const Kk=S.kick; if(Kk){ Kk.m0+=ms; if(Kk.nt!=null) Kk.nt+=ms; if(Kk.t1) Kk.t1+=ms; if(Kk.t2) Kk.t2+=ms; } try{ show(); if(typeof SND!=='undefined') SND.idle(rdt); }catch(e){ console.error(e); } requestAnimationFrame(loop); return; }   /* the stands' noise goes on dying away meanwhile */
     /* (12-23) the picture stops for a beat on a big hit: nothing moves on, not even the film */
@@ -3458,7 +3458,8 @@ function makeGame(){
      none of its settings. So when it comes back: sized again (or it is drawn at half size in the top corner) and the
      players' and tackles' pictures dropped, to be painted again as they are next drawn (a moment's work) */
   cv.addEventListener('contextrestored',()=>{ size(); if(typeof SPR!=='undefined'){ SPR.clear(); WORN.forEach(w=>{ w.m=null; }); } if(typeof PACE!=='undefined') PACE.again(); if(window.paintedFlush) paintedFlush(); EZ.clear(); XM=null; });   /* (12-24) and the end zones' paint, the garland and the wreath */
-  cv.addEventListener('contextrestored',()=>{ if(typeof CROWD!=='undefined') CROWD.flush(); });   /* (12-23) and the crowd's rows */
+  /* (12-23) and the crowd's rows. (12-27) They are kept in plain memory: what is gone is the stand put together from them, the kept pictures behind a kick (its meter went on over an empty stand until he tapped) and the letters of a touchdown */
+  cv.addEventListener('contextrestored',()=>{ if(typeof CROWD!=='undefined') CROWD.flush(); const Kk=S.kick; if(Kk) Kk.fore=Kk.back=Kk.next=null; if(FEEL.td) FEEL.td.cel=null; });
   /* and whenever its box changes (the play buttons coming in, the app giving the game the whole screen), so the field is never drawn squashed */
   if(window.ResizeObserver) new ResizeObserver(()=>{ if(!S.on) return; const r=cv.getBoundingClientRect(); if(Math.round(r.width*DPR)===cv.width&&Math.round(r.height*DPR)===cv.height) return; size(); try{ show(); }catch(e){} }).observe(cv);   /* this comes after the frame was drawn and before it is seen, and a new size wipes the canvas: drawn again on the spot, or the field blinks black (12-23) */
   requestAnimationFrame(t=>{ last=t; requestAnimationFrame(loop); });
