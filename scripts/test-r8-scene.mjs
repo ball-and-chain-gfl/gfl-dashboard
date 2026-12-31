@@ -5,7 +5,7 @@
  *   ITS OWN NAME          each name right under its own building, in its middle, nearer to it than to any other
  *   THE PICTURES          there, light, as large as their drawing; what stands in front as large as the picture
  *   THE DATA              every line and corner inside the picture, every line from one named place to another, every door reached from outside, lanes and pavements apart, nobody on the water
- *   THE MAP               still the home until the scene is picked with the button beside How to play; the phone remembers which (12-31)
+ *   THE MAP               the other look, one tap on the button beside How to play; the phone remembers which (12-31). The scene is the one you start with
  *   EDGE TO EDGE          at every size, a computer's and a tablet's too, picture and wood go from the left edge to the right one (12-31, Bryan: "i dont want the homepage to have any gaps on the edge of any of the screen sizes")
  *
  * Run: node scripts/test-r8-scene.mjs
@@ -17,8 +17,8 @@ const load = (search, keep) => { const asked = [], C = { console, location: { se
 const { MAP, asked } = load('?home=scene'), KEYS = ['season', 'dyn', 'back', 'tour', 'h2h', 'hist'], names = Object.keys(MAP.LAY), DATA = Object.fromEntries(names.map(n => [n, JSON.parse(R('public/season/art2/life-scene-' + n + '.json'))]));
 
 console.log('which home');
-{ const d = load(''); ok('the map stays the home; the scene only when asked for, and then only its own picture is loaded', [d.MAP.SKIN, d.asked, MAP.SKIN, asked, d.MAP.LAY === d.MAP.LAYS.map], ['map', ['art2/map-t.webp'], 'scene', ['art2/scene-st.webp'], true]);
-  { const k = load('', 'scene'), m = load('?home=map', 'scene'), o = load('', 'rubbish'); ok('the look you picked is the one you come back to; an address that asks for one goes first', [k.MAP.SKIN, k.asked, m.MAP.SKIN, o.MAP.SKIN], ['scene', ['art2/scene-st.webp'], 'map', 'map']); }
+{ const d = load(''), e = load('?home=map'); ok('the scene is the home you start with; the map when asked for, and then only its own picture is loaded', [d.MAP.SKIN, d.asked, d.MAP.LAY === d.MAP.LAYS.scene, e.MAP.SKIN, e.asked, e.MAP.LAY === e.MAP.LAYS.map], ['scene', ['art2/scene-st.webp'], true, 'map', ['art2/map-t.webp'], true]);
+  { const k = load('', 'map'), m = load('?home=scene', 'map'), o = load('', 'rubbish'); ok('the look you picked is the one you come back to; an address that asks for one goes first', [k.MAP.SKIN, k.asked, m.MAP.SKIN, o.MAP.SKIN], ['map', ['art2/map-t.webp'], 'scene', 'scene']); }
   ok('one button for it, and it waits for the pictures before the page changes', [(src.match(/id="hm-look"/g) || []).length, /set\('hm-look',swap\)/.test(src), /Promise\.all\(\[im,\.\.\.more\]/.test(src), /aria-label="\$\{SC\?'Show the map':'Show the scene'\}"/.test(src)], [1, true, true, true]);
   ok('one code for both: no second copy of the signs, the taps or the facts', [(src.match(/function sign\(/g) || []).length, (src.match(/function facts\(/g) || []).length, (src.match(/function fit\(/g) || []).length, (src.match(/const DO=/g) || []).length], [1, 1, 1, 1]); }
 

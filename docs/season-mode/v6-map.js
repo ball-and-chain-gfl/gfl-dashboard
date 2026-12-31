@@ -8,8 +8,8 @@
 const MAP=(()=>{
 /* THE HOMES TO CHOOSE FROM: map, scene (12-31, Bryan: "make one that has a whole scene as well"), turns (v6-turns.js) and modes (v6-modes.js). LAB.home or ?home= says which. The map and the scene are this file with their own drawings and places (LAYS) */
 const WHICH=(()=>{ try{ return (window.LAB&&LAB.home)||new URLSearchParams(location.search).get('home')||''; }catch(e){ return ''; } })();
-/* (12-31, Bryan: "i also want users to have the ability to switch between the map and the scene") which of the two is kept on the phone; the small button beside How to play changes it (swap) */
-const LOOK='gfl-home-look', kept=()=>{ try{ return localStorage.getItem(LOOK)==='scene'; }catch(e){ return false; } };
+/* (12-31, Bryan: "i also want users to have the ability to switch between the map and the scene") which of the two is kept on the phone; the small button beside How to play changes it (swap). The scene is the one you start with (12-31, Bryan: "make the scene the default view, not the map") */
+const LOOK='gfl-home-look', kept=()=>{ try{ return localStorage.getItem(LOOK)!=='map'; }catch(e){ return true; } };
 let SC=WHICH?WHICH==='scene':kept(), SKIN=SC?'scene':'map';
 const LAYS={map:{
  x:{W:320,H:492,need:476,season:[3,35,147,96],dyn:[170,59,147,85],back:[27,361,100,64],tour:[170,205,147,96],h2h:[3,204,147,97],hist:[193,362,100,67]},
