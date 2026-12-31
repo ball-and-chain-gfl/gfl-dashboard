@@ -61,7 +61,16 @@ console.log('\na double tap');
     const one = el(txt, card); hit(one); one.gone = true; now += gap; return hit(el('Hike', false)); };
   ok('the second tap on Touchback never snaps the ball, in any game; a later tap does', [tap('Touchback', true, 0), tap('Touchback', true, 250), tap('Touchback', true, 600)], [false, false, true]);
   ok('the kick you run back and the buttons of a play answer a quick tap as before', [tap('Return it', true, 100), tap('Return it', true, 100, true), tap('Next', false, 100)], [true, true, true]);
+  ok('before the first snap of Run it back as well', [tap('Continue', true, 100, true)], [false]);
   ok('nor after any other card: the line, the two-point try, the extra point, overtime, the next card', ['Fair catch','Take the field','Your ball','Go for two','Kick the extra point','Your try','Next','Onside kick','Continue'].map(b => tap(b, true, 180)), Array(9).fill(false));
-  ok('a tap that is meant, a moment later, counts', ['Go for two','Kick the extra point','Continue'].map(b => tap(b, true, 600)), [true, true, true]); }
+  ok('a tap that is meant, a moment later, counts', ['Go for two','Kick the extra point','Continue'].map(b => tap(b, true, 600)), [true, true, true]);
+  /* (12-30) what comes up under a tap on the game itself: from (Next, the field, a scene) to (a card's button, a button of the final page, the scene that begins) */
+  const under = (from, to, gap, dx) => { const L = {}; let now = 1000; const el = (id, inside) => { const e = { id, className: '', textContent: id, gone: false, getClientRects() { return this.gone ? [] : [1]; } }; e.closest = s => s.split(',').some(q => q === inside || q === '#scr-game' && inside !== '#scr-final button') || (inside && inside.endsWith(' button') || id === 'hike') && (s === 'button' || s === 'button,.bt') || inside && s.split(',').includes(inside.split(' ')[0]) ? e : null; return e; };
+    vm.runInContext(rd('menus.js'), vm.createContext(Object.assign({}, C, { window: { addEventListener: (n, fn) => { L[n] = fn; } }, performance: { now: () => now }, requestAnimationFrame: fn => fn() })));
+    const hit = (target, x) => { const mk = () => ({ target, isTrusted: true, detail: 1, clientX: x, clientY: 5, timeStamp: now, n: 0, stopImmediatePropagation() { this.n++; }, preventDefault() {} }), p = mk(), c = mk(); L.pointerdown(p); L.click(c); return !p.n && !c.n; };
+    const a = el(...from); const first = hit(a, 5); a.gone = from[1] === '.sty-ro'; now += gap; return [first, hit(el(...to), 5 + (dx || 0))]; };
+  const NEXT = ['hike', null], FIELD = ['fld', null], CARD = ['card', '#ban button'], ROW = ['rematch', '#scr-final button'], SCENE = ['ro', '.sty-ro'], HALF = ['half', '.sty-go button'];
+  ok('12-30 the second tap on Next or on the field never answers the card that came up under it, nor ends the scene that began, nor presses what the final page has there', [[NEXT, CARD], [FIELD, CARD], [NEXT, HALF], [NEXT, SCENE], [SCENE, CARD], [SCENE, ROW]].map(([a, b]) => under(a, b, 150)), Array(6).fill([true, false]));
+  ok('12-30 anywhere else on the screen, or a moment later, a tap goes on at once', [under(NEXT, SCENE, 60, 200), under(SCENE, ROW, 700), under(NEXT, CARD, 700), under(NEXT, NEXT, 100)], Array(4).fill([true, true])); }
 
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

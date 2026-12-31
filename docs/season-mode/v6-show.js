@@ -37,8 +37,9 @@ const club=(id,nm)=>CLUBS[id]||other(nm);
 
 /* ═══ WHOSE HOUSE IT IS ═══ k: 'o' it is yours, 'd' it is theirs */
 function host(o){ const h=(typeof GAME!=='undefined'&&GAME.S&&GAME.S.home)||{}, k=h.k==='d'?'d':'o', p=o&&o.pvp, T=typeof TEAMS!=='undefined'?TEAMS:[]; let id=null;
-  if(k==='o') id=typeof pvpTid==='function'?pvpTid():(typeof ME!=='undefined'&&ME&&ME.teamId); else if(p&&p.doc) id=(p.doc[p.role==='a'?'b':'a']||{}).tid; else if(typeof CPU!=='undefined'&&CPU) id=CPU.teamId;
-  if(!CLUBS[id]){ const t=T.filter(t=>t.name===h.name).sort((a,b)=>(b.first||0)-(a.first||0))[0]; if(t) id=t.teamId; }
+  const bk=typeof BACK!=='undefined'?BACK.club(k==='o'):undefined;   /* (12-24) a team of years ago: the club its owner has today, never the one with that number or that name */
+  if(bk!==undefined) id=bk; else if(k==='o') id=typeof pvpTid==='function'?pvpTid():(typeof ME!=='undefined'&&ME&&ME.teamId); else if(p&&p.doc) id=(p.doc[p.role==='a'?'b':'a']||{}).tid; else if(typeof CPU!=='undefined'&&CPU) id=CPU.teamId;
+  if(bk===undefined&&!CLUBS[id]){ const t=T.filter(t=>t.name===h.name).sort((a,b)=>(b.first||0)-(a.first||0))[0]; if(t) id=t.teamId; }
   return {k,id:+id||0,name:h.name||'',logo:h.logo||null,club:club(+id||0,h.name)}; }
 
 /* ═══ WHICH GAME GETS WHAT ═══ 0 nothing (you are on the field at once), 1 two and a half seconds, 2 five or six. A tap ends any of them.
@@ -57,10 +58,13 @@ function stake(R){ const T=LG.teams, G=R.games.filter(g=>g.h!==0&&g.a!==0).slice
   for(let m=0;m<1<<G.length;m++) if(inn(m,true)&&!inn(m,false)) return true; return false; }
 /* the title game, or a tournament's final */
 const fin=o=>!!(o&&((o.event&&o.event.big)||(o.pvp&&typeof STORY!=='undefined'&&STORY.big(o))));
-/* ── seen often enough ── the same club's entrance twice in a day, or ten times in all, is left out: never in the playoffs */
+/* ── seen often enough ── the same club's entrance twice in a day is left out: never in the playoffs. (12-30; LAB.runoutBack=0: after ten times never again, which was half way through a second season) After ten times it is left out of three
+   games and comes back in the fourth. What is kept of a club: how often, the last day, how many games it has been left out of since, and the last of those (a game asks more than once: when the matchup comes up, and as it starts) */
 const KEY='gfl-show-n', book=()=>{ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }, day=()=>{ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); };
-const tired=id=>{ const b=book()[id]; return !!b&&(b[0]>=10||b[1]===day()); };
-function saw(id){ const B=book(), b=B[id]||[0,'']; B[id]=[b[0]+1,day()]; try{ localStorage.setItem(KEY,JSON.stringify(B)); }catch(e){} }
+const keep=B=>{ try{ localStorage.setItem(KEY,JSON.stringify(B)); }catch(e){} }, comesBack=()=>!(typeof window!=='undefined'&&window.LAB&&window.LAB.runoutBack===0), gameOf=o=>o&&o.pvp?String(o.pvp.id||''):typeof LG!=='undefined'&&LG?(LG.sid||'')+'|'+LG.cur:'';
+function tired(id,o){ const B=book(), b=B[id]; if(!b) return false; if(b[1]===day()) return true; if(!(b[0]>=10)) return false; if(!comesBack()) return true;
+  const g=gameOf(o); if(!g||b[3]!==g){ b[2]=(b[2]||0)+1; b[3]=g; keep(B); } return b[2]<4; }
+function saw(id){ const B=book(), b=B[id]||[0,'']; B[id]=comesBack()?[b[0]+1,day(),0,b[3]||'']:[b[0]+1,day()]; keep(B); }
 
 /* ═══ WHAT FLIES ═══ twenty-six pieces, each one's way worked out from its number and the clock: nothing to keep, nothing to clean up.
    g the end line's goal line, t since they came, K pixels to a yard, s an art pixel */
@@ -115,7 +119,8 @@ function jets(ctx,W,Hh,s,u){ if(u<=0||u>=1) return; const span=Hh+260*s, cx=W*.2
 
 /* ═══ AFTER A TITLE ═══ the cup, the small stage and the paper (the scene is in v6-stage.js) */
 const EDGE='#140e12';
-function cup(ctx,x,y,s){ const R=(i,j,w,h,c)=>{ ctx.fillStyle=c; ctx.fillRect(Math.round(x+i*s),Math.round(y+j*s),Math.max(1,Math.round((i+w)*s)-Math.round(i*s)),Math.max(1,Math.round((j+h)*s)-Math.round(j*s))); };
+function cup(ctx,x,y,s){ const D=typeof MATCH!=='undefined'&&MATCH.M&&MATCH.M.dyn, T=(D&&D.metal)||{},   /* (12-24) Run it back: the metal of the cup you won there */
+  R=(i,j,w,h,c)=>{ ctx.fillStyle=T[c.toLowerCase()]||c; ctx.fillRect(Math.round(x+i*s),Math.round(y+j*s),Math.max(1,Math.round((i+w)*s)-Math.round(i*s)),Math.max(1,Math.round((j+h)*s)-Math.round(j*s))); };
   R(-6,-16,12,9,EDGE); R(-8,-15,16,6,EDGE); R(-4,-8,8,4,EDGE); R(-2.5,-6,5,4,EDGE); R(-5,-4,10,4.6,EDGE);
   R(-7,-14,2,4,'#e0b43a'); R(5,-14,2,4,'#c99a1e'); R(-5,-15,10,7,'#F0CE26'); R(-5,-15,10,1,'#fff4c2'); R(-4,-14,2,5,'#fff4c2'); R(3,-14,2,6,'#d9a514'); R(-3,-8,6,2,'#e0b43a'); R(-1,-6,2,3,'#d9a514'); R(-4,-3,8,1,'#e0b43a'); R(-4,-2,8,2,'#4a3618'); }
 function deck(ctx,toS,y,hw,s,c){ const [x0,yb]=toS(-hw,y+1.1), [x1,yf]=toS(hw,y-.75), h=9*s, R=(x,yy,w,hh,q)=>{ ctx.fillStyle=q; ctx.fillRect(Math.round(x),Math.round(yy),Math.max(1,Math.round(w)),Math.max(1,Math.round(hh))); }, w=x1-x0;

@@ -6,15 +6,15 @@
 /* ═══ THE QUESTION CARD ═══ in place of the browser's grey box, for anything that asks before it does something.
      ask({title, img | card, yes, no, danger}, cb)
    title: a few words. img: markup for the picture (a crest or two, a trophy). card: a player, drawn as his card.
-   yes, no: the two buttons. danger: yes loses something, and is red. cb runs on yes; no, the dark around it and Esc close it.
+   yes, no: the two buttons; yesX, noX: a picture after either word, on(el) paints it. danger: yes loses something, and is red. cb runs on yes; no, the dark around it and Esc close it.
    The field holds still under it (the engine's loop reads ASK_UP), and it goes if the screen behind it changes. */
 let ASK_UP=null;
 function askOff(){ const A=ASK_UP; if(!A) return; ASK_UP=null; A.obs.disconnect(); removeEventListener('keydown',A.key,true); A.el.remove(); }
 function ask(o,cb){ askOff(); const app=$('#app'); if(!app) return; const on=$('.scr.on'), t0=Date.now(), el=document.createElement('div');
   el.className='ak'+(o.danger?' bad':''); el.setAttribute('role','alertdialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-labelledby','ak-t');
   el.innerHTML=`<div class="ak-bx">${o.card?`<div class="ak-cd">${tcHTML(o.card,{noSta:true,noBye:true})}</div>`:o.img?`<div class="ak-im">${o.img}</div>`:''}<b class="ak-t" id="ak-t">${esc(o.title)}</b>
-    <div class="ak-b"><button type="button" class="ak-n">${esc(o.no||'No')}</button><button type="button" class="ak-y">${esc(o.yes||'Yes')}</button></div></div>`;
-  app.appendChild(el); if(typeof paintTrophies==='function') paintTrophies();
+    <div class="ak-b"><button type="button" class="ak-n">${esc(o.no||'No')}${o.noX||''}</button><button type="button" class="ak-y">${esc(o.yes||'Yes')}${o.yesX||''}</button></div></div>`;
+  app.appendChild(el); if(typeof paintTrophies==='function') paintTrophies(); if(o.on) o.on(el);
   const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); askOff(); } }, obs=new MutationObserver(()=>{ if($('.scr.on')!==on) askOff(); });
   document.querySelectorAll('.scr').forEach(s=>obs.observe(s,{attributes:true,attributeFilter:['class']})); addEventListener('keydown',key,true);
   ASK_UP={el,key,obs};
@@ -25,14 +25,15 @@ function ask(o,cb){ askOff(); const app=$('#app'); if(!app) return; const on=$('
 const askVs=(a,b)=>`<span class="ak-c">${crest(a)}</span><i>vs</i><span class="ak-c">${crest(b)}</span>`;
 /* THE SECOND TAP OF A DOUBLE TAP never answers the screen the first one opened: when the button that was tapped has gone and
    something else is under the thumb, that tap is let go. The clock starts when the new screen has been drawn, however long that
-   took. A play is left alone: there a quick second tap is meant. (12-24) Not after a card: behind Touchback, Go for two or
-   the extra point the second tap ran a play or a kick nobody picked. Only Return it lets it through.
-   (12-30) And a question (.ak) that comes up under a tap on the game itself, LAB.askTwo=0: not: X tapped twice brought it up and put it away. one: the question the last tap was in */
-{ let b=null, id='', at=0, x=0, y=0, eat=false, one=null; const q=e=>e.target.closest&&!(typeof window!=='undefined'&&window.LAB&&LAB.askTwo!=null&&!+LAB.askTwo)&&e.target.closest('.ak')||null, sig=e=>{ const k=e.target.closest&&e.target.closest('button'); return k?k.id+k.className+k.textContent:''; };
-  const near=(e,ms)=>e.timeStamp-at<ms&&Math.hypot(e.clientX-x,e.clientY-y)<30, second=e=>b&&near(e,300)&&!b.getClientRects().length&&sig(e)!==id||near(e,400)&&!!q(e)&&q(e)!==one;
+   took. A play is left alone: there a quick second tap is meant. (12-24) Run it back, before its first snap: Hike comes up right where Touchback was, and
+   that snap is the try; the second tap has a little longer there, for everything but the kick you do want to run back. The cards of a
+   game are looked after in every game (Touchback, Go for two, the extra point): the second tap ran a play or a kick nobody picked. Only Return it lets it through.
+   (12-30) And whatever comes up under a tap on the game itself: Next after a touchdown brought the extra point's card and kicked it, a tap that ended the walk pressed Rematch. up: what may come up so; a question too (.ak, LAB.askTwo=0: not): X tapped twice brought it up and put it away */
+{ let b=null, id='', at=0, x=0, y=0, eat=false, one=null; const up=e=>e.target.closest&&e.target.closest('#ban button,.sty-go button,#scr-final button,.sty-ro,.dy-night'+(typeof window!=='undefined'&&window.LAB&&LAB.askTwo!=null&&!+LAB.askTwo?'':',.ak')), sig=e=>{ const k=e.target.closest&&e.target.closest('button'); return k?k.id+k.className+k.textContent:''; };
+  const near=(e,ms)=>e.timeStamp-at<ms&&Math.hypot(e.clientX-x,e.clientY-y)<30, second=e=>b&&near(e,b.closest('#ban')?400:300)&&!b.getClientRects().length&&sig(e)!==id||!!one&&near(e,400)&&!!up(e)&&up(e)!==one;
   if(typeof window!=='undefined'&&window.addEventListener){ window.addEventListener('pointerdown',e=>{ if(eat=!!second(e)) e.stopImmediatePropagation(); },true); window.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; if(eat||second({target:e.target,timeStamp:e.timeStamp,clientX:t.clientX,clientY:t.clientY})) e.stopImmediatePropagation(); },{capture:true,passive:true});   /* (12-25) the same finger said the other way: the kick's meter listens to both */
     window.addEventListener('click',e=>{ if(!e.isTrusted&&!e.detail) return; if(eat||second(e)){ eat=false; e.stopImmediatePropagation(); e.preventDefault(); return; }
-      const k=e.target.closest&&e.target.closest('button,.bt'); b=k&&(!k.closest('#scr-game')||k.closest('.subs')||k.closest('#ban,.sty-go')&&!/^\s*Return/.test(k.textContent))?k:null; one=q(e); id=sig(e); x=e.clientX; y=e.clientY; at=1/0; requestAnimationFrame(()=>requestAnimationFrame(()=>{ at=performance.now(); })); },true); } }
+      const k=e.target.closest&&e.target.closest('button,.bt'); b=k&&(!k.closest('#scr-game')||k.closest('.subs')||k.closest('#ban,.sty-go')&&!/^\s*Return/.test(k.textContent))?k:null; one=e.target.closest&&!e.target.closest('#ban,.sty-go,#scr-final,#tms')?up(e)||k||e.target:null; id=sig(e); x=e.clientX; y=e.clientY; at=1/0; requestAnimationFrame(()=>requestAnimationFrame(()=>{ at=performance.now(); })); },true); } }
 /* NEW SEASON: nothing goes until the packs are opened. From the menu and the hub it opens the league picker; the question comes
    at Open Season Pack, when there's a season to lose, and only a yes lets the old one go */
 function newSeasonAsk(go){ const L=LG, clear=()=>{ if(LG) newSeason(true); DR.i=0; DR.got=[]; go(); };
@@ -64,7 +65,7 @@ function gmRow(x){ const me=pvpTid(), yours=x.turn===me&&x.st!=='done', done=x.s
   const st=x.st==='invited'?(inv?'Invited you':'Invite sent'):x.st==='declined'?'Declined':done?(x.ff?(x.ff===x.role?'You forfeited':'They forfeited'):'Final'):x.toss?(x.turn===me?'Coin toss · your call':'Coin toss'):x.turn===me?'Your move':'Their move';
   const go=done?'See it':x.st==='active'?(yours?'Play':'Watch'):'', key=go?` data-open="${x.id}"`:inv?` data-acc="${x.id}"`:'', tag=key?'button':'div';
   return `<div class="gm-g${yours?' you':''}${sc?' fin':''}"><${tag} class="gm-t"${key}${tag==='button'?' type="button"':''}><span class="gm-p">${sc?'':gmArt(x)}<span class="gm-c">${crest(ME)}${sc?`<b class="${a>b?'w':''}">${a}</b>`:''}</span>${sc?'':'<i>vs</i>'}<span class="gm-c">${crest(x.opp)}${sc?`<b class="${b>a?'w':''}">${b}</b>`:''}</span></span>
-      <span class="gm-n"><b>${esc(x.opp.name)}</b><small>${st}</small></span>${go?`<span class="gm-go${yours?' w':''}">${go}</span>`:''}</${tag}>${inv?`<span class="gm-a"><button type="button" data-dec="${x.id}">Decline</button><button type="button" class="w" data-acc="${x.id}">See terms</button></span>`:''}</div>`; }
+      <span class="gm-n"><b>${esc(x.opp.name)}</b><small>${st}</small></span>${go?`<span class="gm-go${yours?' w':''}">${go}</span>`:''}</${tag}>${inv?`<span class="gm-a"><button type="button" data-dec="${x.id}">Decline</button><button type="button" class="w" data-acc="${x.id}">See terms</button></span>`:done&&typeof pvpReRow==='function'&&pvpReRow(x)?`<span class="gm-a one"><button type="button" data-re="${x.id}">Rematch</button></span>`:''}</div>`; }
 
 /* ═══ SETTING A GAME UP ═══ pictures to tap in place of drop-downs, number boxes and rows of words. What they fill in (R, and
    from it the rules a game is saved with) is what it always was: the same names, the same values. */

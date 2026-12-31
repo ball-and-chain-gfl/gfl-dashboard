@@ -26,7 +26,7 @@ const PKS=(()=>{
   /* ── THE PACK ── 75 by 105 pixels, painted once for each tier: a dark panel of dots framed in the tier's colour, with a bar across
      it where it tears (12-24, Bryan of the crimped foil it had for a day: "a little too realistic", he liked it "more video game-ish").
      The season's pack is framed in grey: it says nothing about what is inside until it opens. RAMP: the light that comes out of one. */
-  const INK={neutral:'#8B95A5',legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
+  const INK={neutral:'#8B95A5',dyn:'#5BD6A6',legend:'#2F86EB',gold:'#F0CE26',silver:'#C9CED6',bronze:'#C08552'};
   const RAMP={neutral:['#0C0F14','#1A1F28','#2A313D','#3F4857','#5B6678','#828EA2','#B4BECD','#F1F5FA'],legend:['#050F20','#0A1D3E','#103063','#184A90','#2266C2','#3E8CF0','#86BDFF','#E6F2FF'],
     gold:['#1C1303','#392706','#61440A','#92690E','#C69616','#EEC825','#FBE67C','#FFFADF'],silver:['#12151A','#242931','#3B424D','#586170','#7C8697','#A5AFBE','#CFD7E1','#FCFDFF'],bronze:['#170C05','#301909','#512B14','#764320','#9E6134','#C48656','#E3B48B','#FBEBDB']};
   const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5], FW=75, FH=105, CUT=19, FO={}, FU={};
@@ -69,6 +69,13 @@ const PKS=(()=>{
     setTimeout(()=>{ if(gen!==DR.gen||!f.isConnected) return; light(t,true); PFX.burst(f,t,N[t],{sp:t==='legend'?380:t==='gold'?300:210,up:90,life:t==='legend'?1.5:1,tw:0});
       if(t==='gold'){ c.classList.add('glint'); } if(t==='legend'){ c.classList.add('glint','two'); if(typeof SND!=='undefined'&&SND.cheer) SND.cheer(.7); }
       setTimeout(()=>{ if(f.isConnected) numbers(c); },t==='legend'?260:120); if(done) done(t); },D*.62); }
+  /* ── A LEGEND SHOWS HIMSELF FIRST (12-30, BEATS) ── face down his year lands on the back, .4 s later his club's crest under it, .4 s later he turns. beats(f: his card, p: he, turn: what turns him)
+     gives back what turns him at once, for a tap; null when he turns straight away, as before: any other card, less motion, the switch off */
+  const BEATS=true, beatsOn=()=>window.LAB&&LAB.BEATS!=null?!!LAB.BEATS:BEATS, clubURL=p=>p.tm?`https://a.espncdn.com/i/teamlogos/nfl/500/${p.tm.toLowerCase()}.png`:'', club=p=>p.pos==='D/ST'?nflImg(p.n,''):p.tm?`<img src="${clubURL(p)}" alt="">`:'';
+  const hasBeats=p=>beatsOn()&&!rm()&&TIER(p)==='legend'&&!!p.season, clubs=L=>L.forEach(p=>{ if(hasBeats(p)&&clubURL(p)) new Image().src=clubURL(p); });
+  function beats(f,p,turn){ if(!hasBeats(p)) return null; const gen=DR.gen, b=f.querySelector('.fcd-b'), W=[]; let off=false; const live=()=>!off&&gen===DR.gen&&f.isConnected, end=q=>{ if(off) return; const ok=live(); off=true; W.forEach(clearTimeout); if(ok) turn(q); };
+    const land=(c,h)=>{ b.insertAdjacentHTML('beforeend',`<i class="${c}">${h}</i>`); b.lastChild.animate([{transform:'scale(1.3)'},{transform:'none'}],{duration:140,easing:'ease-in'}); snd('tick',.5); };
+    f.classList.add('bts'); land('bt-y',p.season); W.push(setTimeout(()=>{ if(live()&&club(p)) land('bt-c',club(p)); },400),setTimeout(()=>end(),800)); return end; }
   /* a card goes to its spot in the bar over the stage */
   function toSlot(f,i,cb){ const cell=$('#slots').children[i], land=()=>{ f.remove(); slotsHTML(); const e=$('#slots').children[i]; if(e){ e.classList.add('hit'); } snd('tick',1); if(cb) cb(); }; if(!cell||rm()) return land();
     const [ax,ay]=mid(f.getBoundingClientRect()), b=cell.getBoundingClientRect(), [bx,by]=mid(b), w=f.getBoundingClientRect().width, dx=bx-ax, dy=by-ay, gen=DR.gen; f.style.zIndex=40; f.style.transition='none'; snd('whoosh',.1);
@@ -119,13 +126,15 @@ const PKS=(()=>{
      sends it to its spot and turns the one after. When the last has been seen, they take the field by themselves. */
   const deckZ=()=>{ const [W,H]=dims(); return Math.min(1.8,W*.72/148,(H-120)/244); };
   const order=L=>L.map((_,i)=>i).sort((a,b)=>RANK[TIER(L[a])]-RANK[TIER(L[b])]||L[a].r-L[b].r||a-b);
-  function turn(o){ const L=o.cards, gen=DR.gen, n=L.length, ord=order(L);
-    place('deck',null); const z=deckZ(), h=244*z; $('#stage').innerHTML=`<span class="q">Tap each card</span><div class="tks" style="--z:${z.toFixed(3)}">${ord.map(i=>flipHTML(L[i],OSLOTS[i])).join('')}</div>`;
-    names($('#stage')); const C=[...$('#stage').querySelectorAll('.fcd')]; C.forEach((c,k)=>{ c.style.zIndex=n-k; c.style.transform=rest(k,h); });
-    let k=-1, lock=0, tm=0, over=false; const ok=()=>gen===DR.gen;
-    const flip=()=>{ k++; const f=C[k], i=ord[k], p=L[i], t=TIER(p); lock=performance.now()+(rm()?60:t==='legend'?900:430); DR.got[i]=p; o.each&&o.each(i,p); C.forEach((x,q)=>{ if(q>=k) x.style.transform=q===k?'none':rest(q-k,h); }); turnUp(f,p); if(k===n-1) tm=setTimeout(end,t==='legend'?2900:2100); };
-    const end=()=>{ if(over||!ok()) return; over=true; clearTimeout(tm); toSlot(C[k],ord[k],()=>{ setTimeout(()=>{ if(ok()) o.done(); },160); }); };
-    const tap=()=>{ if(!ok()||over||performance.now()<lock) return; if(k===n-1) return end(); if(k>=0) toSlot(C[k],ord[k]); light(null); flip(); };
+  /* at: the spot in the bar each card belongs to (a season's five are in their order) */
+  function turn(o){ const L=o.cards, gen=DR.gen, n=L.length, ord=order(L), at=i=>o.at?o.at[i]:i;
+    place('deck',null); const z=deckZ(), h=244*z; $('#stage').innerHTML=`<span class="q">Tap each card</span><div class="tks" style="--z:${z.toFixed(3)}">${ord.map(i=>flipHTML(L[i],SLOTS[at(i)])).join('')}</div>`;
+    names($('#stage')); const C=[...$('#stage').querySelectorAll('.fcd')]; C.forEach((c,k)=>{ c.style.zIndex=n-k; c.style.transform=rest(k,h); }); clubs(L);
+    let k=-1, lock=0, tm=0, over=false, wait=null; const ok=()=>gen===DR.gen;
+    const flip=()=>{ k++; const f=C[k], i=ord[k], p=L[i], t=TIER(p), up=()=>{ wait=null; lock=performance.now()+(rm()?60:t==='legend'?900:430); DR.got[at(i)]=p; turnUp(f,p); if(k===n-1&&!(window.LAB&&+LAB.lastcard)) tm=setTimeout(end,t==='legend'?2900:2100); };   /* LAB.lastcard=1 (12-30, Bryan's call): the last one stays up until he taps it */
+      o.each&&o.each(i,p); C.forEach((x,q)=>{ if(q>=k) x.style.transform=q===k?'none':rest(q-k,h); }); wait=beats(f,p,up); if(!wait) up(); };
+    const end=()=>{ if(over||!ok()) return; over=true; clearTimeout(tm); toSlot(C[k],at(ord[k]),()=>{ setTimeout(()=>{ if(ok()) o.done(); },160); }); };
+    const tap=()=>{ if(ok()&&wait) return wait(); if(!ok()||over||performance.now()<lock) return; if(k===n-1) return end(); if(k>=0) toSlot(C[k],at(ord[k])); light(null); flip(); };
     $('#stage').onpointerdown=null; $('#stage .tks').addEventListener('click',tap); }
 
   /* ── THE WHEEL ── the belt on the wheel's old curve and its five seconds, with a clapper over it that every pack knocks, then
@@ -142,8 +151,13 @@ const PKS=(()=>{
 
   /* ── ONE OF FOUR ── as big as the phone allows, dealt from the deck the pack left and turned over on the way */
   const fourZ=k=>{ const [W,H]=dims(); return Math.min(1.36,(W-34)/2/148,(H-(k||104))/2/244); };
-  function dealt(){ names($('#stage')); const F=[...$('#stage').querySelectorAll('.four .fcd')], s=$('#stage').getBoundingClientRect(), c=[s.left+s.width/2,s.top+s.height/2], gen=DR.gen; F.forEach((f,i)=>{ if(rm()) return f.classList.add('up'); const r=f.getBoundingClientRect(), [x,y]=mid(r), inn=f.querySelector('.fcd-in'), [oy,os]=sit(i,r.height);
-      f.style.zIndex=9-i; f.animate([{transform:`translate(${c[0]-x}px,${c[1]-y+DY+oy}px) scale(${os})`},{transform:'none'}],{duration:380,delay:60+i*85,easing:E.out,fill:'backwards'}); setTimeout(()=>{ if(gen!==DR.gen) return; f.classList.add('up'); snd('tick',.5); inn.animate([{transform:'rotateY(180deg)'},{transform:'none'}],{duration:360,easing:E.io}); f.style.zIndex=''; },170+i*85); }); }
+  /* o (12-30, only Dynasty asks): the card at o.last is o.p, a Legend: the others turn first, then he shows himself (beats) and turns with a Legend's light and cheer; o.quiet: just turns, and o.then does the rest.
+     Gives back {on(): he is still to turn, turn(quiet): now}, or null when all of them turn as they always did */
+  function dealt(o){ names($('#stage')); let bt=null; if(o&&hasBeats(o.p)){ const f=$('#stage').querySelectorAll('.four .fcd')[o.last], gen=DR.gen; let go=null, up=false; clubs([o.p]);
+      const turn=q=>{ if(up||gen!==DR.gen||!f.isConnected) return; up=true; clearTimeout(tm); f.style.zIndex=''; if(q||o.quiet){ f.classList.add('up'); f.querySelector('.fcd-in').animate([{transform:'rotateY(180deg)'},{transform:'none'}],{duration:o.quiet?560:360,easing:E.io}); } else turnUp(f,o.p); if(o.then) o.then(); };
+      const tm=setTimeout(()=>{ if(!up&&gen===DR.gen&&f.isConnected) go=beats(f,o.p,turn); },$('#stage').querySelectorAll('.four .fcd').length<2?460:820); f.parentNode.addEventListener('click',e=>{ if(o.quiet&&!up) bt.turn(); }); bt={i:o.last,on:()=>!up,turn:q=>go?go(q):turn(q)}; }
+     const F=[...$('#stage').querySelectorAll('.four .fcd')], s=$('#stage').getBoundingClientRect(), c=[s.left+s.width/2,s.top+s.height/2], gen=DR.gen; F.forEach((f,i)=>{ if(rm()) return f.classList.add('up'); const r=f.getBoundingClientRect(), [x,y]=mid(r), inn=f.querySelector('.fcd-in'), [oy,os]=sit(i,r.height);
+      f.style.zIndex=9-i; f.animate([{transform:`translate(${c[0]-x}px,${c[1]-y+DY+oy}px) scale(${os})`},{transform:'none'}],{duration:380,delay:60+i*85,easing:E.out,fill:'backwards'}); if(bt&&bt.i===i) return; setTimeout(()=>{ if(gen!==DR.gen) return; f.classList.add('up'); snd('tick',.5); inn.animate([{transform:'rotateY(180deg)'},{transform:'none'}],{duration:360,easing:E.io}); f.style.zIndex=''; },170+i*85); }); return bt; }
   /* the one you took comes forward, the other three step back; all four still read */
   function took(i){ const F=[...$('#stage').querySelectorAll('.four .fcd')], c=F[i].querySelector('.cd'), t=[...F[i].classList].find(x=>/^t-/.test(x)).slice(2); F.forEach((f,k)=>f.classList.add(k===i?'mine':'rest')); light(t,true); c.classList.add('glint'); if(t==='legend'){ c.classList.add('two'); if(typeof SND!=='undefined'&&SND.cheer) SND.cheer(.6); } PFX.burst(F[i],t,N[t],{sp:280,up:100,life:1,tw:0}); }
 
@@ -190,5 +204,5 @@ const PKS=(()=>{
     const draw=()=>{ $('#stage').innerHTML=`<div class="qst"><div class="qst-p">${art(tm,wq)}<i></i><div class="hv-c">${crest(ME)}</div></div><span class="qs-l">Time</span><div class="qst-r" id="qs-time">${T.map(([k,l])=>tile('t',k,l,k===tm,k,'clear')).join('')}</div><span class="qs-l">Weather</span><div class="qst-r" id="qs-wx">${X.map(([k,l])=>tile('w',k,l,k===wq,tm,k)).join('')}</div></div><button class="btn w" id="kick">Kick off</button>`; paintArt();
       $('#qs-time').querySelectorAll('button').forEach(b=>b.onclick=()=>{ tm=b.dataset.k; draw(); }); $('#qs-wx').querySelectorAll('button').forEach(b=>b.onclick=()=>{ wq=b.dataset.k; draw(); }); $('#kick').onclick=()=>pick(tm,wq); }; draw(); }
 
-  return { place, light, small, warm, open, order, turn, reel, flipHTML, numbers, toSlot, fourZ, deckZ, dealt, took, lineup, look, faceHTML, faceOn, coinHTML, groundHTML, setup, best, foilURL, rm, from:r=>{ from=r; } };
+  return { place, light, small, warm, open, order, turn, reel, flipHTML, names, numbers, toSlot, fourZ, deckZ, dealt, took, lineup, look, faceHTML, faceOn, coinHTML, groundHTML, setup, best, foilURL, rm, from:r=>{ from=r; } };
 })();

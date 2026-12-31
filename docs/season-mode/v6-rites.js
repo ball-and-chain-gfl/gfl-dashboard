@@ -31,7 +31,7 @@ function did(k){ if(!G||CROWDS[k]) return; G.did[k]=(G.did[k]||0)+1; G.show=G.n;
 
 /* ── whose stadium it is ── the club by its number, so a new name keeps its ways */
 const mine=()=>((G&&G.home&&G.home.k)||'o')==='o';
-function club(){ const t=mine()?(typeof ME!=='undefined'?ME:null):(typeof CPU!=='undefined'?CPU:null), nm=(G&&G.home&&G.home.name)||(t&&t.name)||''; const M=mt(), d=M&&M.pvp&&M.pvp.doc; let id=d&&d.a?+d.a.tid:t&&+t.teamId; if(!(id>=1&&id<=12)&&typeof TEAMS!=='undefined'&&TEAMS){ const q=TEAMS.find(z=>z.name===nm); id=q&&+q.teamId; } return id>=1&&id<=12?id:1+Math.floor(hash(nm)*12); }
+function club(){ const t=mine()?(typeof ME!=='undefined'?ME:null):(typeof CPU!=='undefined'?CPU:null), nm=(G&&G.home&&G.home.name)||(t&&t.name)||''; const M=mt(), d=M&&M.pvp&&M.pvp.doc; const bk=typeof BACK!=='undefined'?BACK.club(mine()):undefined; let id=bk!==undefined?bk:d&&d.a?+d.a.tid:t&&+t.teamId; if(bk===undefined&&!(id>=1&&id<=12)&&typeof TEAMS!=='undefined'&&TEAMS){ const q=TEAMS.find(z=>z.name===nm); id=q&&+q.teamId; } return id>=1&&id<=12?id:1+Math.floor(hash(nm)*12); }
 const score=()=>{ const M=mt(), s=M&&M.score||[0,0]; return mine()?[s[0],s[1]]:[s[1],s[0]]; };   /* the home side's first */
 
 /* ── ONCE A FRAME ── o = {S,cut,hb: the home side has the ball,film,dd,col: the home crowd's two colours,img} */
@@ -85,10 +85,11 @@ function card(o,vis,snap){ if(A&&A.k==='silence'&&clock()-A.t0<A.dur) return fal
     if(next===(mine()?'cpu':'me')&&(M.q===3||M.q===4)&&!M.otS&&Math.abs(hs-as)<=8&&!G.home.rain&&!still()&&may('towels')){ begin('towels',{card:1,vis,eye:kick?null:rowsEye(-7)}); CROWD.quiet(0,TOW); snd('hush',.3); return !kick; }
     if(G.four&&!kick&&G.ph!=='kick'){ G.four=clock()+.3; A={k:'four',t0:clock(),card:1,vis,eye:rowsEye(-5)}; return true; } }catch(e){ console.error(e); off(); }
   return false; }
-/* one of four, chosen by the dice; the balloons are for the first one of the day. film: the other manager is watching it, so it goes on in the film itself, at the edge of the picture, and nobody moves the view */
-function touchdown(pts,total,tag,vis,film){ const f=forced(); let k='';
-  if(f) k=TDS.includes(f)?f:''; else { if(!free('td')) return false; const first=parseInt(tag)<6&&!still(), u=dice('td'+tag), T=first?[['balloons',.5],['flags',.3],['pushups',.1],['cloth',.1]]:[['flags',.5],['pushups',.25],['cloth',.12]]; let a=0; for(const [n,w] of T){ a+=w; if(u<a){ k=n; break; } }
-    if(k&&(!free(k)||k===G.last)) k=G.last==='flags'?'pushups':'flags'; }
+/* one of four, chosen by the dice; the balloons are for the first one of the day. film: the other manager is watching it, so it goes on in the film itself, at the edge of the picture, and nobody moves the view.
+   (12-30; LAB.flagsOnce=0: as it was) the flags are run once: did the two run through the end zone at the whistle (S.sig.f, which the film has too), the ones of the stand stay down, and their share goes to the push-ups and the big cloth */
+function touchdown(pts,total,tag,vis,film){ const f=forced(), ran=!!(O.S&&O.S.sig&&O.S.sig.f)&&!(typeof window!=='undefined'&&window.LAB&&window.LAB.flagsOnce===0); let k='';
+  if(f) k=TDS.includes(f)?f:''; else { if(!free('td')) return false; const first=parseInt(tag)<6&&!still(), u=dice('td'+tag); let T=first?[['balloons',.5],['flags',.3],['pushups',.1],['cloth',.1]]:[['flags',.5],['pushups',.25],['cloth',.12]]; if(ran) T=first?[['balloons',.5],['pushups',.25],['cloth',.25]]:[['pushups',.588],['cloth',.282]]; let a=0; for(const [n,w] of T){ a+=w; if(u<a){ k=n; break; } }
+    if(k&&(!free(k)||k===G.last)) k=ran?['pushups','cloth'].find(n=>n!==G.last&&free(n))||'':G.last==='flags'?'pushups':'flags'; }
   if(!k||!PPL()&&(k==='flags'||k==='pushups')) return false; const n=total>=28?total:pts;
   if(film) begin(k,{phase:'done',n,slow:total>=28,dur:k==='pushups'?reps(n,total>=28).end+1.6:5}); else begin(k,{card:1,vis,n,slow:total>=28,eye:k==='pushups'?rowsEye(-6.2,.4):k==='cloth'?rowsEye(-8.6,.72):rowsEye(-4,.5)}); CROWD.react(0,k==='pushups'?reps(n,total>=28).end+3:6); return true; }
 
@@ -163,7 +164,7 @@ const light=c=>{ const v=parseInt(String(c).slice(1),16); return ((v>>16)*.3+(v>
     for(let j=0;j<h;j++) for(let i=0;i<w;i++){ if(on(i,j)){ const u=(i-w/2+.5)/r, v=(j-1-r*1.15)/(r*1.15); P(i,j,u*.7+v*.7>.55?hex(c,-.3):u*.7+v*.7<-.45?hex(c,.28):c); } else if(on(i-1,j)||on(i+1,j)||on(i,j-1)||on(i,j+1)) P(i,j,'#140e12'); }
     if(d>5){ P(Math.round(w/2-r*.42),Math.round(r*.7)+1,'#ffffff'); if(d>8) P(Math.round(w/2-r*.42)-1,Math.round(r*.7)+2,'#ffffff'); } P(w>>1,h-2,hex(c,-.3)); P((w>>1)-1,h-2,'#140e12'); P((w>>1)+1,h-2,'#140e12'); return cv; };
   BAL={key,P:[O.col[0],light(O.col[1])||light(O.col[0])?O.col[1]:'#F4F3EE'].map(c=>BZ.map(d=>one(d,c)))}; return BAL.P; }
-function over(ctx,W,H,toS,K,s){ if(!A||A.k!=='balloons'||still()) return; const t=clock()-A.t0-.45, P=balloons(), S=O.S, w=G.home.wind, wx=w&&w.mph?Math.cos(w.a||0)*Math.min(1,w.mph/14):.25; if(t<0||t>4.6) return; const cx=W/2, vis=A.vis||H*.6; ctx.save(); ctx.imageSmoothingEnabled=false;
+function over(ctx,W,H,toS,K,s){ if(!A||A.k!=='balloons'||still()) return; const t=clock()-A.t0-.45, P=balloons(), S=O.S, w=G.home.wind, cw=typeof CROWD!=='undefined'?CROWD.wind:null, wx=cw!=null?cl(cw/14,-1,1):w&&w.mph?Math.cos(w.a||0)*Math.min(1,w.mph/14):.25;   /* (12-30) the same wind as the ribbons, the rain and the flags (draw in v6-engine.js): it turns with the quarter */ if(t<0||t>4.6) return; const cx=W/2, vis=A.vis||H*.6; ctx.save(); ctx.imageSmoothingEnabled=false;
   const L=[]; for(let i=0;i<24;i++){ const a=hash('b'+i), b=hash('c'+i), d=(i%8)*.13+a*.5, u=(t-d)/2.5; if(u<=0||u>=1) continue; const [bx,by]=toS(O.FC-18+((i*7)%24)*1.2+b,S.goal+9.6+a*6), z=u*u*.8+u*.2, x=bx+(bx-cx)*z*.9+wx*K*4*z+Math.sin(u*7+a*9)*3, y=by-z*vis*.62; L.push([z,x,y,i]); }
   L.sort((p,q)=>p[0]-q[0]).forEach(([z,x,y,i])=>{ const n=z<.1?0:z<.3?1:z<.58?2:3, c=P[i&1][n], cw=c.width*s, ch=c.height*s, X_=Math.round(x-cw/2), Y=Math.round(y-ch/2), l=(6+n*5)*s, sw=Math.sin(t*4+i)*2*s; ctx.strokeStyle='rgba(235,238,244,.65)'; ctx.lineWidth=Math.max(1,s*.8); ctx.beginPath(); ctx.moveTo(X_+cw/2,Y+ch-s); ctx.quadraticCurveTo(X_+cw/2+sw,Y+ch+l*.5,X_+cw/2-sw*.5-wx*l*.4,Y+ch+l); ctx.stroke(); ctx.drawImage(c,X_,Y,Math.round(cw),Math.round(ch)); }); ctx.restore(); }
 

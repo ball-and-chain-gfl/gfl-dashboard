@@ -24,7 +24,7 @@ const CALLS=(()=>{
     return R={el,subs,run:q('.k-run'),pass:q('.k-pass'),sub:q('.k-subs'),four:q('.four4'),c:[],key:''}; }
   function tap(e){ const b=e.target&&e.target.closest&&e.target.closest('button'); if(!b||b.disabled||!X) return;
     if(b.id==='k-subs'){ if(typeof openSubs==='function') openSubs(); } else if(b.dataset.kind) X.kind(b.dataset.kind); else if(b.dataset.k) X.card(b.dataset.k); }
-  const card=k=>`<button type="button" data-k="${k}"${PLAYS[k].name.length>15?' class="lnm"':''}>${playSVG(k)}<b>${PLAYS[k].name}</b></button>`;
+  const card=k=>`<button type="button" data-k="${k}"${PLAYS[k].name.length>15?' class="lnm"':PLAYS[k].name.length>12?' class="mnm"':''}>${playSVG(k)}<b>${PLAYS[k].name}</b></button>`;
   function row(o){ const el=$('#calls'); if(!el) return; if(!R||R.el!==el||R.subs!==!!o.subs||!R.four.parentNode||!el.firstElementChild) build(el,!!o.subs);
     [R.run,R.pass].forEach(b=>{ b.classList.toggle('on',b.dataset.kind===o.kind); b.disabled=!o.pick; }); if(R.sub) R.sub.disabled=!o.choose;
     const key=o.hand.join(); if(R.key!==key){ R.key=key; R.four.innerHTML=o.hand.map(card).join(''); R.c=[...R.four.children]; if(o.fresh) dealt(R.c); }

@@ -315,15 +315,15 @@ function tourTile(){ const T=TOUR_OK?tourKeep(TOUR):tourLast(); if(T===undefined
   const view=live?`<button class="btn w" id="tour-view" data-tour>${both?'View':'View tournament'}</button>`:'';
   const start=canNew?`<button class="btn${live?'':' w'}" id="tour-new">${both?'Start new':'Start new tournament'}</button>`:'';
   return view||start?view+start:'<span class="bt-none">No tournament in progress</span>'; }
-function tourWire(){ const box=$('#tour-acts'); if(!box) return; box.innerHTML=tourTile();
-  const v=$('#tour-view'); if(v) v.onclick=()=>tourOpen(); const n=$('#tour-new'); if(n) n.onclick=()=>tourNew(); tourBadge();
+function tourWire(){ const box=$('#tour-acts'), map=typeof MAP!=='undefined'&&MAP.up; if(!box&&!map) return; if(map) MAP.tick(); else box.innerHTML=tourTile();
+  if(!map){ const v=$('#tour-view'); if(v) v.onclick=()=>tourOpen(); const n=$('#tour-new'); if(n) n.onclick=()=>tourNew(); tourBadge(); }
   /* read on coming to the menu, at most once a minute (a tap, never a timer) */
   if(!TOUR_BUSY&&Date.now()-TOUR_AT>60e3){ TOUR_BUSY=true; tourGet().then(()=>{ tourTrophySync(); tourWire(); return tourSweep(); }).then(()=>tourWire()).catch(()=>{}).finally(()=>{ TOUR_BUSY=false; }); } }
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-open-tour') return; if(document.querySelector('#scr-game.on')) return; PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null;   /* (12-24) a head to head team half built is let go, as pvpHub does: left open, the season's next pick was sent off as that team and its defense could be spun again */ tourOpen(); });
 if(new URLSearchParams(location.search).get('tour')){ const t0=Date.now(), t=setInterval(()=>{ if(Date.now()-t0>20000) return clearInterval(t);
   if(typeof MATCH!=='undefined'&&MATCH&&document.querySelector('[id^=scr-].on')){ clearInterval(t); tourOpen(); } },150); }
 /* what's waiting on you: your move in a tournament game, or a tournament you can join */
-function tourBadge(){ const me=pvpTid(); let n=tourCanJoin(TOUR)?1:0; if(PVP_BOX) n+=PVP_BOX.games.filter(x=>x.tour&&x.st==='active'&&x.turn===me).length;
+function tourBadge(){ if(typeof MAP!=='undefined'&&MAP.up) return MAP.tick(); const me=pvpTid(); let n=tourCanJoin(TOUR)?1:0; if(PVP_BOX) n+=PVP_BOX.games.filter(x=>x.tour&&x.st==='active'&&x.turn===me).length;
   document.querySelectorAll('[data-tour]').forEach(b=>{ const s=b.querySelector('.pv-n'); if(s) s.remove(); if(n) b.insertAdjacentHTML('beforeend',`<span class="pv-n">${n}</span>`); }); }
 
 /* ═══ STARTING ONE (the BFT) ═══ */
@@ -364,14 +364,14 @@ async function tourCancelNow(){
   try{ const N=await tourWrite(F=>{ if(!F||!['join','seeding'].includes(F.status)) return null; F.status='cancelled'; F.cancelled=Date.now(); return F; }); if(N) await tourNotify(N); }catch(e){ toastS('Couldn’t cancel it'); } setupScreen(); }
 
 /* ═══ JOINING ═══ a team built under the tournament's rules; the last team in starts it */
-function tourJoin(){ const T=TOUR; if(!tourCanJoin(T)) return;
-  pvpBuild(Object.assign({},T.rules,{tour:true}),async team=>{ let made=[];   /* tour: no Gabe Davis in its packs (match.js four) */
+function tourJoin(){ const T=TOUR; if(!tourCanJoin(T)) return; const kb=pvbFor({kind:'t',of:T.id,o:{},rules:Object.assign({},T.rules,{tour:true})}); let kept=false;   /* (12-30) a team begun for it goes on, one that could not be sent goes out: v6-pvp.js, the end */
+  const j=$('#tr-join'), go=()=>pvpBuild(Object.assign({},T.rules,{tour:true}),async team=>{ let made=[]; if(PVB_GO.has(kb.k)) return; PVB_GO.set(kb.k,{}); kb.team=team; pvbSave(kb); const own=PVP_BUILD;   /* tour: no Gabe Davis in its packs (match.js four) */
     try{ const N=await tourWrite(F=>{ made=[]; const me=pvpTid(); if(!F||F.id!==T.id||F.status!=='join') throw new Error('closed'); if(F.teams[me]) return null;
         if(F.invite==='direct'&&!(F.invited||[]).includes(me)) throw new Error('closed'); if(F.order.length>=F.size) throw new Error('full');
         F.teams[me]={tid:me,name:ME.name,logo:ME.logo||null,abbrev:pvpAbbr(me)||null,team,at:Date.now()}; F.order.push(me); if(F.order.length>=F.size&&!F.auto) made=tBegin(F,Date.now()); return F; });   /* an Auto one waits for the BFT */
       if(N&&made.length) await tMakeAll(N,made); toastS('You’re in'); }
-    catch(e){ toastS(e.message==='full'?'The tournament is full':e.message==='closed'?'Joining has closed':'Couldn’t join'); }
-    tourOpen(); },()=>tourOpen()); }
+    catch(e){ kept=e.message!=='full'&&e.message!=='closed'; toastS(e.message==='full'?'The tournament is full':e.message==='closed'?'Joining has closed':'Couldn’t join'); }
+    PVB_GO.delete(kb.k); if(!kept) pvbDrop(kb); if(keepOn()&&PVP_BUILD!==own) return; PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; if(!keepOn()||$('#scr-draft.on,#scr-hub.on #tr-root')) tourOpen(); },()=>tourOpen(),kb); return kb.team&&j?tapTaken(j,go):go(); }
 /* AUTO: the BFT starts it with the teams in, if a bracket is made for that many; read fresh, so a late joiner counts */
 function tourStart(){ const T=TOUR, n0=(T&&T.order||[]).length; ask({title:'Start with '+n0+' teams?',img:(T&&T.order||[]).map(k=>`<span class="ak-c sm">${crest(T.teams[k])}</span>`).join(''),yes:'Start',no:'Not yet'},()=>tourStartNow(n0)); }
 async function tourStartNow(n0){ let made=[];
@@ -394,7 +394,7 @@ const T_ICONS={groups:['............','.####..####.','.#..#..#..#.','.#..#..#..#
   leaders:['............','.......##...','.......##...','...##..##...','...##..##...','...##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','##.##..##.##','############','............']};
 const tIcon=k=>{ let r=''; T_ICONS[k].forEach((row,y)=>[...row].forEach((c,x)=>{ if(c==='#') r+=`<rect x="${x}" y="${y}" width="1" height="1"/>`; })); return `<svg viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">${r}</svg>`; };
 async function tourOpen(tab){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); TOUR_POLLN=0; TOUR_BTX=null; TOUR_RND=null; screen('hub'); if(!$('#tr-root')) $('#scr-hub').innerHTML='<div class="hb-body" id="tr-root"><div class="lg-empty">Loading</div></div>';
-  let fresh=false; try{ await tourGet(); fresh=true; }catch(e){ if(!TOUR){ toastS('Couldn’t load the tournament'); return setupScreen(); } }
+  let fresh=false; try{ await tourGet(); fresh=true; }catch(e){ if(!TOUR){ setupScreen(); return pvpFail(null,'Couldn’t load the tournament',()=>tourOpen(tab)); } }
   try{ PVP_BOX=await pvpBoxGet(pvpTid()); }catch(e){}
   tourTrophySync(); if(!tourLive(TOUR)) return setupScreen(); if(!tab) TOUR_TAB=null; tourView(tab);
   if(fresh) tourSweep().then(()=>{ if($('#tr-root')&&$('#scr-hub.on')) tourView(); }).catch(()=>{}); }   /* (12-25) never on the copy from before, when the read failed */

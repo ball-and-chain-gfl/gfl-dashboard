@@ -60,24 +60,28 @@ const HX=(()=>{
     return `<div class="hx-r"><em class="${a&&d>=0?'w':''}" style="--k:${a?colOf(a):''}">${a?a.r:''}</em><div style="--a:${a?colOf(a):''};--b:${b?colOf(b):''}"><div class="hx-rn">${nm(a)}<i>${l}</i>${nm(b)}</div><div class="hx-rb">${w(a,d>=0)}${w(b,d<=0)}</div></div><em class="${b&&d<=0?'w':''}" style="--k:${b?colOf(b):''}">${b?b.r:''}</em></div>`; }
   const marks=t=>gameLineup(t).map((p,k)=>p===t.roster[k]?p:Object.assign({},p,{sub:1}));
   const pips=L=>`<span class="hx-pips">${L.map(p=>`<i class="t-${TIER(p)}${PURP(p)}"></i>`).join('')}</span>`;
-  function next(){ const R=LG.rounds[LG.cur], g=myGame(R), me=LG.teams[0], wo=wireOpen(), nb=myBids().length, po=LG.phase==='po';
-    const acts=l=>`<div class="hx-go"><button class="btn w" id="hb-go">${wo&&nb?'Run waivers':l}</button>${wo?`<button class="btn" id="hx-wv">Waivers${pips(LG.wire)}</button>`:po&&g?'<button class="btn" id="hx-bk">Bracket</button>':''}</div>`;
-    if(!g) return `<div class="hx-hero no">${sceneImg(po?'playoff':'day',teamCol(me))}<div class="hx-tags"><span>${esc(R.label)}</span></div><div class="hx-no"><div class="hv-c">${crest(me)}</div><b>${po?(R.bye&&R.bye.includes(0)?'You have a bye':'You’re out'):'No game this week'}</b></div></div>${acts('Sim '+esc(R.label.toLowerCase()))}${bracketHTML()}`;
+  /* the button that leads on says what comes next, here, after the waivers and after a pick: the same order as go() */
+  const wayOn=()=>{ const R=LG.rounds[LG.cur], g=myGame(R); return g&&midOf()?'Back to the game':wireOpen()&&myBids().length?'Run waivers':offerOf()?'Pick a player':!g?'Sim '+esc(R.label.toLowerCase()):needD()?'Spin your defense':'Kick off'; };
+  function next(){ const R=LG.rounds[LG.cur], g=myGame(R), me=LG.teams[0], wo=wireOpen(), po=LG.phase==='po';
+    const acts=()=>`<div class="hx-go"><button class="btn w" id="hb-go">${wayOn()}</button>${wo?`<button class="btn" id="hx-wv">Waivers${pips(LG.wire)}</button>`:po&&g?'<button class="btn" id="hx-bk">Bracket</button>':''}</div>`;
+    if(!g) return `<div class="hx-hero no">${sceneImg(po?'playoff':'day',teamCol(me))}<div class="hx-tags"><span>${esc(R.label)}</span></div><div class="hx-no"><div class="hv-c">${crest(me)}</div><b>${po?(R.bye&&R.bye.includes(0)?'You have a bye':'You’re out'):'No game this week'}</b></div></div>${acts()}${bracketHTML()}`;
     const home=g.h===0, o=home?g.a:g.h, t=LG.teams[o], sc=sceneFor(R,g), nd=needD(), on=midOf(), my=nd?null:DR.got[5], A=marks(me), B=marks(t), [hl]=headlineFor(R,g);
     const side=(T,i,d)=>`<div class="hx-t"><div class="hx-c"><div class="hv-c">${crest(T)}</div><div class="hx-od">${worth('Off',offR(T))}${worth('Def',d&&d.r,1)}</div></div><b data-fit="12">${nm(T)}</b><small>${recTxt(T.st)} · ${ordinal(placeOf(i))}</small></div>`;
     const tags=[po?sc.label:R.label,home?'Home':'Away',po?'':sc.label].filter(Boolean);   /* in the playoffs the round is said once */
     const fin=R.label==='The final';   /* the final has the trophy itself between the two crests */
     return `<div class="hx-hero${fin?' fin':''}">${sceneImg(fin?'trophy':sc.art,sc.home,sc.rain,sc.snow&&sc.art!=='snow')}<div class="hx-tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div><div class="hx-vs${on?' on':''}">${side(me,0,my)}<i>${on?on.s.score.join('–'):home?'VS':'AT'}</i>${side(t,o,t.dst)}</div></div>
-      ${acts(on?'Back to the game':nd?'Spin your defense':'Kick off')}
+      ${acts()}
       <div class="hx-l">${A.map((p,k)=>pair(OSLOTS[k],p,B[k])).join('')}${pair('D/ST',my,t.dst,'Spin to see')}</div>
       <div class="hx-news"><span>B&amp;C News</span><b data-fit="11">${esc(hl)}</b></div>`; }
 
-  /* the way on, from the Next page and from the waivers page: your claims, the defense, the kickoff */
+  /* the way on, from the Next page and from the waivers page: a pick that waits (12-24), the defense, the kickoff. Claims you have put in are settled before the pick:
+     the man you pick could take the last place on the bench, and with a full bench none of your bids counts */
   const spin=()=>{ DR.i=5; DR.got[5]=null; screen('draft'); const k=packKept('D/ST'); if(!k) return stageSpin(); slotsHTML(); stageChoose('D/ST',LG.dpk.tier,k); };   /* (12-24) a pack already spun this week: the same cards */
   function go(){ const g=myGame();
     if(LG.phase==='done') return leaguePicker();   /* the season that's over stays until the next one's pack is opened */
     if(midOf()) return kickoff();
     if(wireOpen()&&myBids().length) return waivers(true);
+    if(offerOf()) return stagePick();
     if(g&&needD()) return spin();
     if(wireOpen()) runWaivers();
     if(!g) return (simRound(),hub('next'));
@@ -133,10 +137,13 @@ const HX=(()=>{
   /* who got him: the winner's crest and name, what he paid, and what you bid if it wasn't enough */
   const face=p=>`<span class="hx-f t-${TIER(p)}${PURP(p)}"><img src="${SHOT(p.id)}" alt="" onerror="this.style.visibility='hidden'"></span>`;
   const bade=x=>`<span>you bid ${x.mine>x.bid&&!x.full?`<s>$${x.mine}</s>`:'$'+x.mine}</span>`;   /* struck out: it was more than you had left by then, so it never counted */
+  const wvWho=p=>`${face(p)}<div class="hx-wn"><b data-fit="11">${esc(p.n)}</b><span><i class="t-${TIER(p)}">${p.r}</i> ${p.pos}</span></div>`;
   function wvDone(x){ const t=x.t!=null?LG.teams[x.t]:null;
-    return `<div class="hx-won${x.t===0?' me':''}" style="--p:${t?lit(tcol(t)):'#3A414D'}">${face(x.p)}<div class="hx-wn"><b data-fit="11">${esc(x.p.n)}</b><span><i class="t-${TIER(x.p)}">${x.p.r}</i> ${x.p.pos}</span></div>${t?`<div class="hx-wt">${crest(t)}<div><b data-fit="10">${nm(t)}</b>${x.mine&&x.t!==0?bade(x):x.n>1?`<span>next $${x.second}</span>`:''}</div></div><em>$${x.bid}</em>`:`<div class="hx-wt"><div><b>${x.full?'Bench full':'No claims'}</b>${x.mine?bade(x):''}</div></div><em></em>`}</div>`; }
+    return `<div class="hx-won${x.t===0?' me':''}" style="--p:${t?lit(tcol(t)):'#3A414D'}">${wvWho(x.p)}${t?`<div class="hx-wt">${crest(t)}<div><b data-fit="10">${nm(t)}</b>${x.mine&&x.t!==0?bade(x):x.n>1?`<span>next $${x.second}</span>`:''}</div></div><em>$${x.bid}</em>`:`<div class="hx-wt"><div><b>${x.full?'Bench full':'No claims'}</b>${x.mine?bade(x):''}</div></div><em></em>`}</div>`; }
+  /* the last picks (12-24), the best man first: the same row, and nobody paid for him */
+  const pickRows=()=>LG.pickLog.slice().sort((a,b)=>b.p.r-a.p.r).map(({t,p})=>`<div class="hx-won${t===0?' me':''}" style="--p:${lit(tcol(LG.teams[t]))}">${wvWho(p)}<div class="hx-wt">${crest(LG.teams[t])}<div><b data-fit="10">${nm(LG.teams[t])}</b></div></div></div>`).join('');
   function wvRun(){ if(!wireOpen()) return hub('next'); { const b=$('#wv-run'); if(b) b.onclick=null; } const rows=all('.hx-w'), L=$('.hx-wl'), foot=$('.hx-foot'), full=$('.hx-full'); runWaivers(); const log=new Map((LG.wireLog||[]).map(x=>[x.p.id+'-'+x.p.season,x]));
-    if(full) full.remove(); foot.classList.add('off'); L.scrollTop=0; const quick=calm(), end=()=>{ if(!foot.isConnected) return; const nd=needD(); foot.classList.remove('off'); foot.innerHTML=`<button class="btn w" id="wv-go">${nd?'Spin your defense':'Kick off'}</button>`; $('#wv-go').onclick=()=>go(); const u=$('.hx-bt1 u'); if(u) u.textContent=(LG.teams[0].bench||[]).length+' of '+BENCH_CAP; };
+    if(full) full.remove(); foot.classList.add('off'); L.scrollTop=0; const quick=calm(), end=()=>{ if(!foot.isConnected) return; foot.classList.remove('off'); foot.innerHTML=`<button class="btn w" id="wv-go">${wayOn()}</button>`; $('#wv-go').onclick=()=>go(); const u=$('.hx-bt1 u'); if(u) u.textContent=(LG.teams[0].bench||[]).length+' of '+BENCH_CAP; };
     const show=(el,x)=>{ el.classList.add('done'); el.firstElementChild.innerHTML=wvDone(x); fit(el); };
     if(quick){ rows.forEach(el=>{ const x=log.get(el.dataset.k); if(x) show(el,x); }); roll(LG.teams[0].faab); return end(); }
     let i=0; CASH=(LG.teams[0].faab??100)+(LG.wireLog||[]).filter(x=>x.t===0).reduce((a,x)=>a+x.bid,0); roll(CASH);   /* the money comes back, then each win is paid for */
@@ -150,9 +157,15 @@ const HX=(()=>{
   function tray(host,ttl,html,o={}){ all(':scope>.hx-tray',host).forEach(x=>x.remove()); const el=document.createElement('div'); el.className='hx-tray'+(o.cls?' '+o.cls:''); el.innerHTML=`<div class="hx-tb"><div class="hx-ty"><b>${ttl}</b><button class="hx-x" aria-label="Close">✕</button></div>${html}</div>`; if(LG) el.style.setProperty('--tm',lit(teamCol(LG.teams[0]))); host.appendChild(el);
     const close=()=>{ if(el.dataset.gone) return; el.dataset.gone=1; if(o.gone) o.gone(); if(calm()) return el.remove(); el.classList.add('out'); setTimeout(()=>el.remove(),170); };
     el.addEventListener('click',e=>{ if(e.target===el) close(); }); el.querySelector('.hx-x').onclick=close; fit(el); return {el,close}; }
+  /* ── THE OTHER SCORES (12-30) ── the week you just played, over the season's page: the other games one by one, as the schedule
+     has them. A tap anywhere, or the ✕, and it goes, also while they still come in; the thumb that was going for Next again
+     does not count. R is the round as it was before the week moved on. Off: LAB.otherScores=0 */
+  function scores(R){ const G=R&&(window.LAB&&LAB.otherScores!=null?LAB.otherScores:1)?R.games.filter(g=>g.s&&g.h!==0&&g.a!==0):[]; if(!G.length||!myGame(R)||(R.kind==='po'&&$('#hx-bracket'))) return null;   /* out of the playoffs: the bracket on the page has the same scores */
+    const t=tray($('#scr-hub'),esc(R.label),`<div class="hx-os">${G.map((g,i)=>box(g).replace('>',` style="--i:${i}">`)).join('')}</div>`,{cls:'os'+(calm()?' still':'')}), t0=Date.now();
+    t.el.addEventListener('click',e=>{ e.stopPropagation(); if(Date.now()-t0>300) t.close(); },true); return t; }   /* before the tray's own ways to close: with one game in it the second tap lands beside it */
   /* a man's line this season, for under his name */
-  const line=p=>{ const P=LG.pl||{}, k=LG.teams[0].roster.indexOf(p), s=P['0:'+p.id+'-'+p.season]||(k>=0&&P['0:'+k]&&P['0:'+k].id===p.id?P['0:'+k]:null);   /* a season from before his line went by his name kept it by his place */
-    if(!s||!s.g) return p.season+' · no games yet';
+  const line=(p,bare)=>{ const P=LG.pl||{}, k=LG.teams[0].roster.indexOf(p), s=P['0:'+p.id+'-'+p.season]||(k>=0&&P['0:'+k]&&P['0:'+k].id===p.id?P['0:'+k]:null);   /* a season from before his line went by his name kept it by his place */
+    if(!s||!s.g) return bare?'':p.season+' · no games yet';
     return p.pos==='QB'?`${s.py} yds · ${s.ptd} TD · ${s.int} INT`:p.pos==='RB'?`${s.ry} yds · ${s.rushtd} TD`:`${s.rec} rec · ${s.recy} yds · ${s.rtd} TD`; };
   const isNew=p=>(LG.newIds||[]).includes(keyOf(p));
   /* a season card three to a row: who he is and his four, then what he has left and whether he can play */
@@ -163,10 +176,10 @@ const HX=(()=>{
   const starter=k=>kit(LG.teams[0].roster[k],{pos:OSLOTS[k],pick:'s'+k}), reserve=j=>{ const p=LG.teams[0].bench[j]; return kit(p,{isNew:isNew(p),pick:'b'+j}); };
   const spot=pos=>`<div class="hx-none"><b>${pos}</b></div>`;
   /* two cards change places: copies of them fly on a layer over the tray (the row they sit in scrolls, and would cut them off),
-     the man coming in over the man going out */
-  function trade(a,b,then){ const T=a&&a.closest('.hx-tray'); if(calm()||!T||!b) return then(); const H=T.getBoundingClientRect(), z=H.width/T.offsetWidth||1, at=el=>{ const r=el.getBoundingClientRect(); return {x:(r.left-H.left)/z,y:(r.top-H.top)/z,w:r.width/z,h:r.height/z}; }, A=at(a), B=at(b);
+     the man coming in over the man going out. gone (12-24): he is let go, so he does not take the other's place: he drops off the screen */
+  function trade(a,b,then,gone){ const T=a&&a.closest('.hx-tray'); if(calm()||!T||!b) return then(); const H=T.getBoundingClientRect(), z=H.width/T.offsetWidth||1, at=el=>{ const r=el.getBoundingClientRect(); return {x:(r.left-H.left)/z,y:(r.top-H.top)/z,w:r.width/z,h:r.height/z}; }, A=at(a), B=at(b);
     const fly=(el,p,q,top)=>{ const c=el.cloneNode(true); c.className+=' hx-fly'; c.style.cssText+=`;left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;z-index:${top?3:2}`; T.appendChild(c); el.style.visibility='hidden'; const dx=q.x-p.x, dy=q.y-p.y; return c.animate([{transform:'none'},{transform:`translate(${dx*.5}px,${dy*.5+(top?-16:12)}px) scale(${top?1.07:.93})`,offset:.5},{transform:`translate(${dx}px,${dy}px)`}],{duration:320,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'}); };
-    const ar=T.querySelector('.hx-ar'); if(ar) ar.remove(); fx('whoosh',.5); fly(a,A,B,false); fly(b,B,A,true).onfinish=()=>{ fx('slap'); then(); }; }
+    const ar=T.querySelector('.hx-ar'); if(ar) ar.remove(); fx('whoosh',.5); fly(a,A,B,!!gone); fly(b,B,gone?{x:B.x,y:H.height/z}:A,!gone).onfinish=()=>{ fx('slap'); then(); }; }
   /* YOUR TEAM: a man on the left, the men who could take his place beside him; tap one and they change places */
   function swap(id){ const me=LG.teams[0], B=me.bench||[], s=id[0]==='s', n=+id.slice(1), p=s?me.roster[n]:B[n]; if(!p) return; const list=(s?B:me.roster).map((q,k)=>({q,k})).filter(x=>x.q.pos===p.pos);
     const card=(q,on,k)=>`<div class="hx-sc" data-k="${k}">${tcHTML(q,{pos:on?OSLOTS[k]:q.pos,stat:line(q),isNew:!on&&isNew(q)})}${on?'':`<button class="btn hx-rel" data-rel="${k}">Release</button>`}</div>`;
@@ -176,6 +189,13 @@ const HX=(()=>{
   const put=(id,html)=>{ const c=document.querySelector('.hx-g3 .tc[data-pick="'+id+'"]'); if(!c) return; const d=document.createElement('div'); d.innerHTML=html; const e=d.firstElementChild; c.replaceWith(e); fit(e); if(!calm()) e.animate([{transform:'scale(.94)'},{transform:'none'}],{duration:240,easing:EASE}); };
   /* the bench alone, to let somebody go before you bid */
   function bench(then){ const B=LG.teams[0].bench||[], t=tray($('#scr-hub'),'Bench',`<div class="hx-al solo">${B.map((q,j)=>`<div class="hx-sc">${tcHTML(q,{stat:line(q)})}<button class="btn hx-rel" data-rel="${j}">Release</button></div>`).join('')}</div>`); all('[data-rel]',t.el).forEach(b=>b.onclick=()=>release(+b.dataset.rel,then)); }
+  /* (12-24) A FULL BENCH AND A MAN YOU PICKED: he on the left, your six beside him, the lowest first. Tap one and he leaves for him, or pass; both count at the tap.
+     The ✕ and Leave, which stays in reach over the tray, leave it for later, and only for later: he is the one you picked. Nobody can be tapped in the first moment: the tray comes up under a thumb that was still going for one of the three */
+  function room(then){ const o=offerOf(), p=o&&o.c[o.t]; if(!p) return; let busy=false, ready=false; setTimeout(()=>ready=true,600);
+    const t=tray($('#scr-draft'),'Bench',`<div class="hx-sw"><div class="hx-him"><div class="hx-sc">${tcHTML(p,{stat:line(p,1)})}</div><i class="hx-ar">${pxIcon('swap')}</i></div><div class="hx-al">${LG.teams[0].bench.map((q,k)=>({q,k})).sort((a,b)=>a.q.r-b.q.r).map(({q,k})=>`<div class="hx-sc" data-k="${k}">${tcHTML(q,{stat:line(q,1)})}</div>`).join('')}</div></div><div class="hx-ps"><button class="btn" id="hx-pass">Pass</button></div>`,{cls:'rm',gone:()=>{ if(!busy) leaveDraft(); }});
+    const end=j=>{ busy=true; pickEnd(j); };
+    all('.hx-al .hx-sc>.tc',t.el).forEach(c=>c.onclick=()=>{ if(busy||!ready) return; const j=+c.parentNode.dataset.k; end(j); trade(t.el.querySelector('.hx-him .tc'),c,()=>{ setTimeout(t.close,calm()?0:180); then(j); },true); });
+    $('#hx-pass').onclick=()=>{ if(busy||!ready) return; end(-1); fx('drop'); t.close(); then(-1); }; }
   /* letting a man go asks with his card (the game's own question, v6-menus.js) */
   function release(j,then){ const me=LG.teams[0], p=(me.bench||[])[j]; if(!p) return; ask({title:'Release '+lastN(p.n)+'?',card:p,yes:'Release',no:'Keep him',danger:true},()=>{ const i=me.bench.indexOf(p); if(i<0) return; me.bench.splice(i,1); save(); fx('drop'); then(); }); }
   const teamPic=()=>shareWarm('team','t'+LG.cur+JSON.stringify(LG.teams[0].roster.map(p=>p.id+p.r))+recTxt(LG.teams[0].st)+(DR.got[5]?DR.got[5].id:''),()=>cardTeam(teamShareData()));
@@ -232,10 +252,10 @@ const HX=(()=>{
   /* the three best on top as cards */
   const podium=(L,val,lab)=>`<div class="hx-pod">${[L[1],L[0],L[2]].map((o,i)=>!o?'<div></div>':`<div class="${i===1?'first':''}${o.me?' me':''}">${o.card}<em>${px(val(o.r))}</em><span>${lab}</span></div>`).join('')}</div>`;
   function league(){ const S=standings(), po=LG.phase==='reg'?LG.po:0, per=(v,g)=>g?v/g:0, f1=v=>v.toFixed(1), sgn=d=>d>0?'+'+d:d<0?'–'+Math.abs(d):'0', hurtL=injured();
-    if(LGTAB==='dst') LGTAB='def'; if(LGTAB==='inj'&&!hurtL.length||LGTAB==='wire'&&!(LG.wireLog||[]).length) LGTAB='table';
-    const TT=[['table','Standings'],['off','Offense'],['def','Defense']], X=[...(hurtL.length?[['inj','Injuries']]:[]),...((LG.wireLog||[]).length?[['wire','Waivers']]:[])], chip=([k,l])=>`<button data-k="${k}" class="${k===LGTAB?'on':''}">${l}</button>`;
+    if(LGTAB==='dst') LGTAB='def'; if(LGTAB==='inj'&&!hurtL.length||LGTAB==='wire'&&!(LG.wireLog||[]).length||LGTAB==='picks'&&!(LG.pickLog||[]).length) LGTAB='table';
+    const TT=[['table','Standings'],['off','Offense'],['def','Defense']], X=[...(hurtL.length?[['inj','Injuries']]:[]),...((LG.wireLog||[]).length?[['wire','Waivers']]:[]),...((LG.pickLog||[]).length?[['picks','Picks']]:[])], chip=([k,l])=>`<button data-k="${k}" class="${k===LGTAB?'on':''}">${l}</button>`;
     const chips=`<div class="lgc">${TT.map(chip).join('')}<span class="gap"></span>${PT.map(chip).join('')}${X.length?'<span class="gap"></span>'+X.map(chip).join(''):''}</div>`;
-    if(LGTAB==='inj') return chips+injuries(hurtL); if(LGTAB==='wire') return chips+`<div class="hx-tb1">${LG.wireLog.map(wvDone).join('')}</div>`;
+    if(LGTAB==='inj') return chips+injuries(hurtL); if(LGTAB==='wire') return chips+`<div class="hx-tb1">${LG.wireLog.map(wvDone).join('')}</div>`; if(LGTAB==='picks') return chips+`<div class="hx-tb1">${pickRows()}</div>`;
     const P=Object.values(LG.pl||{}).filter(p=>!isBackup(p)), team=x=>({ti:x.i,name:x.t.name,s:x.s});
     /* [heading, value to sort by (higher first), what to show] */
     const V={
@@ -309,7 +329,7 @@ const HX=(()=>{
       const six=n===6?[[6,46],[18,46],[30,46],[42,46]]:[], dn=n===6?'M6 46V40H18V46M12 40V34M30 46V40H42V46M36 40V34':''; const base=n===6?'M12 34V27H36V34M24 27V14':d, dots=n===6?[[12,34],[36,34],...six]:L; return `<svg viewBox="0 0 48 52" aria-hidden="true"><path d="${base}${dn}"/>${dots.map(([x,y])=>`<rect x="${x-2.5}" y="${y-2.5}" width="5" height="5"/>`).join('')}</svg>`; };
     /* the crests stand the same way apart all round it, on a ring that's taller than it is wide */
     const round=n=>{ const S=240, at=i=>[Math.cos(-Math.PI/2+i/S*Math.PI*2),Math.sin(-Math.PI/2+i/S*Math.PI*2)], L=[0]; for(let i=1;i<=S;i++){ const a=at(i-1), b=at(i); L[i]=L[i-1]+Math.hypot((b[0]-a[0])*60,(b[1]-a[1])*82); } return Array.from({length:n},(_,k)=>{ let i=0; while(L[i]<k/n*L[S]) i++; return at(i); }); };
-    const tile=p=>{ const n=p.teams, XY=round(n); return `<button class="hx-lp${p.id===on?' on':''}" data-p="${p.id}"><b>${p.name}</b><span class="hx-ring n${n}">${ring.slice(0,n).map((t,i)=>`<i style="left:${(50+38*XY[i][0]).toFixed(1)}%;top:${(50+40*XY[i][1]).toFixed(1)}%">${crest(t)}</i>`).join('')}<span class="hx-mid"><canvas class="trophy"></canvas>${mark(p.po)}</span></span><span class="hx-gm">${'<i></i>'.repeat(n-1)}</span></button>`; };
+    const tile=p=>{ const n=p.teams, XY=round(n), L=p.id==='gfl'?[ME,...leagueOf(p)]:ring; return `<button class="hx-lp${p.id===on?' on':''}" data-p="${p.id}"><b>${p.name}</b><span class="hx-ring n${n}">${L.slice(0,n).map((t,i)=>`<i style="left:${(50+38*XY[i][0]).toFixed(1)}%;top:${(50+40*XY[i][1]).toFixed(1)}%">${crest(t)}</i>`).join('')}<span class="hx-mid"><canvas class="trophy"></canvas>${mark(p.po)}</span></span><span class="hx-gm">${'<i></i>'.repeat(n-1)}</span></button>`; };
     return `<div class="hx-pk">${sceneImg('dusk',tint)}<div class="hx-bar"><button class="hx-x" id="lp-back" aria-label="Main menu">${HOME_ICON}</button><div class="hx-bt1"><b>Pick your league</b></div></div><div class="hx-pg">${PRESETS.map(tile).join('')}</div><div class="hx-foot"><button class="btn w" id="go">Open Season Pack</button></div></div>`; }
 
   /* the page that shows them: tap one and its edge lights; nothing of the old season goes until its pack is opened */
@@ -319,10 +339,11 @@ const HX=(()=>{
 
   /* the hub has drawn a page: its buttons, its names, its moments */
   function on(){ all('#scr-game>.hx-tray').forEach(x=>{ x.remove(); $('#ctrl').classList.remove('lock'); });   /* Subs was still open when the game ended */
+    all('#scr-draft>.hx-tray').forEach(x=>x.remove());
     wear(); const H=$('#scr-hub'), b=(id,f)=>{ const x=$(id); if(x) x.onclick=f; }; b('#hb-go',go); b('#hx-spin',spin); b('#hx-wv',()=>waivers()); b('#hx-bk',()=>{ hub('sched'); const k=$('#hx-bracket'); if(k) k.scrollIntoView({block:'start'}); });
     { const A=$('#scr-hub .hx-aws.shut'); if(A){ A.onclick=turnAwards; A.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); turnAwards(); } }; } }
     all('.hx-wk',H).forEach(x=>x.firstElementChild.onclick=()=>week(x));
     all('.hx-th [data-s]',H).forEach(x=>x.onclick=()=>{ LGSORT={tab:LGTAB,k:+x.dataset.s}; hub('league'); }); fit(H); chips(); slide(); party(); }
 
-  return { calm, fx, lastWeek, fit, lit, mini, face, box, top, team, sched, next, go, on, bracketHTML, waivers, wvRun, swap, subs, starter, reserve, release, teamPic, table, podium, league, title, pick, leagues };
+  return { calm, fx, tray, scores, lastWeek, fit, lit, mini, face, box, top, team, sched, next, wayOn, go, room, on, bracketHTML, waivers, wvRun, swap, subs, starter, reserve, release, teamPic, table, podium, league, title, pick, leagues };
 })();

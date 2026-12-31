@@ -6,6 +6,7 @@
  *   A QUESTION         the second tap of a double tap does not answer it (LAB askTwo)
  *   A SLOW LINE        a game is only gone into while the page it was tapped on is up (LAB openStill)
  *   THE PICTURE        a tournament game goes by its round, never Final twice (LAB tourName)
+ *   THEIR TOUCHDOWN    how long its film may go on (LAB quietEnd)
  *
  * Run: node scripts/test-r5-repairs.mjs     nothing is read from or written to the database
  *      SRC=<another public/season folder> runs the same on another copy (one without the switches fails, which is the fault)
@@ -32,7 +33,7 @@ await group('THE WHISTLE', () => {
   ok('a hold, a press and the holes are gone with it, the drawn route is not', go({}, false), [true, null, null, null, 1]);
   ok('switched off they stay until the thumb comes up', go({ endHold: 0 }, false), [true, 1, 1, 1, 1]);
   ok('a play that is over is not ended twice', go({}, true), [true, 1, 1, 1, 1]);
-  ok('lifting the thumb later does nothing: no hold, no throw', [/const h=S\.hold; S\.hold=null; if\(!h\|\|/.test(en), /const P=S\.press; if\(!P\) return;/.test(en)], [true, true]); });
+  ok('lifting the thumb later does nothing: no hold, no throw', [/const h=S\.hold; if\(!byF\(h,e\)\) return;/.test(en), /const P=S\.press; if\(!byF\(P,e\)\) return;/.test(en), /byF=\(o,e\)=>!!o&&/.test(en)], [true, true, true]); });
 
 await group('HOME AND AWAY', () => {
   const src = cut(se, 'function roundRobin(ids){', 'return R; }') + 'return R; }', rr = L => new Function('window', 'LAB', src + ';return roundRobin;')({ LAB: L }, L);
@@ -82,4 +83,7 @@ await group('THE PICTURE', () => {
   ok('any other head to head game, and switched off, as before', [head({}, { doc: {} }), head({}, {}), head({ tourName: 0 }, tour('Final'))], Array(3).fill('Head to head · Final'));
   ok('a game that is not head to head is not touched', head({}, null), 'Quick game · Final'); });
 
+await group('THEIR TOUCHDOWN', () => { const x = /rE:own\?Q\.rW\*1000\+(.+?):rT,own/.exec(rd('reel.js')), go = L => new Function('window', 'LAB', 'return ' + x[1])({ LAB: L }, L);
+  ok('6.2 seconds after the whistle at the most, long enough for the man who waves the others along (5.8); switched off three and a half', [go({}), go({ quietEnd: 0 })], [6200, 3500]);
+  ok('a man who is done sooner still ends it himself, and a tap at once', [/a\.rE=Math\.min\(a\.rE,o\*1000\+350\)/.test(rd('reel.js')), /a\.rE=0; return true; \}/.test(rd('reel.js'))], [true, true]); });
 console.log(NL + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

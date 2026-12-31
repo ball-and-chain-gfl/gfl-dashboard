@@ -141,7 +141,11 @@ function makeGround(E){
 
   /* ── the light ── */
   let T0='day', LA='day', LB='day', LK=1, QN=null, seen=false, last=0;
-  const phase=(t0,q)=>t0==='day'?(q<=1?'day':q===2?'late':q===3?'dusk':'night'):t0==='dusk'?(q<=2?'dusk':'night'):t0, plain=t=>t==='late'?'day':t;
+  /* (12-30) the time of year: a season's first games are played in daylight and end in a low sun, its last ones start in that sun and are played out under the lights (the sun sets at 7:11 in Green Bay in the middle of September, at 4:15 in the
+     middle of December). yr: how much of the regular season has been played, 0 to 1 (kickoff in v6-season.js); any other game has none and goes as it always did, and so do the weeks in the middle */
+  const YEAR={day:['day day late late','day late dusk night','late dusk night night'],dusk:['late dusk dusk night','dusk dusk night night','dusk night night night']};
+  const phase=(t0,q,yr)=>YEAR[t0]?YEAR[t0][yr==null?1:yr<.34?0:yr>.67?2:1].split(' ')[Math.max(1,Math.min(4,q))-1]:t0, plain=t=>t==='late'?'day':t;
+  const yearOf=h=>typeof window!=='undefined'&&window.LAB&&LAB.yearSun!=null&&!LAB.yearSun?null:h.yr;
   const dry=()=>{ const h=S.home; return h&&(h.rain||h.snow)?1-cov:1; };   /* how much of the sun gets through */
   const nightK=()=>(LA==='night'?1-LK:0)+(LB==='night'?LK:0);
   let GC={k:''};
@@ -155,9 +159,15 @@ function makeGround(E){
     if(S.home&&S.home.rain) fill(cov,'rgba(28,42,62,.2)'); ctx.globalAlpha=1; }
   /* the men's shadows: short at noon, longer and to one side as the sun goes down, then four soft ones under the lights */
   const SUN={day:[2.5,.4,7.5,1.9,.06,.17],late:[10,.35,13,2.2,.13,.31],dusk:[13.5,.3,16.5,2.2,.15,.28]};
-  function shade(x,y){ const SC=E.SC; if(E.lean){ ctx.fillStyle='rgba(20,8,30,.3)'; ctx.fillRect(Math.round(x-9*SC),Math.round(y-SC),Math.round(18*SC),Math.max(2,Math.round(2.5*SC))); return; } const n=nightK(), sun=dry(), a=SUN[LA], b=SUN[LB];
-    if(sun>.02&&n<1&&(a||b)){ const A=a||b, B=b||a, m=A.map((v,i)=>v+(B[i]-v)*LK), al=m[5]*sun*(1-n); ctx.fillStyle='rgba(30,10,40,'+al.toFixed(3)+')'; ctx.beginPath(); ctx.ellipse(x+m[0]*SC,y+m[1]*SC,m[2]*SC,m[3]*SC,m[4],0,TAU); ctx.fill(); }
-    if(n>0){ ctx.fillStyle='rgba(20,8,30,'+(.27*n).toFixed(3)+')'; [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([dx,dy])=>{ ctx.beginPath(); ctx.ellipse(x+dx*8*SC,y+dy*1.4*SC,10*SC,1.9*SC,dx*dy*.18,0,TAU); ctx.fill(); }); } }
+  /* (12-30) a man in the air leaves his on the grass: smaller the higher he is, and further off on the side away from the light. up: how high (WEIGHT, at the end of this file); half of that in snow, and at night, where he has four.
+     OFF: how far for every pixel he is up. A quarter was tried: the shadow gets shorter by as much as it goes, so past the ring under his feet nothing was seen to move */
+  const OFF=.55;
+  function shade(x,y,tall=1,high){ const SC=E.SC, up=high==null?WEIGHT.take():WEIGHT.on()?high:0, half=up/2, sm=u=>(1-Math.min(.7,u/60))*tall, u=S.home&&S.home.snow?half:up, k=sm(u); if(E.lean){ ctx.fillStyle='rgba(20,8,30,.3)'; ctx.fillRect(Math.round(x-9*SC*k),Math.round(y-SC),Math.round(18*SC*k),Math.max(2,Math.round(2.5*SC*k))); return; } const n=nightK(), sun=dry(), a=SUN[LA], b=SUN[LB];
+    if(sun>.02&&n<1&&(a||b)){ const A=a||b, B=b||a, m=A.map((v,i)=>v+(B[i]-v)*LK), al=m[5]*sun*(1-n); ctx.fillStyle='rgba(30,10,40,'+al.toFixed(3)+')'; const d=SC*tall+u*OFF/Math.hypot(m[0],m[1]); ctx.beginPath(); ctx.ellipse(x+m[0]*d,y+m[1]*d,m[2]*SC*k,m[3]*SC*k,m[4],0,TAU); ctx.fill(); }
+    if(n>0){ const k4=sm(half), d=SC*tall+half*OFF/8.12; ctx.fillStyle='rgba(20,8,30,'+(.27*n).toFixed(3)+')'; [[1,1],[-1,1],[1,-1],[-1,-1]].forEach(([dx,dy])=>{ ctx.beginPath(); ctx.ellipse(x+dx*8*d,y+dy*1.4*d,10*SC*k4,1.9*SC*k4,dx*dy*.18,0,TAU); ctx.fill(); }); } }
+  /* the men of a two-man scene (12-30): most leaps for the ball are one a tenth of a second after the man has left the ground, and in a scene nobody had his large shadow. h: how high his hips are in the drawing (17 on his
+     feet, 31 at the top of a leap, 3 on the grass), s: the size he is drawn at. Going down he has less and less of it, lying none, as everywhere */
+  function under(c,x,y,h,s){ const tall=Math.min(1,(h-5)/11); if(c===ctx&&tall>.05&&WEIGHT.on()) shade(x,y,tall,Math.max(0,h-17.5)*s); }
   /* the night's rays: the same every twenty yards, so one stretch is painted once and laid down as often as it is in sight (it was painted again every frame) */
   const NB=[92,100,132], nmix=v=>'rgb('+NB.map(c=>Math.round(c+(255-c)*v)).join(',')+')', RW=SIDE+5; let RT=null, SLIT=.8;
   function rayTile(){ if(RT) return RT; const k=8, cv=document.createElement('canvas'); cv.width=Math.round(RW*2*k); cv.height=20*k; const x=cv.getContext('2d',{willReadFrequently:true}), X=f=>(f+RW)*k, Y=f=>(20-f)*k, edge=5/(SIDE+19);
@@ -209,7 +219,7 @@ function makeGround(E){
   let HM; const fresh=()=>{ if(S.home!==HM) home(S.home); };
   function home(h){ HM=h; noise(); T=[]; Q=[]; QI=0; fades=[]; WR.fill(0); KEYS.clear(); PYL.clear(); GAP=null; LP=null; sd=7; QN=null; seen=false; curF=null; off=null; fmark=true; fl=false; PT=-9; LC=null; h=h||{}; if(h.t0===undefined) h.t0=h.time; T0=h.t0; LA=LB=T0; LK=1; cov=h.rain||h.snow?1:0; BANK=cov>=1; AR=h.arrive&&GROUND.arrive&&!cov?h.arrive:null; TILES=[]; PC.k=null; }
   /* the quarter it is now: the light follows it, and the weather comes in with the one it was rolled for */
-  function qtr(q){ fresh(); if(!q||q===QN) return; QN=q; const h=S.home; if(!h) return; const to=GROUND.light?phase(T0,q):T0; if(!seen){ LA=LB=to; LK=1; h.time=plain(to); } else if(to!==LB){ if(LK>=.5) LA=LB; LB=to; LK=0; }
+  function qtr(q){ fresh(); if(!q||q===QN) return; QN=q; const h=S.home; if(!h) return; const to=GROUND.light?phase(T0,q,yearOf(h)):T0; if(!seen){ LA=LB=to; LK=1; h.time=q>1?plain(to):T0; /* it kicks off at the time that is on its card, however low the sun is: the matchup's picture is the week's */ } else if(to!==LB){ if(LK>=.5) LA=LB; LB=to; LK=0; }
     if(AR&&q>=AR.q){ if(q<=3&&!h.rain&&!h.snow){ h[AR.w]=true; cov=seen?0:1; BANK=!seen; } AR=null; } }
   function watch(fdt){ fresh(); const n=performance.now(), rdt=fdt!=null?fdt:clamp((n-last)/1000,0,.1); last=n; seen=true;
     if(LK<1){ LK=Math.min(1,LK+rdt/2); const h=S.home; if(h&&LK>=.5&&h.time!==plain(LB)) h.time=plain(LB); if(LK>=1) LA=LB; }
@@ -239,6 +249,16 @@ function makeGround(E){
     const trail=(x1,y1,x2,y2)=>{ const n=Math.max(1,Math.round(Math.hypot(x2-x1,y2-y1)/1.2)), ux=(x2-x1)/n/1.2, uy=(y2-y1)/n/1.2, w=(rnd()-.5)*3; for(let i=0;i<=n;i++) step(x1+(x2-x1)*i/n+Math.sin(i/n*Math.PI)*w+(i%2?.17:-.17),y1+(y2-y1)*i/n,ux,uy); };
     const inc=p.kind==='inc', yE=inc?a+4+rnd()*12:b, x1=clamp(x0+(rnd()-.5)*(p.kind==='pass'||inc?26:12),-SIDE+1,SIDE-1); trail(x0-1.5,a-4,x1,yE); for(let i=0;i<3;i++) trail(x0+(rnd()-.5)*16,a+1+rnd()*3,clamp(x1+(rnd()-.5)*5,-SIDE+1,SIDE-1),yE+(rnd()-.5)*3); for(let i=0;i<2;i++) trail((i?1:-1)*(9+rnd()*6),a,(i?1:-1)*(8+rnd()*9),a+5+rnd()*9);
     if(!inc&&b<100){ const [X,Y]=at(x1,b), hz=rnd()<.6; fall(X,Y,hz,rnd()<.5?1:-1,rnd()<.4?3:1); } }
-  return {home,qtr,watch,marks,persp,cover,pal,light,shade,rays,over,gone,loose,pulse,dust,told,knows,sky,kickLight,upright,clank,wob,drag,leap,fall:fallN,calm:CALM,
+  return {phase:()=>LK>=.5?LB:LA,wet:()=>cov>=.5,home,qtr,watch,marks,persp,cover,pal,light,shade,under,rays,over,gone,loose,pulse,dust,told,knows,sky,kickLight,upright,clank,wob,drag,leap,fall:fallN,calm:CALM,
     _s:()=>({strips:T.filter(Boolean).length,queue:(Q.length-QI)/5,wear:WR.reduce((a,b)=>a+b,0),LA,LB,LK,cov,q:QN,pylons:[...PYL.keys()],T0,AR}),_cov(v){ cov=v; if(v>=1) BANK=true; PC.k=null; },_light(t){ LA=LB=t; LK=1; if(S.home) S.home.time=plain(t); PC.k=null; },_flush(){ flush(1e9); while(fades.length) fadeStep(); },_T:()=>T,_W:()=>({WR,GX,GY,YT,XH}),_hit(k,o){ PYL.set(k,o); },_gap:()=>GAP,_night:nightK,_side(v){ if(v!=null){ SLIT=v; RT=null; } return SLIT; }};
 }
+
+/* ═══ WEIGHT ═══ (12-30)
+   How the field hears about the man who is being drawn: the engine asks paintedFrame which drawing he is in, and this, the last file to wrap it, reads the answer on its way back. Looks only: it all comes from
+   what is drawn, so a film of a play has it too.
+     up   how high he is off the grass, in pixels of the screen (LAB.shLift 0: nobody is, and the men of a scene have no large shadow, as before). shade() takes it, once: whoever is drawn after him without being
+          asked about (a flag bearer, a band) stands on the grass */
+const WEIGHT={up:0,on:()=>!(typeof window!=='undefined'&&window.LAB&&window.LAB.shLift===0),take(){ const v=WEIGHT.up; WEIGHT.up=0; return v; }};
+(function(G){ const OLD=G&&G.paintedFrame, FLAT=new Set(['down','downB','dive','fallF','fallB','slip']); if(!OLD) return;
+  G.paintedFrame=function(p,st,fr,face,t,lift,holder,fx){ const q=OLD(p,st,fr,face,t,lift,holder,fx); WEIGHT.up=q[3]>0&&!FLAT.has(q[0])&&WEIGHT.on()?q[3]:0; return q; };
+})(typeof window!=='undefined'?window:null);

@@ -393,7 +393,7 @@ PARTY.SHOW=[...PARTY.FIRST,...PARTY.TDS,...PARTY.SACK,...POSES,'dWag',...Object.
 PARTY.PUT=Object.values(CREAL).filter(k=>k!=='jSpike');   /* the ball set down on the grass beside him */
 PARTY.HOLDS=[...PARTY.SHOW,'lKnee','lHips','mUp',...Object.keys(RT)]; const SIDE=26.65, calm=!!(G.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 const D2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), LAID=new Set(['down','downB','dive','fallF','fallB','slip','kneel','getup','getupS']);
-const busy=(S,p)=>p.down||p.fxd||p.seqd||LAID.has(p.state)||(S.ps&&(p===S.ps.a||p===S.ps.b))||(S.fx&&(p===S.fx.a||p===S.fx.b||p===S.fx.c2)&&S.t-S.fx.t0<1.7);
+const busy=(S,p)=>p.down||p.fxd||p.seqd||LAID.has(p.state)||(S.ps&&(p===S.ps.a||p===S.ps.b))||(S.fx&&(p===S.fx.a||p===S.fx.b||p===S.fx.c2)&&S.t-S.fx.t0<1.7)||!!(p.xk&&G.MOVES&&MOVES.ONE[p.xk]&&S.t-p.xt0<MOVES.ONE[p.xk].len);   /* (12-29) or still in a short piece of his own: shoved out, pulling up at the pile */
 const TURN=['up','upRight','right','downRight','down','downLeft','left','upLeft'], tix=f=>{ const i=TURN.indexOf(f); return i<0?0:i; };
 const faceOf=(dx,dy,cur)=>{ const a=Math.atan2(dx,dy)*4/Math.PI, c=tix(cur); let d=((a-c)%8+8)%8; if(d>4) d-=8; return Math.abs(d)<.62?TURN[c]:TURN[((Math.round(a)%8)+8)%8]; };
 let PLAN=null; const plan=S=>{ if(!PLAN||PLAN.res!==S.result) PLAN={res:S.result,t0:S.t,acts:[],turn:new Map()}; return PLAN; };
@@ -406,13 +406,13 @@ const play=(k,o)=>{ o=o||{}; let on; return (p,S,dt)=>{ if(!on){ on=1; p.awm=tru
 const act=(S,p,...s)=>{ const A=S.aw; if(!p||(A&&((A.help&&A.help.m===p)||(A.five&&A.five.m===p)))) return; const W=plan(S); W.acts=W.acts.filter(a=>a.p!==p||!(a.dead=1)); W.acts.push({p,s,i:0,t0:S.t}); };
 /* up off the grass first: he's let go of by whatever put him there, and given as long as it takes to stand */
 const upLen=(S,p)=>{ const e=S.fx, q=e&&e.scene&&(p===e.a||p===e.b)&&FL.sceneUp&&FL.sceneUp(e.kind,p===e.a?'A':'B')||FL.SEQ.upF; return q&&q.s?Math.min(.8,q.s.len):.7; };
-const rise=()=>{ let z=null, n=0; return (p,S)=>{ const e=S.fx, on=e&&(p===e.a||p===e.b||p===e.c2); if(z==null){ if(p.seqd||(S.ps&&(p===S.ps.a||p===S.ps.b))||(on&&S.t-e.t0<1.3)||((p.state==='dive'||p.state==='slide'||p.state==='tdFall')&&S.t<(p.until||0)+.2)) return false;
-    const mv=G.MOVES&&MOVES.rising?MOVES.rising(p,S.t):0; n=mv?mv:on?Math.max(0,1.3+upLen(S,p)-(S.t-e.t0)):p.down||LAID.has(p.state)?upLen(S,p):0; z=S.t; p.awm=true; p.down=p.fxd=false; p.lift=0; p.vx=p.vy=0; if(S.stretch&&S.stretch.c===p) S.stretch=null; } if(p.state!=='run') p.state='stance'; return S.t-z>=n; }; };
+const rise=()=>{ let z=null, n=0; return (p,S)=>{ const e=S.fx, on=e&&(p===e.a||p===e.b||p===e.c2); if(z==null){ if(p.seqd||(S.ps&&(p===S.ps.a||p===S.ps.b))||(on&&S.t-e.t0<offAt(e,p))||((p.state==='dive'||p.state==='slide'||p.state==='tdFall')&&S.t<(p.until||0)+.2)) return false;
+    const mv=G.MOVES&&MOVES.rising?MOVES.rising(p,S.t):0; n=mv?mv:on?Math.max(0,offAt(e,p)+upLen(S,p)*quick(e,p)-(S.t-e.t0)):p.down||LAID.has(p.state)?upLen(S,p):0; z=S.t; p.awm=true; p.down=p.fxd=false; p.lift=0; p.vx=p.vy=0; if(S.stretch&&S.stretch.c===p) S.stretch=null; } if(p.state!=='run') p.state='stance'; return S.t-z>=n; }; };
 /* out of his run in a couple of strides, not on the spot */
 const brake=(p,S,dt)=>{ const v=Math.hypot(p.vx||0,p.vy||0); p.awm=true; if(v<2.6) return true; const k=Math.exp(-4.6*dt); p.vx*=k; p.vy*=k; p.x=clamp(p.x+p.vx*dt,FCx()-SIDE-1,FCx()+SIDE+1); p.y+=p.vy*dt; p.ph=(p.ph||0)+v*dt*1.5; p.state='run'; return false; };
 /* somewhere to show it: on the screen a man is a yard and a half wide and, close up, more than three tall, so with somebody that near in front of him (or a little nearer behind) he takes a few steps to where nobody is */
 const room=(S,p,x,y)=>{ let m=9; for(const q of S.P) if(q!==p) m=Math.min(m,Math.hypot((q.x-x)/1.75,(q.y-y)/(q.y<y?3.5:2.3))); return m; };
-const aside=()=>{ let g=null; return (p,S,dt)=>{ if(!g){ if(room(S,p,p.x,p.y)>=1) return true; let b=null, bs=-9; for(const d of [1.5,2.2,3]) for(let i=0;i<12;i++){ const a=i*Math.PI/6, x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d; if(Math.abs(x-FCx())>SIDE-.8||y>S.goal+9||y<-S.yd-9) continue; const s=Math.min(1.15,room(S,p,x,y))-d*.1; if(s>bs){ bs=s; b=[x,y]; } } if(!b) return true; g=go(b[0],b[1],4.6); } return g(p,S,dt); }; };
+const aside=()=>{ let g=null; return (p,S,dt)=>{ if(!g){ if(room(S,p,p.x,p.y)>=1) return true; let b=null, bs=-9; for(const d of [1.5,2.2,3]) for(let i=0;i<12;i++){ const a=i*Math.PI/6, x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d; if(Math.abs(x-FCx())>SIDE-.8||y>S.goal+9||y<-S.yd-9) continue; const s=Math.min(1.15,room(S,p,x,y))-d*.1; if(s>bs){ bs=s; b=[x,y]; } } if(!b) return true; g=go(b[0],b[1],LABV('scenes',1)?6.2:4.6); } return g(p,S,dt); }; };
 /* and then the show itself, the way the engine starts one; the act lets go of him when it's over */
 const begin=k=>(p,S)=>{ if(S.aw&&S.aw.c===p&&S.aw.pointed) S.aw.pointed=S.t; p.vx=p.vy=0; p.clr=1; PARTY.cele(p,k); p.clr=0; return true; };
 const over=(p,S)=>{ if(p.state==='spinFlex'&&p.cele0!=null){ const u=S.t-p.cele0; p.facing=u>=.16&&u<.64?SPIN8[Math.floor((u-.16)/.06)%8]:'down'; } return S.t>=p.until-.02; };
@@ -420,14 +420,31 @@ const over=(p,S)=>{ if(p.state==='spinFlex'&&p.cele0!=null){ const u=S.t-p.cele0
 const proud=(p,S)=>{ p.pr=1; return true; };
 const basks=()=>{ let g=null, z=null; return (p,S,dt)=>{ if(z==null){ z=S.t; p.pr=1; p.state='stance'; p.vx=p.vy=0; g=rnd()<.6?go(clamp(p.x+toMid(p)*(2.4+rnd()*2.6),FCx()-SIDE+1,FCx()+SIDE-1),p.y>S.goal+9?S.goal+8:p.y-rnd()*.8,2.1):null; } return S.t-z<.35?false:!g||S.t-z>5||g(p,S,dt); }; };
 PARTY.after=(S,dt,burst)=>{ if(!PLAN||PLAN.res!==S.result||!PARTY.on){ if(!PARTY.on||!S.result) return; plan(S); } const W=PLAN;
-  if(!W.late&&S.t-W.t0>.04){ W.late=1; const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M; if(M&&M.down>4&&/^(gain|loss|inc)$/.test(W.res.kind)){ down(S); if(!(S.sig&&S.t-S.sig.t0<.3&&S.sig.k==='nogood')) say(S,'turn'); else W.after=S.t+1.9; } }   /* the drive died on fourth down */
+  if(!W.late&&S.t-W.t0>.04){ W.late=1; const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M; if(M&&M.down>4&&/^(gain|loss|inc)$/.test(W.res.kind)){ stopShow(S); down(S); if(!(S.sig&&S.t-S.sig.t0<.3&&S.sig.k==='nogood')) say(S,'turn'); else W.after=S.t+1.9; } }   /* the drive died on fourth down */
   if(W.after&&S.t>W.after){ W.after=0; say(S,'turn'); }   /* incomplete first, then the ball goes the other way */
   for(const a of W.acts){ if(a.dead) continue; if(a.i<a.s.length&&a.s[a.i]===ready&&S.t-a.t0>4){ a.dead=1; continue; } while(!a.dead&&a.i<a.s.length&&a.s[a.i](a.p,S,dt)) a.i++; if(!a.dead&&a.i>=a.s.length){ a.dead=1; a.p.awm=false; a.p.celeAt=null; a.p.vx=a.p.vy=0; if(PARTY.HOLDS.includes(a.p.state)||a.p.state==='run'||CELS.has(a.p.state)) a.p.state='stance'; } }
   for(const [p,T] of W.turn){ if(S.t<T.at) continue; T.at=S.t+.042; const a=tix(p.facing), d=(tix(T.f)-a+8)%8; if(d) p.facing=TURN[(a+(d<=4?1:7))%8]; if(p.facing===T.f) W.turn.delete(p); }
-  if(burst) for(const p of S.P){ const c=p.pv&&CEL[CREAL[p.state]||p.state]; if(!c||!c.dust) continue; const u=S.t-p.cele0; for(const d of c.dust) if(u>=d&&u-dt<d) burst(p.x,p.y-.2,9,{cols:['#8f8a80','#b8b2a6','#6d685f'],sp:1.9,vz:1.3,z:.1,life:.45}); } };
+  if(burst) for(const p of S.P){ const c=p.pv&&CEL[CREAL[p.state]||p.state]; if(!c||!c.dust) continue; const u=S.t-p.cele0; for(const d of c.dust) if(u>=d&&u-dt<d) burst(p.x,p.y-.2,9,{cols:['#8f8a80','#b8b2a6','#6d685f'],sp:1.9,vz:1.3,z:.1,life:.45}); }
+  noted(S); };
 
 /* ── touchdowns: eighteen now, each as likely as the next out of the ones that fit where he is, and none twice in a game ── */
-const USED=new Set(); PARTY.newGame=()=>{ USED.clear(); lastDrop=''; FN=''; };
+const USED=new Set(); PARTY.newGame=()=>{ USED.clear(); DUE=[]; lastDrop=''; FN=''; };
+/* ── WHAT HE HAS SEEN ── (12-30; LAB.seen=0: a dance is only kept from coming twice in a game, as before) the list on this phone, by name, the newest first: the last 40 on a touchdown, 4 on a first down, 1 after a sack, 1 after a stop.
+   A touchdown dance comes back once ten others have been (the row with his team mates once forty have: one of them comes over seldom), and of all the others that fit each is as likely as the next. It is written when the man is at it, in a play he runs himself,
+   not when it is drawn (that may be called off) and never by a film: the men of a film are others than the ones the draw was for. No room to store it, or not allowed: it is kept in memory */
+const KEPT={td:40,fd:4,sk:1,st:1}, AGAIN=k=>k==='tRow'?40:10; let BOOK=null, DUE=[], FDA=null;
+const book=PARTY.seen=()=>{ if(!BOOK){ let j=null; try{ j=JSON.parse(localStorage.getItem('gfl-seen')||'null'); }catch(e){} BOOK={}; for(const w in KEPT) BOOK[w]=(j&&Array.isArray(j[w])?j[w]:[]).filter(k=>typeof k==='string').slice(0,KEPT[w]); } return BOOK; };
+const since=(w,k)=>{ const i=book()[w].indexOf(k); return i<0?99:i; }, keeps=w=>LABV(w==='st'?'stopTurn':'seen',1);   /* how many others have been since */
+/* a man who is about to do one of L; and, each tick after the whistle, whether he is at it. The thumb may have asked for another: then the one he broke off is taken back out and the one he does goes in */
+const due=PARTY.due=(w,S,p,L)=>{ if(!keeps(w)||!p) return; DUE=DUE.filter(d=>d.w!==w&&d.P===S.P); DUE.push({w,p,L,P:S.P,k:null}); };
+const noted=S=>{ const A=S.aw; if(A&&A.dance&&A!==FDA&&A.res===S.result&&S.P.includes(A.c)){ FDA=A; due('fd',S,A.c,[A.dance]); }
+  for(const d of DUE){ const k=d.p.state; if(d.P!==S.P||k===d.k||!d.L.includes(k)||(d.p.cele0==null&&k!=='highFive')) continue; const L=book()[d.w]; if(d.k!=null&&L[0]===d.k) L.shift(); d.k=k; L.unshift(k); L.length=Math.min(L.length,KEPT[d.w]); try{ localStorage.setItem('gfl-seen',JSON.stringify(BOOK)); }catch(e){} } };
+/* out of these, the ones he hasn't seen in this game or lately; every one of them has been: the one longest ago. Nothing with the list switched off */
+const rested=PARTY.rested=L=>{ if(!keeps('td')) return null; const F=L.filter(k=>!USED.has(k)&&since('td',k)>=AGAIN(k)), m=Math.max(...L.map(k=>since('td',k))); return F.length?F:L.filter(k=>since('td',k)===m); };
+/* the first-down dances without the last four (fdPick in v6-engine.js, which throws its own dice) */
+PARTY.firsts=list=>{ if(!keeps('fd')) return list; const L=list.filter(k=>since('fd',k)>=KEPT.fd); return L.length?L:list; };
+/* a sack: one of the three of its own, not the one after the last sack */
+const sackOne=()=>pickOf(keeps('sk')?PARTY.SACK.filter(k=>since('sk',k)):PARTY.SACK);
 const homeMan=(S,c)=>((S.home&&S.home.k)||'o')===c.side, FCx=()=>PARTY.FC||0, mates=(S,c,d)=>S.P.filter(p=>p!==c&&p.side===c.side&&!busy(S,p)&&!p.awm&&D2(p,c)<d).sort((a,b)=>D2(a,c)-D2(b,c));
 const clear=(S,c)=>S.P.reduce((m,p)=>p.side===c.side||p.down?m:Math.min(m,D2(p,c)),99);
 const wide=(S,c,d)=>{ const x=c.x+(c.vy>1?c.vx/c.vy:0)*d-FCx(); return Math.abs(x)>SIDE-5.5&&Math.abs(x)<SIDE-.4; };
@@ -435,41 +452,51 @@ const wide=(S,c,d)=>{ const x=c.x+(c.vy>1?c.vx/c.vy:0)*d-FCx(); return Math.abs(
 const onFeet=(S,c)=>!busy(S,c)&&!/^(tdFall|slide)$/.test(c.state);
 const FITS={tWall:(S,c)=>homeMan(S,c)&&!calm&&c.x-FCx()<5&&onFeet(S,c),
   tKnees:(S,c)=>!calm&&c.state==='run'&&Math.hypot(c.vx||0,c.vy||0)>3.5,tShow:(S,c,a)=>a!=null&&!calm,tPylon:(S,c,a)=>a!=null&&!calm&&wide(S,c,a),tHammy:()=>true,tRow:(S,c)=>onFeet(S,c)&&mates(S,c,5.5).length>0};
-const pool=(S,c,list,a)=>{ const L=list.filter(k=>!FITS[k]||(!S.ret&&FITS[k](S,c,a))); let F=L.filter(k=>!USED.has(k)); if(!F.length){ L.forEach(k=>USED.delete(k)); F=L; } return F; };
+const pool=(S,c,list,a)=>{ const L=list.filter(k=>!FITS[k]||(!S.ret&&FITS[k](S,c,a))); if(!S.ret&&keeps('td')) return rested(L); let F=L.filter(k=>!USED.has(k)); if(!F.length){ L.forEach(k=>USED.delete(k)); F=L; } return F; };
 PARTY.fresh=list=>{ const S=PARTY.S, c=S&&((S.ret&&S.ret.R)||S.carrier||(S.ball&&S.ball.holder)); if(!c||!PARTY.on) return pickOf(list.filter(k=>!PARTY.TDS.includes(k))); if(list.length<8) return pickOf(list);
   const d=c.tdk, fits=d&&(d==='tShow'||d==='tPylon'?onFeet(S,c):!FITS[d]||FITS[d](S,c)), k=fits&&list.includes(d)?d:pickOf(pool(S,c,list));   /* the draw from eight yards out only counts if it still suits him: he may have been brought down over the line since */
   c.tdk=null; USED.add(k); PARTY.ALL=list; return k; };
-/* two of them begin before the line, so with nobody near him the draw is made eight yards out: he may high-step it in at the same speed, or lay out over the pylon from the same stride */
-let ALLTD=null; function inFront(S){ const c=S.carrier; if(!c||c.down||c.state!=='run'||S.over||S.fx||S.seq||S.ps||calm){ return; } const d=S.goal-c.y; if(d>8||d<0||!(c.vy>3)){ return; } const n=clear(S,c);
-  if(c.tdz==null){ if(n<5) return; c.tdz=1; const L=G.LAB&&LAB.dance, all=(typeof TDALL!=='undefined'?TDALL:null)||ALLTD; if(!all) return; c.tdk=L&&PARTY.TDS.includes(L)?L:G.LAB&&LAB.cele?null:pickOf(pool(S,c,all,d)); }
-  if(c.tdk==='tShow'){ if(n<2.8){ c.hs=null; c.tdk=null; } else if(c.hs==null) c.hs=S.t; } else if(c.tdk==='tPylon'&&d<1.3){ if(n<2.4) c.tdk=null; else if(c.py0==null) c.py0=S.t; } }
+/* two of them begin before the line, so with nobody near him the draw is made eight yards out: he may high-step it in at the same speed, or lay out over the pylon from the same stride.
+   (12-30) and not before he is through the line of scrimmage with nobody left in front of him: from the seven the back stood free behind his own line, held the ball up and stepped into the pile; three of four high steps began there, and hardly one of those was kept up */
+const ahead=(S,c)=>c.y<1||S.P.some(q=>q.side!==c.side&&!q.down&&q.y>c.y&&Math.abs(q.x-c.x)<2+(q.y-c.y)*.5);
+let ALLTD=null; function inFront(S){ const c=S.carrier; if(!c||c.down||c.state!=='run'||S.over||S.fx||S.seq||S.ps||calm){ return; } const d=S.goal-c.y; if(d>8||d<0||!(c.vy>3)){ return; } const n=clear(S,c), far=keeps('td');   /* (12-30) four yards of room instead of five, and the high step goes on until one is within 2.4 instead of 2.8 */
+  if(c.tdz==null){ if(n<(far?4:5)||(far&&ahead(S,c))) return; c.tdz=1; const L=G.LAB&&LAB.dance, all=(typeof TDALL!=='undefined'?TDALL:null)||ALLTD; if(!all) return; c.tdk=L&&PARTY.TDS.includes(L)?L:G.LAB&&LAB.cele?null:pickOf(pool(S,c,all,d)); }
+  if(c.tdk==='tShow'){ if(n<(far?2.4:2.8)){ c.hs=null; c.tdk=null; } else if(c.hs==null) c.hs=S.t; } else if(c.tdk==='tPylon'&&d<1.3){ if(n<2.4) c.tdk=null; else if(c.py0==null) c.py0=S.t; } }
 const toMid=p=>p.x<FCx()?1:-1;
 const FACING={fChop:p=>toMid(p)>0?'upRight':'upLeft',fChain:p=>toMid(p)>0?'right':'left',tHammy:p=>toMid(p)>0?'downRight':'downLeft',tRow:p=>toMid(p)>0?'right':'left',tPylon:p=>toMid(p)>0?'upLeft':'upRight'};
 /* he starts one: his own length, round to it from the way he was facing, and whatever goes with it */
 /* where he goes up: the home people's end of the stand (the visitors have the right of it), between the ones who stand along the wall there */
 const WALLX=[-19.9,-17.5,-15.2,-12.4,-9.35,-6.65];
+/* (12-30) ASKED FOR, he goes up wherever there are people of his own, not only on the left at home: the nearest place where the front rows are theirs for a yard and a bit to both sides (split in v6-crowd.js knows who sits where; on the road that is
+   a pocket of visitors), clear of the posts. [how far from the middle, how long he runs], or nothing: none of his own down there */
+const wallX=PARTY.wallX=(S,p)=>{ const h=homeMan(S,p), x0=p.x-FCx(), run=x=>Math.hypot(x-x0,S.goal+13.5-p.y)/7.9+.2, C=typeof CROWD!=='undefined'&&CROWD._who&&CROWD._c, k=KPX/SCL, L=h?WALLX.slice():[];
+  if(C) for(let x=-20;x<=20;x+=.8){ if(Math.abs(x)<3.6||(h&&x<0)) continue; const u=C.SW/2+x*k, w=1.25*k; let ok=true; for(let r=0;ok&&r<(h?3:2);r++) ok=CROWD._who.split(r,[[u-w,u+w]]).every(q=>q[0]===(h?0:1)); if(ok) L.push(x); }
+  const x=L.length?L.reduce((a,b)=>Math.abs(b-x0)<Math.abs(a-x0)?b:a):null; return x==null?null:[x,run(x)]; };
 const MVS=new Set(['tWall','tKnees','tPylon','tShow']);
 /* (12-24) the ones he's already running to, or that take their time: no snowbank first. He'd dive into it with his pylon dive half done, or still be up on the wall when the film stops */
 PARTY.goes=k=>PARTY.on&&(MVS.has(k)||k==='tRow');
+/* (12-30) his own return, unless he picked for himself (S.ret.th): then it is run like any other, from PARTY.back */
+const inRet=S=>!!S.ret&&!S.ret.th; let WX=null, SDX=0;   /* where on the wall, and which way over the grass, when it was asked for */
 PARTY.start=(S,p,k,f0)=>{ if(!PARTY.on) return;
   /* before he starts: up off the grass, out of his run, and clear of the others */
   if(!p.clr&&!S.ret&&!MVS.has(k)&&S.result){ const e=S.fx, on=e&&p===e.b&&S.t-e.t0<2.1, v=Math.hypot(p.vx||0,p.vy||0); if(k==='spike'){ S.ball.holder=p; S.loose=null; } p.facing=f0||p.facing; p.state=!on&&v>2.6?'run':'stance'; p.cele0=null; p.celeAt=S.t+99; p.celeOf=null; p.until=p.danceEnd=S.t+99; act(S,p,on?rise():brake,aside(),begin(k),over,basks()); return; }
   const q=CQ[CREAL[k]||k]; p.hs=null; if(q){ p.pv=1; p.jn=0; p.until=p.cele0+q.len; if(p.danceEnd) p.danceEnd=p.until; if(FACING[k]) p.facing=FACING[k](p); p.ballSd=(p.facing==='left'||p.facing==='downLeft'||p.facing==='upLeft'?-1:1)*(k==='tRow'?2:1); }
-  if(S.ret) return; if(k!=='spinFlex'&&f0) swing(S,p,p.facing,f0);
+  if(inRet(S)) return S.ret.rep?undefined:noted(S); if(k!=='spinFlex'&&f0) swing(S,p,p.facing,f0);   /* his own return: he is at it at once, and nothing ticks after it */
   const run=()=>{ p.state='run'; p.cele0=null; p.celeAt=S.t+9; p.celeOf=null; }, v0=Math.max(4,Math.hypot(p.vx||0,p.vy||0)); let sd=toMid(p);
   /* (12-24) on his knees he slides about five yards across: toward the middle, or the other way if a man is standing in that lane and the other one is free */
-  if(k==='tKnees'){ const free=d=>Math.abs(p.x+d*5.4-FCx())<SIDE-1?[2,3.6,5.2].reduce((m,u)=>Math.min(m,room(S,p,p.x+d*u,p.y+.9)),9):-1; if(free(sd)<1&&free(-sd)>=1) sd=-sd; }
+  if(k==='tKnees'){ const free=d=>Math.abs(p.x+d*5.4-FCx())<SIDE-1?[2,3.6,5.2].reduce((m,u)=>Math.min(m,room(S,p,p.x+d*u,p.y+.9)),9):-1; if(free(sd)<1&&free(-sd)>=1) sd=-sd; if(SDX&&free(SDX)>=.6) sd=SDX; }
   if(k==='spike'&&S.loose){ Object.assign(S.loose,{d:'spike',f:'down',t0:S.t+.36,to:{x:p.x+1.9*sd,y:p.y-.5}}); }
-  else if(k==='tShow'){ let z=0; plan(S).turn.delete(p); p.facing=f0||'up'; act(S,p,play('tShow',{move:(q,u,dt)=>{ const w=u<.95?Math.max(3.4,v0*Math.exp(-7*u)):3.4*Math.exp(-9*(u-.95)); if(u<1.4){ q.y+=w*dt; q.x=clamp(q.x+(q.vx||0)*Math.exp(-7*u)*dt,FCx()-SIDE+1,FCx()+SIDE-1); } if(!z&&u>.93){ z=1; swing(S,q,'down'); } }}),basks()); }
-  else if(k==='tWall'){ run(); plan(S).turn.delete(p); const x0=p.x-FCx(), x=WALLX.reduce((a,b)=>Math.abs(b-x0)<Math.abs(a-x0)?b:a); act(S,p,go(FCx()+x,S.goal+13.5,Math.max(7.6,Math.min(9,v0))),(q,S)=>{ q.facing='up'; return true; },play('tWall'),turn('down'),basks()); }
+  else if(k==='tShow'){ let z=0; const far=clamp((S.goal+10.4-p.y)/4.4,.25,1);   /* asked for deep in the end zone: shorter steps, he stays on the grass */ plan(S).turn.delete(p); p.facing=f0||'up'; act(S,p,play('tShow',{move:(q,u,dt)=>{ const w=u<.95?Math.max(3.4,v0*Math.exp(-7*u)):3.4*Math.exp(-9*(u-.95)); if(u<1.4){ q.y+=w*far*dt; q.x=clamp(q.x+(q.vx||0)*Math.exp(-7*u)*dt,FCx()-SIDE+1,FCx()+SIDE-1); } if(!z&&u>.93){ z=1; swing(S,q,'down'); } }}),basks()); }
+  else if(k==='tWall'){ run(); plan(S).turn.delete(p); const x0=p.x-FCx(), x=WX!=null?WX:WALLX.reduce((a,b)=>Math.abs(b-x0)<Math.abs(a-x0)?b:a); WX=null; act(S,p,go(FCx()+x,S.goal+13.5,Math.max(7.6,Math.min(9,v0))),(q,S)=>{ q.facing='up'; return true; },play('tWall'),turn('down'),basks()); }
   else if(k==='tKnees'){ run(); plan(S).turn.delete(p); let z=null; const f=sd>0?'downRight':'downLeft';
     act(S,p,(q,S,dt)=>{ if(z==null) z=S.t; const u=clamp((S.t-z)/.34,0,1), w=Math.min(8,v0), a=u*1.9, vx=Math.sin(a)*w*sd, vy=Math.cos(a)*w; q.awm=true; q.vx=vx; q.vy=vy; q.x+=vx*dt; q.y+=vy*dt; q.ph=(q.ph||0)+w*dt*1.5; q.facing=faceOf(vx,vy,q.facing); return u>=1; },(q,S)=>{ q.facing=f; return true; },
       play('tKnees',{move:(q,u,dt)=>{ const w=u<.12?6.6:6.6*Math.exp(-2.1*(u-.12)); if(u<1.5){ q.x+=sd*w*dt; q.y-=w*.22*dt; } }}),basks()); }
-  else if(k==='tPylon'){ const at=p.py0!=null?p.py0:S.t, ux=(p.vx||0)/v0, uy=(p.vy||v0)/v0; p.py0=null; plan(S).turn.delete(p); p.facing=FACING.tPylon(p); act(S,p,play('tPylon',{at,move:(q,u,dt)=>{ const w=v0*(u<.36?1:Math.exp(-6*(u-.36))); if(u<1){ q.x=clamp(q.x+ux*w*dt,FCx()-SIDE-1,FCx()+SIDE+1); q.y+=uy*w*dt; } }}),basks()); }
+  else if(k==='tPylon'){ const at=p.py0!=null?p.py0:S.t, ux=(p.vx||0)/v0, uy=(p.vy||v0)/v0; p.py0=null; p.cele0=at; /* (12-30) he is in the air already: without it the picture at the whistle stood him up again before he went on */ plan(S).turn.delete(p); p.facing=FACING.tPylon(p); act(S,p,play('tPylon',{at,move:(q,u,dt)=>{ const w=v0*(u<.36?1:Math.exp(-6*(u-.36))); if(u<1){ q.x=clamp(q.x+ux*w*dt,FCx()-SIDE-1,FCx()+SIDE+1); q.y+=uy*w*dt; } }}),basks()); }
   else if(k==='tRow'){ const a=p, t0=S.t, f=p.facing; mates(S,p,5.5).slice(0,2).forEach((m,i)=>{ let n=0; act(S,m,go(p.x-sd*1.95*(i+1),p.y,7.2),turn(f),(q,S)=>{ q.vx=q.vy=0; if(!n) n=Math.ceil((S.t-t0)/.62); return S.t>=t0+n*.62; },(q,S,dt)=>{ if(n>3) return true; if(!q.rw) q.rw=play('tRow',{jn:n,until:t0+CQ.tRow.len}); return q.rw(q,S,dt); }); }); } };
 
 /* ── the defense ── a sack: one of three of its own three times in four, else one of the old ones; he gets up off the grass first */
-PARTY.sack=(S,p)=>{ if(!PARTY.on) return; p.pv=1; p.jn=0; const e=S.fx, L=G.LAB&&LAB.dance, sk=e&&e.flex&&e.a===p; if(sk&&(PARTY.SACK.includes(L)||rnd()<.75)) p.state=p.celeState=PARTY.SACK.includes(L)?L:pickOf(PARTY.SACK);
+PARTY.sack=(S,p)=>{ if(!PARTY.on) return; p.pv=1; p.jn=0; const e=S.fx, L=G.LAB&&LAB.dance, sk=e&&e.flex&&e.a===p, old=p.state; if(sk) due('sk',S,p,[...PARTY.SACK,'flex','wings','sky','cross','celebrate']);
+  if(sk&&(PARTY.SACK.includes(L)||rnd()<.75||(keeps('sk')&&!since('sk',old)))) p.state=p.celeState=PARTY.SACK.includes(L)?L:sackOne();   /* (12-30) and never the one after the last sack again: an old one that would be gives way to one of its own */
   if(e&&e.a===p&&!S.ret&&S.result){ const k=p.state; e.flex=false; p.celeState=p.state='stance'; p.cele0=null; p.until=S.t+99; act(S,p,rise(),aside(),show(k),over,proud); return; }
   const q=CQ[CREAL[p.state]||p.state]; p.until=S.t+(q?q.len:1.8); };
 /* a defender's: the same, from whichever way he's facing round to us */
@@ -481,12 +508,13 @@ function grounded(S,c){ const k=tdPick(); c.celeAt=S.t+99; c.celeOf=null; S.cele
 /* ── the whistle ── most plays end with nothing special */
 let lastRx=''; const some=p=>{ const L=G.LAB; return L&&L.cele==='all'?true:L&&L.cele==='off'?false:rnd()<p; };
 PARTY.whistle=(S,kind)=>{ if(!PARTY.on) return; const L=G.LAB||{}; say(S,sigOf(S,kind));
+  if(kind==='gain') return chains(S);
   if(kind==='inc'){ const r=S.P.find(p=>p.side==='o'&&DT[p.cv]&&p.cv0===S.t);
     if(r){ if(!some(.7)) return; const only=RT[L.rx]?L.rx:null, k=only||pickOf(Object.keys(RT).filter(x=>x!==lastRx)); lastRx=k; const f=r.facing==='up'?'down':r.facing==='upRight'||r.facing==='right'?'downRight':r.facing==='upLeft'||r.facing==='left'||r.facing==='upL'?'downLeft':r.facing;
       const s=[wait(DT[r.cv].len-C0-.03),ready,turn(f),play(k)]; if(k==='rxClap') s.push(go(r.x*.8,Math.max(r.y-7,Math.min(r.y,-1)),4.8)); act(S,r,...s); return; }
-    const b=(S.pops||[]).filter(o=>o.t0>=S.t-.02&&/^(Broken up|Swatted|Pass breakup)$/.test(o.text)&&o.p&&o.p.side==='d')[0]; if(b&&some(.4)) act(S,b.p,ready,wait(.12),turn('down'),play('dWag')); return; }
+    const b=(S.pops||[]).filter(o=>o.t0>=S.t-.02&&/^(Broken up|Swatted|Pass breakup)$/.test(o.text)&&o.p&&o.p.side==='d')[0]; if(!b) blames(S); else if(some(.4)&&!drops(S,b.p)) act(S,b.p,ready,wait(.12),turn('down'),play('dWag')); return; }
   if(kind==='td'){ const w=S.carrier||(S.ball&&S.ball.holder)||S.P.find(p=>p.celeAt!=null||CELS.has(p.state)); flagsOut(S,w); watched(S,w); const c=S.carrier||(S.ball&&S.ball.holder); if(c&&c.side==='o'&&!S.ret&&S.cele!=='highFive'&&c.celeAt==null&&!CELS.has(c.state)) grounded(S,c); }
-  if(kind==='to'){ const e=S.fx, h=S.result&&S.result.head; if(h==='Intercepted'&&S.picker) picked(S,S.picker); else if(h==='Strip sack'&&e&&e.a&&e.a.side==='d'&&some(.6)) act(S,e.a,rise(),aside(),show(PARTY.SACK.includes(L.dance)?L.dance:pickOf(PARTY.SACK)),over,proud); down(S); } };
+  if(kind==='to'){ const e=S.fx, h=S.result&&S.result.head; if(h==='Intercepted'&&S.picker) picked(S,S.picker); else if(/^(Strip sack|Fumble)$/.test(h)&&stopShow(S)); else if(h==='Strip sack'&&e&&e.a&&e.a.side==='d'&&some(.6)){ due('sk',S,e.a,PARTY.SACK); act(S,e.a,rise(),aside(),show(PARTY.SACK.includes(L.dance)?L.dance:sackOne()),over,proud); } down(S); } };
 /* he pulled a man up who's got something to show: a couple of steps back out of his way */
 PARTY.off=(S,m,c)=>{ if(PARTY.on&&S.aw&&S.aw.dance) act(S,m,aside()); };
 /* a pick: now and then the whole secondary runs to the end zone with him (or gathers where he is, if it's a long way off) and poses for the camera; sometimes he does his own thing; often neither */
@@ -565,7 +593,8 @@ let RG={m:null,t:0}; PARTY.ref=(ctx,x,y,s,mode,i)=>{ if(!PARTY.on||!cast()) retu
 const sigOf=(S,kind)=>{ const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, R=S.result||{}; return kind==='td'?'td':M&&M.conv?'nogood':S.ret?null:kind==='inc'?'nogood':kind==='safety'?'safety':kind==='to'?'turn':kind==='gain'&&S.togo>0&&R.yards>=S.togo?'first':null; };
 const say=(S,k)=>{ S.sig=k?{k,t0:S.t}:null; };
 /* now and then one or two of his own who are near and on their feet throw their arms up where they stand (nobody runs over); now and then a man he beat puts his hands on his hips */
-const watched=(S,c)=>{ if(!c||S.ret) return; if(some(.5)) mates(S,c,17).filter(p=>/^(stance|run|block)$/.test(p.state)).slice(0,rnd()<.4?1:2).forEach(m=>act(S,m,ready,wait(.12+rnd()*.5),play('mUp')));
+const watched=(S,c)=>{ if(!c||S.ret) return; const M=PARTY.mood?PARTY.mood(S):0; if(M<0&&canQuiet()&&quiet(S)) return;   /* (12-30) a man who doesn't dance isn't danced for; a touchdown that ties it or puts them ahead at the very end has more of them, and more often */
+  if(some(M>0?.7:.5)) mates(S,c,M>0?24:17).filter(p=>/^(stance|run|block)$/.test(p.state)).slice(0,M>0?2+Math.floor(rnd()*3):rnd()<.4?1:2).forEach(m=>act(S,m,ready,wait(.12+rnd()*.5),play('mUp')));
   if(some(.4)){ const d=S.P.filter(p=>p.side!==c.side&&!busy(S,p)&&!p.awm&&D2(p,c)<13&&D2(p,c)>1.6).sort((a,b)=>D2(a,c)-D2(b,c))[0]; if(d) act(S,d,ready,wait(.4+rnd()*.4),turn(toMid(d)>0?'downRight':'downLeft'),play('lHips',{hold:1})); } };
 /* a home touchdown sometimes brings the flags out, from the side of the field he's nearer */
 const flagsOut=(S,c)=>{ const L=G.LAB, M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M; if(!c||!S.sig||calm||(M&&M.conv)||!homeMan(S,c)||S.cele==='tWall'||c.state==='tWall') return; if(L&&L.flags!=null?L.flags:rnd()<(S.home&&S.home.event?.85:.5)) S.sig.f=c.x<FCx()?1:-1; };
@@ -573,10 +602,91 @@ const flagsOut=(S,c)=>{ const L=G.LAB, M=typeof MATCH!=='undefined'&&MATCH&&MATC
 if(G.PAINTX&&PAINTX.WARM){ const W=PAINTX.WARM, put=(vs,sts)=>{ const a=[]; for(const v of vs) for(const st of sts) for(let i=0;i<S3[st].frames().length;i++) a.push([v,st,i]); return a; }, at=W.findIndex(w=>w&&w[1]==='dive');
   W.splice(at<0?W.length:at,0,...put(['back','qback'],['thLoad','thSet','thFlick']),...put(['side','back','qback'],['cHands']));
   W.push(...put(['back','qback'],['thHeave','thSide','thJump']),...put(['qback'],['thRun','thCross']),...put(['side','back','qback'],['cBody','cHigh','cLow','cBack','cReach']),...put(['front','qfront','side'],['aProud','aProudB']),...put(['front','qfront'],['mUp'])); }
-const SIGNS=[[refMan,'jog',['up','upRight','right','downRight','down']],[refMan,'stand',['up','down']],[refMan,'td',['down']],[refMan,'nogood',['down']],[refMan,'first',['upRight']],[refMan,'turn',['downRight']],[()=>postMan(0),'td',['down']],[()=>postMan(1),'td',['down']],[()=>postMan(0),'nogood',['down']],[()=>postMan(1),'nogood',['down']]];
-if(G.PAINTX) PAINTX.people=()=>{ if(cast()) CAST.first(()=>SIGNS.forEach(([who,k,F])=>CAST.need(who(),k,F))); };   /* (12-27) the gate asks for them first thing behind the matchup card: nobody waits for an official's arms */
+const SIGNS=[[refMan,'nogood',['down']],[refMan,'td',['down']],[refMan,'first',['upRight']],[refMan,'turn',['downRight']],[refMan,'stand',['up','down']],[refMan,'jog',['up','upRight','right','downRight','down']],[()=>postMan(0),'td',['down']],[()=>postMan(1),'td',['down']],[()=>postMan(0),'nogood',['down']],[()=>postMan(1),'nogood',['down']]];
+if(G.PAINTX) PAINTX.people=few=>{ if(!cast()) return; const ask=()=>SIGNS.slice(0,few||99).forEach(([who,k,F])=>CAST.need(who(),k,F)); if(few) ask(); else CAST.first(ask); };   /* (12-27) the gate asks for them before anybody else: nobody waits for an official's arms. (12-28) First what is painted on the spot if it is not there (SAID), on the menu page if there is time, else behind the matchup card once everybody round the field has a drawing of each thing he does (few: how many of the list, as part of that one: front in v6-sideline.js) */
 if(G.PAINTX&&PAINTX.WARM&&cast()) for(const [who,k,F] of SIGNS){
   const n=CAST._frames(k).F.length*F.length; PAINTX.WARM.push(()=>CAST.need(who(),k,F)); for(let i=0;i<n;i++) PAINTX.WARM.push(()=>CAST.work(.01)); }
+
+/* ═══ 5b. TOGETHER ═══ (12-29) two that take more than one man: the defense enjoys a stop (dStop), and a lineman picks up the back who ran it in (olTd). Drawing only, by the dice up there; LAB.dStop=0 and LAB.olTd=0 take them out */
+const LABV=(k,d)=>{ const L=G.LAB; return L&&L[k]!=null?L[k]:d; };
+/* how big a drawing point is on the screen just now: how high they go is a part of the man, near or far */
+let SCL=1.5; { const o0=PARTY.over; PARTY.over=(ctx,S,toS,s)=>{ SCL=s; o0(ctx,S,toS,s); }; }
+/* up at each other: the last stride, off one foot, chest out with both arms thrown up, back off him and down on two feet, and a roar at each other. He stands at DX yards from the middle, and is this far off the grass, at each moment */
+CEL.dLeap={get hang(){ return [.1,.29,.33,.56,7*SCL]; },k:[{t:0,hip:[.4,-15.0],lean:.44,head:[.5,-.4],R:{a:[4.4,13.8],toe:[2.4,.4]},L:{a:[-6.2,12.0],toe:[.2,2.4]},aR:A3(-4.0,5.6,2.2,-1,.1,.8),aL:A3(-3.6,5.8,-2.2,-1,.1,-.8)},
+  {t:.1,hip:[.2,-16.8],lean:.2,head:[.2,-.3],R:{a:[-2.4,16.2],toe:[1.0,2.3]},L:{a:[5.0,10.2],toe:[1.4,2.0]},aR:A3(-1.6,5.0,5.4,-1,.6,.8),aL:A3(3.8,.6,-4.0,-.4,1,-1)},
+  {t:.2,hip:[.2,-17.6],lean:.04,head:[-.2,-.2],R:{a:[-5.8,13.8],toe:[-1.0,2.3]},L:{a:[.8,12.2],toe:[.4,2.4]},aR:A3(-4.6,-1.4,7.6,-.6,.8,.6),aL:A3(.4,-9.6,-4.6,-.2,.6,-1)},
+  {t:.32,hit:1,hip:[1.2,-17.4],lean:-.1,head:[-1.0,.2],R:{a:[-7.4,10.8],toe:[-2.0,1.5]},L:{a:[-4.6,12.4],toe:[-1.6,1.9]},aR:A3(-4.4,-4.2,7.8,-.4,.9,.6),aL:A3(-2.6,-10.2,-4.2,-.4,.4,-1)},
+  {t:.44,hip:[-.2,-17.4],lean:-.16,head:[-.8,.2],R:{a:[-3.0,14.0],toe:[-.4,2.4]},L:{a:[.6,13.8],toe:[.6,2.4]},aR:A3(-2.6,-4.6,8.6,-.2,.9,.6),aL:A3(-1.4,-10.0,-4.8,-.2,.6,-1)},
+  {t:.57,hit:1,hip:[-1.0,-13.2],lean:.34,head:[.5,.3],R:{a:[-3.6,12.6],toe:[2.2,1.0],z:[3.0,3.4,3.6]},L:{a:[4.6,12.4],toe:[2.4,.6],z:[-3.0,-3.4,-3.6]},aR:A3(-.6,4.0,7.8,-.6,.6,1.2),aL:A3(3.8,2.6,-5.4,-.4,.6,-1.2)},
+  {t:.74,hip:[-.6,-16.0],lean:.06,head:[0,-.1],R:{a:[-3.6,15.2],toe:[2.3,.8],z:[3.0,3.4,3.6]},L:{a:[4.4,15.0],toe:[2.4,.6],z:[-3.0,-3.4,-3.6]},aR:A3(4.4,-2.8,3.0,-.2,1,1),aL:A3(4.4,-2.8,-3.0,-.2,1,-1)},
+  {t:.88,hit:1,hip:[0,-14.6],lean:.3,head:[.9,.1],R:{a:[-3.8,13.8],toe:[2.2,1.0],z:[3.2,3.8,4.0]},L:{a:[4.8,13.8],toe:[2.4,.6],z:[-3.2,-3.8,-4.0]},aR:A3(2.6,6.6,4.8,-.4,.2,1.2),aL:A3(2.6,6.6,-4.8,-.4,.2,-1.2)},
+  {t:1.12,hip:[0,-15.0],lean:.24,head:[.9,-.3],R:{a:[-3.8,14.2],toe:[2.2,1.0],z:[3.2,3.8,4.0]},L:{a:[4.8,14.2],toe:[2.4,.6],z:[-3.2,-3.8,-4.0]},aR:A3(2.8,6.2,5.2,-.4,.2,1.2),aL:A3(2.8,6.2,-5.2,-.4,.2,-1.2)},stand(1.32)]};
+/* a few pictures instead of twenty a second: only the moments T, each shown until the next */
+const few=(k,T)=>{ const q=seq(k,{fps:50}); return {len:q.len,frames:T.map(t=>q.frames[q.at(t)]),at:u=>{ let i=T.length-1; while(i&&u<T[i]-1e-6) i--; return i; }}; };
+CQ.dLeap=reg('dLeap',few(CEL.dLeap.k,[0,.06,.12,.18,.24,.3,.37,.44,.5,.57,.65,.74,.82,.9,1.02,1.2]));
+/* picked up: he has a hand on the big man's shoulder, goes up with the ball over his head, legs hanging, shakes it at everybody twice, and comes down on both feet */
+const HOLDB=A3(3.0,4.6,-1.9,-1,.3,.7), ONSH=(x,y)=>A3(x,y,-3.2,0,.7,-1), hung=(t,a,o)=>BK(t,Object.assign({hip:[0,-17.2],lean:-.08,head:[-.5,.1],R:{a:[-3.8,14.6],toe:[-.6,2.4],z:[2.6,3.0,3.0]},L:{a:[-1.0,15.6],toe:[.6,2.4],z:[-2.6,-3.0,-3.0]},aR:a,aL:ONSH(7.4,3.6)},o));
+CEL.tLift={get hang(){ return [.2,.44,1.0,1.26,7*SCL]; },k:[ST0({aR:HOLDB,lean:.04,head:[0,-.2]}),BK(.12,pl_(1.6,{lean:.16,head:[.4,.2],aR:HOLDB,aL:ONSH(6.6,1.6)})),BK(.24,{hip:[0,-17.2],lean:.02,head:[.1,-.1],R:{a:[-1.4,16.4],toe:[.8,2.3]},L:{a:[1.6,16.2],toe:[1.2,2.1]},aR:A3(5.4,-2.0,1.4,0,1,1),aL:ONSH(7.2,3.0)}),
+  hung(.38,A3(7.0,-8.8,3.0,.4,.4,1)),hung(.52,A3(6.0,-9.2,3.4,.4,.4,1),{head:[-1.5,.2]}),hung(.64,A3(7.6,-6.6,3.8,.2,.7,1),{head:[-1.1,.2],R:{a:[-2.6,15.0],toe:[-.2,2.4],z:[2.6,3.0,3.0]}}),hung(.76,A3(6.0,-9.2,3.4,.4,.4,1),{head:[-1.5,.2]}),hung(.88,A3(7.6,-6.6,3.8,.2,.7,1),{head:[-1.1,.2],R:{a:[-2.6,15.0],toe:[-.2,2.4],z:[2.6,3.0,3.0]}}),hung(1.0,A3(6.2,-9.0,3.4,.4,.4,1),{head:[-1.4,.2]}),
+  BK(1.14,{hip:[0,-17.2],lean:.02,head:[0,0],R:{a:[-.6,16.8],toe:[1.6,1.8]},L:{a:[1.4,16.6],toe:[1.8,1.6]},aR:A3(7.4,-7.2,3.4,.2,.6,1),aL:ONSH(7.2,2.8)}),BK(1.26,pl_(2.8,{hit:1,lean:.26,head:[.6,.3],aR:A3(5.0,.6,.6,-.2,1,1),aL:ONSH(6.4,1.4)})),BK(1.42,pl_(.6,{lean:.1,head:[.3,-.1],aR:HOLDB,aL:A3(3.4,6.0,-1.4,-.6,1,-.8)})),stand(1.7,{aR:CARR})]};
+/* and the one who does it: down with him, both arms round his waist, straight up out of his legs and leaning back under him, and he sets him down as he found him */
+const HUG=(x,y,w)=>({aR:A3(x,y,-4.6+(w||0),.1,.8,1.2),aL:A3(x,y+.4,4.6-(w||0),.1,.8,-1.2)});
+CEL.lHoist={k:[ST0({}),BK(.12,WD(4.4,1.8,Object.assign({lean:.5,head:[.6,-.2]},HUG(8.6,1.6)))),BK(.24,WD(2.2,2.0,Object.assign({lean:.22,head:[.2,-.2]},HUG(8.8,.4)))),BK(.38,WD(.2,2.0,Object.assign({lean:-.08,head:[-.5,.1]},HUG(9.0,-1.4)))),BK(.52,WD(.3,2.2,Object.assign({lean:-.16,head:[-.8,.1]},HUG(9.2,-1.8)))),BK(.64,WD(.7,2.2,Object.assign({lean:-.12,head:[-.6,.1]},HUG(9.2,-1.6)))),BK(.76,WD(.3,2.2,Object.assign({lean:-.16,head:[-.8,.1]},HUG(9.2,-1.8)))),BK(.88,WD(.7,2.2,Object.assign({lean:-.12,head:[-.6,.1]},HUG(9.2,-1.6)))),BK(1.0,WD(.3,2.2,Object.assign({lean:-.14,head:[-.7,.1]},HUG(9.2,-1.6)))),
+  BK(1.14,WD(1.8,2.2,Object.assign({lean:.14,head:[.1,-.1]},HUG(9.0,.2)))),BK(1.26,WD(3.8,2.2,Object.assign({hit:1,lean:.42,head:[.5,-.2]},HUG(8.6,1.2)))),BK(1.42,WD(1.2,1.4,{lean:.18,head:[.4,-.1],aR:A3(6.4,1.4,1.4,-.2,1,1),aL:A3(5.0,4.4,-3.0,-.4,1,-1)})),stand(1.7)]};
+{ const T=[0,.06,.12,.18,.24,.31,.38,.52,.64,.76,.88,1.0,1.07,1.14,1.2,1.26,1.34,1.42,1.56]; CQ.tLift=reg('tLift',few(CEL.tLift.k,T)); CQ.lHoist=reg('lHoist',few(CEL.lHoist.k,T)); }
+CQ.tLift.frames.forEach(F=>{ const h=F.armR.hand, z=h[2]||0; F.ball={a:[h[0]-1.6,h[1]-1.6,z],b:[h[0]+2.6,h[1]-1.0,z],hh:1.95,hand:'R'}; });
+/* the knee slide of a man without the ball, a little quicker up again */
+{ const u=t=>t<=.2?t:.2+(t-.2)*.86; CQ.dKnees=reg('dKnees',few(CEL.tKnees.k.map(k=>BK(u(k.t),k)),[0,.05,.1,.15,.2,.27,.34,.4,.56,.76,.86,.94,1.01,1.07,1.28,1.5,1.59,1.67,1.77,1.85])); CEL.dKnees={}; }
+PARTY.TDS.push('tLift'); for(const L of [PARTY.SHOW,PARTY.HOLDS]) L.push('dLeap','dKnees','tLift','lHoist'); MVS.add('tLift'); FITS.tLift=()=>false;   /* the lift is drawn on its own, below, never out of the eighteen */
+/* are its pictures there? Behind the gate (v6-pace.js) only what is made may be chosen; a page without one makes them as it needs them */
+const made=(st,...vs)=>typeof PACE==='undefined'||!PACE.on||!G.paintedHas||vs.every(v=>CQ[st].frames.every((_,i)=>paintedHas(v,st,i)));
+const at_=(L,u)=>{ if(u<=L[0][0]) return L[0][1]; for(let i=1;i<L.length;i++) if(u<L[i][0]) return L[i-1][1]+(L[i][1]-L[i-1][1])*(u-L[i-1][0])/(L[i][0]-L[i-1][0]); return L[L.length-1][1]; };
+const acting_=p=>!!PLAN&&PLAN.acts.some(a=>a.p===p&&!a.dead), feet=(S,p)=>!busy(S,p)&&!p.awm&&/^(run|stance|stance3|block|leap)$/.test(p.state);
+/* TWO WHO DO IT TOGETHER (D): each gets to his place and turns to the other (meet), and only then, at the same moment, they begin (duo). If one of them is called away, or never gets there, the other lets it go (D.off) */
+const pact=(S,D,p,...s)=>{ act(S,p,...s); D.a.push(PLAN.acts[PLAN.acts.length-1]); }, gone=D=>D.off||(D.off=D.a.some(a=>a.dead)?1:0);
+const meet=(D,f,most,pr)=>{ let z=null; return (p,S)=>{ if(gone(D)) return true; if(z==null){ z=S.t; D.n++; p.awm=true; p.vx=p.vy=0; p.state='stance'; if(pr) p.pr=1; swing(S,p,f); } if(D.go==null&&D.n>1) D.go=S.t+.1; if(D.go!=null&&S.t>=D.go){ p.facing=f; return true; } if(D.go==null&&S.t-z>most) D.off=1; return !!D.off; }; };
+const duo=(k,D,move)=>{ let x0=null, y0; return (p,S)=>{ if(x0==null){ if(gone(D)) return true; x0=p.x; y0=p.y; p.awm=true; p.celeAt=null; p.state=k; p.pv=1; p.jn=p.pr=0; p.cele0=D.go; p.until=D.go+CQ[k].len; p.vx=p.vy=0; } const u=S.t-D.go; if(S.t>=p.until-.02) return true; if(gone(D)) return true; const [x,y]=move(u), e=Math.max(0,1-u/.22); p.x=x+(x0-move(0)[0])*e; p.y=y+(y0-move(0)[1])*e; return false; }; };
+/* a place for it: on the field, w yards to either side of x, two yards from anybody who lies there, and nobody standing in the picture. The defense keeps to the grass between the hashes and the sideline: the middle is where the others hang their heads and the ball is put down */
+const HASHX=6.67, spotOK=(S,x,y,w,who,out)=>{ const a=Math.abs(x-FCx()); if(a>SIDE-w-.6||(out&&a<HASHX)||y<-S.yd-8.5||y>S.goal+8.5) return false; return S.P.every(q=>{ if(who.includes(q)) return true; const dx=Math.max(0,Math.abs(q.x-x)-w), dy=q.y-y; return busy(S,q)||q.down?Math.hypot(dx,dy)>=2:Math.hypot(dx/1.5,dy/(dy<0?3.2:2))>=1; }); };
+
+/* ── a stop ── they fell on a ball that came loose, or held on fourth down: about half the time the man who did it and those near him enjoy it together. Two run at each other and go up, a third with his arms in the air;
+   or he goes sliding on his knees and they come and stand round him. The man who is still on the grass gets up by himself and is proud of it.
+   (12-30; LAB.stopTurn=0: a throw between the two each time, no one of them twice in a game before the other has been seen) the slide has room three times in ten and the leap nearly always, so the leap came five times as often. Now the slide is tried first, unless it was the last one he saw (in this game or the one before);
+   with no room for it they leap, and after a leap only half of the time a second one. He who slides is never one of the linemen */
+const SEENS=new Set(); { const n0=PARTY.newGame; PARTY.newGame=()=>{ n0(); SEENS.clear(); }; }
+function stopShow(S){ const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, q=LABV('dStop',.5), only=LABV('stop',null); if(!q||calm||!PARTY.on||S.ret||S.knee||(M&&M.conv)||!some(q)) return false;
+  const e=S.fx&&S.t-S.fx.t0<.7&&S.fx.a&&S.fx.a.side==='d'?S.fx:null, b=(S.pops||[]).filter(o=>o.t0>=S.t-.25&&/^(Broken up|Swatted|Pass breakup)$/.test(o.text)&&o.p&&o.p.side==='d')[0], R=S.result||{}, at=R.at||S.carrier||(S.ball&&S.ball.holder)||S.QB; if(!at) return false;
+  const D=S.P.filter(p=>p.side==='d'), d=e?e.a:b?b.p:D.filter(p=>feet(S,p)).sort((a,b)=>D2(a,at)-D2(b,at))[0]; if(!d) return false;
+  const lead=feet(S,d), near=D.filter(p=>p!==d&&feet(S,p)&&!(PLAN&&PLAN.res===S.result&&acting_(p))&&D2(p,d)<14).sort((a,b)=>D2(a,d)-D2(b,d)); if(near.length<2) return false;
+  const W=plan(S), lag=Math.max(0,.35-(S.t-W.t0)), turn_=keeps('st'), was=turn_&&book().st[0], L=only?[only]:!turn_?['dLeap','dKnees'].filter(k=>!SEENS.has(k)):was==='dKnees'?['dLeap']:was==='dLeap'&&rnd()<.5?['dKnees']:['dKnees','dLeap']; if(!turn_&&L.length>1&&rnd()<.5) L.reverse();
+  for(const k of L){ const men=k==='dLeap'?leapAt(S,d,lead,near,lag):slideAt(S,d,lead,near,lag); if(!men) continue; due('st',S,men[0],['dLeap','dKnees']); SEENS.add(k); if(SEENS.size>1) SEENS.clear(); W.stop=men; if(e){ e.flex=false; if(!lead) act(S,d,rise(),turn('down'),proud); } return true; }
+  return false; }
+/* the film of it runs until they are done (six seconds at most, like a touchdown's) */
+PARTY.tail=S=>!!(PLAN&&PLAN.stop&&PLAN.res===S.result&&PLAN.stop.some(acting_));
+const LX=m=>[[0,1.44],[.1,1.1],[.2,m+.21],[.32,m],[.44,m+.21],[.57,1.13],[.74,1.23]], NEARX={side:.45,qfront:.6}, LX0=1.44;   /* from the middle, in yards; m: chest to chest */
+function leapAt(S,d,lead,near,lag){ const V=[['side','right','left'],['qfront','downRight','downLeft']].filter(v=>made('dLeap',v[0])); if(!V.length) return null; const N=near.slice(0,5), P=[]; if(lead) N.slice(0,3).forEach(m=>P.push([d,m])); else for(let i=0;i<N.length;i++) for(let j=i+1;j<N.length;j++) P.push([N[i],N[j]]);
+  let B=null, bs=7.2; for(const m of P){ const [l,r]=m[0].x<=m[1].x?m:[m[1],m[0]], mx=(l.x+r.x)/2, my=(l.y+r.y)/2; for(const a of [0,1.6,-1.6,3.2,-3.2,4.8,-4.8,6.4,-6.4]) for(const h of [0,1.6,-1.6,3.2,-3.2]){ const x=mx+a, y=my+h, far=Math.max(Math.hypot(x-LX0-l.x,y-l.y),Math.hypot(x+LX0-r.x,y-r.y)), s=far+.12*Math.hypot(x-d.x,y-d.y); if(s<bs&&spotOK(S,x,y,1.6,[l,r],true)){ bs=s; B={l,r,x,y,far}; } } }
+  if(!B) return null; const {l,r,x,y,far}=B, T=Math.max(.35,far/7.4), [vw,fl,fr]=V[Math.floor(rnd()*V.length)], P1=LX(NEARX[vw]), D={n:0,a:[],go:null}; [[l,-1,fl],[r,1,fr]].forEach(([p,s,f])=>pact(S,D,p,ready,wait(lag),go(x+s*LX0,y,clamp(Math.hypot(x+s*LX0-p.x,y-p.y)/T,3,8)),meet(D,f,1.4),duo('dLeap',D,u=>[x+s*at_(P1,u),y]),proud));
+  if(made('mUp','front')) near.filter(p=>p!==l&&p!==r).slice(0,rnd()<.4?2:1).forEach(p=>act(S,p,ready,wait(lag+.1+rnd()*.3),turn('down'),play('mUp'),proud)); return [l,r]; }
+const RUNIN=.3, SLIDE=[2,4.6,.2], runX=2*RUNIN+4.6*(.1+(RUNIN-.2)), slideX=6.6*.12+6.6/2.1*(1-Math.exp(-2.1*1.18));   /* how far he gets in his stride, and then on his knees */
+function slideAt(S,d,lead,near,lag){ if(!made('dKnees','qfront')||!made('mUp','front')) return null; const all=runX+slideX, one=keeps('st'), C=one?(lead?[d]:near).filter(p=>p.pos!=='DL').slice(0,4):lead?[d]:near.slice(0,4); let B=null, bs=-9; for(const c of C){ const m=near.filter(p=>p!==c); if(m.length<2) break; const n=Math.min(m.length,2+Math.floor(rnd()*3)); for(const s of [1,-1]) for(const k of [-.22,0,.2]){ const x=c.x+s*all, y=c.y+k*all, q=(s===toMid(c)?.4:0)-Math.abs(k+.22)-D2(c,d)*.05+rnd()*.3; if(q<=bs) continue; const T=m.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y)).slice(0,n), who=[c,...T]; if(Math.hypot(T[1].x-x,T[1].y-y)>12||!spotOK(S,x,y,1.6,who,true)||![.2,.4,.6,.8].every(u=>spotOK(S,c.x+s*all*u,c.y+k*all*u,.5,who,false))) continue; bs=q; B={c,s,k,x,y,T,n}; } }
+  if(!B) return null; const {c,s,k,x,y,T,n}=B, f=s>0?'downRight':'downLeft', M=T.filter(p=>Math.hypot(p.x-x,p.y-y)<13).sort((a,b)=>a.x-b.x), SL={2:[[-1.9,.5],[1.9,.5]],3:[[-2.1,.3],[0,1.9],[2.1,.3]],4:[[-2.2,.2],[-1.0,1.8],[1.0,1.8],[2.2,.2]]}[M.length], fx_=made('pFlex','front')?(rnd()<.5?0:M.length-1):-1; let z=null, gx=s, gy=k;   /* he may have run on a little before he turns to it: a longer or a shorter slide, to the same place */ /* one of the outer two: a man who flexes is drawn in front of everybody, so he may not stand behind him */
+  act(S,c,ready,wait(lag),(p,S,dt)=>{ if(z==null){ z=S.t; p.awm=true; gx=s*clamp((x-p.x)*s/all,.6,1.4); gy=clamp((y-p.y)/all,-.5,.5); } const u=S.t-z, w=2+4.6*clamp(u/.2,0,1); p.vx=gx*w; p.vy=gy*w; p.x+=p.vx*dt; p.y+=p.vy*dt; p.ph=(p.ph||0)+w*dt*1.5; p.state='run'; p.facing=faceOf(p.vx,p.vy,p.facing); return u>=RUNIN; },(p,S)=>{ p.facing=f; return true; },play('dKnees',{move:(p,u,dt)=>{ if(u<1.3){ const w=u<.12?6.6:6.6*Math.exp(-2.1*(u-.12)); p.x+=gx*w*dt; p.y+=gy*w*dt; } }}),proud);
+  M.forEach((p,i)=>{ const [a,b]=SL[i]; act(S,p,ready,wait(lag+.05+rnd()*.12),go(x+a,y+b,8),turn('down'),play(i===fx_?'pFlex':'mUp'),proud); }); return [c]; }
+
+/* ── a lineman lifts him ── a touchdown run from the five or closer, one time in four, if one of the big men is near enough and on his feet: he jogs up, they go to each other, and up he goes. Two more jog in after him and put their arms up */
+const bigs=(S,c,r)=>S.P.filter(p=>p.pos==='OL'&&p!==c&&p.side===c.side&&feet(S,p)&&p.state!=='leap'&&D2(p,c)<r).sort((a,b)=>D2(a,c)-D2(b,c));
+const canLift=()=>made('tLift','side')&&made('lHoist','side');   /* from the side only: there both of them can be told apart, from behind the big man covers the other */
+{ const f0=PARTY.fresh; PARTY.fresh=list=>{ const S=PARTY.S, c=S&&S.carrier, q=LABV('olTd',.25), M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M;
+    if(q&&PARTY.on&&!calm&&c&&!S.ret&&S.runCall&&!S.catcher&&S.goal<=5.01&&!(M&&M.conv)&&list.includes('tLift')&&!USED.has('tLift')&&c.state==='run'&&c.hs==null&&c.py0==null&&onFeet(S,c)&&bigs(S,c,9).length&&canLift()&&rnd()<q){ c.tdk=null; USED.add('tLift'); PARTY.ALL=list; return 'tLift'; } return f0(list); }; }
+{ const s0=PARTY.start; PARTY.start=(S,p,k,f0)=>{ if(k!=='tLift'||!PARTY.on||S.ret) return s0(S,p,k,f0); const L=bigs(S,p,14), v=Math.hypot(p.vx||0,p.vy||0), dd=v>2.6?(v-2.6)/4.6:0; p.facing=f0||p.facing; p.state=v>2.6?'run':'stance'; p.cele0=null; p.celeOf=null; p.celeAt=p.until=p.danceEnd=S.t+99;
+    const no=()=>act(S,p,brake,aside(),begin('celebrate'),over,basks()); if(!L.length){ S.cele='celebrate'; return no(); }
+    const m=L[0], ax=p.x+(v?p.vx/v:0)*dd, ay=p.y+(v?p.vy/v:0)*dd, dm=Math.hypot(m.x-ax,m.y-ay)||1, k0=Math.min(1.3,dm*.25), mx=ax+(m.x-ax)/dm*k0, my=ay+(m.y-ay)/dm*k0, two=L.slice(1,3), who=[p,m,...two]; let B=null, bs=99; for(const a of [0,1.4,-1.4,2.8,-2.8,4.2,-4.2,5.6,-5.6]) for(const h of [0,1.4,-1.4,2.8,4.2,5.6]){ const x=mx+a, y=Math.max(S.goal+1.2,my+h), q=Math.hypot(x-mx,y-my); if(q<bs&&spotOK(S,x,y,1.1,who,false)){ bs=q; B=[x,y]; } }   /* out of the crowd at the line: on into the end zone, to the nearest place where the two of them can be seen */
+    if(!B) B=[clamp(mx,FCx()-SIDE+2,FCx()+SIDE-2),Math.max(S.goal+1,my)];
+    const [x,y]=B, sd=m.x<=x?-1:1, D={n:0,a:[],go:null}, F=[sd<0?'left':'right',sd<0?'right':'left'], C=[-sd*.48,0], H=[sd*.48,-.12];
+    pact(S,D,p,go(x+C[0],y+C[1],clamp(v,4.6,6.4)),meet(D,F[0],3,1),duo('tLift',D,()=>[x+C[0],y+C[1]]),(q,S)=>{ if(D.off){ S.cele='celebrate'; begin('celebrate')(q,S); } return true; },(q,S)=>!D.off||over(q,S),basks());
+    m.awm=true; pact(S,D,m,go(x+H[0],y+H[1],6.6),meet(D,F[1],3),duo('lHoist',D,()=>[x+H[0],y+H[1]]),q=>{ q.state='stance'; return true; },turn('down'),proud);
+    const put=[]; if(made('mUp','front')) for(const q of two){ const s=q.x<x?-1:1, g=[[3.1,.7],[2.7,2],[5.2,1.1],[4.9,2.2],[3.2,3.4]].map(([a,b])=>[x+s*a,y+b]).find(([a,b])=>!put.some(o=>Math.hypot(o[0]-a,(o[1]-b)/1.3)<1.8)&&spotOK(S,a,b,.3,who,false)); if(!g) continue; put.push(g); q.awm=true; act(S,q,go(g[0],g[1],6.2),turn('down'),play('mUp'),proud); } }; }   /* each on his own side: nobody runs through the two of them, and with no room there he stays where he is */
 
 /* ═══ WIRING ═══ each man asks here first; null is the old drawing */
 const oldPF=G.paintedFrame, oldPB=G.paintedBall, oldHP=G.handPoint;
@@ -608,5 +718,246 @@ G.paintedFrame=function(p,st,fr,face,t,lift,holder,fx){
   if(holder&&p.ballAt&&PARTY.S&&p.ballOf===PARTY.S.result) holder=false;   /* it's on the grass where he put it */
   if(PARTY.on){ const free=!p.fxd&&!p.seqd, q=acting(p,st,fr,face,t,holder,fx)||(!free?null:throwing(p,st,face,t,lift)||((p.cv||p.cp||p.state==='leap')&&!p.awm?catching(p,st,t,lift,holder):null)); if(q){ mine(p,t,fx); return q; } }
   return oldPF(p,st,fr,face,t,lift,holder,fx); };
-G.paintedBall=function(state,f){ if(state==='thLoad'||state==='aProudB'||CT[state]&&f>=5||state==='cHighB') return true; if(CQ[state]) return !!(CQ[state].frames[f]&&CQ[state].frames[f].ball); return oldPB(state,f); };
+G.paintedBall=function(state,f){ if(state==='thLoad'||state==='aProudB'||CT[state]&&f>=5||state==='cHighB') return true; if(state==='tDunk'||state==='tSet') return true;   /* (12-30) it's painted in his hand or it is gone: a film hears that he has let go a moment late, and laid one on the grass beside him meanwhile */
+  if(CQ[state]) return !!(CQ[state].frames[f]&&CQ[state].frames[f].ball); return oldPB(state,f); };
+/* ═══ 8b. OVER THE CROSSBAR, AND A MAN WHO KNOWS THE SCORE ═══ (12-30) looks only: the dice are the party's own, and nothing here is painted while a play is on. Each is a switch of its own (LAB.dunk, LAB.scoreTd: 0 is the game without it).
+   ── the dunk ── (LAB.dunk) one more in the draw, as likely as any other that fits, once a game at most: with the ball, on his feet, within eight yards of the middle and nobody in his way he keeps running, goes up off one foot
+   and puts it over the bar with his right hand. The bar and the uprights swing for it; the ball drops behind them and stays there. S.loose carries it (r0: out of his hand, t0: on the grass), so his film shows all of it.
+   These two balls are named in S.loose.o, never in .d: a phone on an older version looks a .d up in a table it hasn't got the name in, and stopped drawing the field at it. An .o it doesn't know is a ball on the grass to it. */
+let KPX=16; { const o0=PARTY.over; PARTY.over=(ctx,S,toS,s)=>{ KPX=toS(1,0)[0]-toS(0,0)[0]; o0(ctx,S,toS,s); }; }
+const BARH=4.5, UNDER=.55, TAKE=2.7, SLAM=.56, HANDUP=41;   /* yards: how high the bar is, how far short of the line he is as he does it, where he plants his foot; the moment it leaves his hand; how high his hand is with his arm up, in the drawing's own points */
+const HOP=()=>clamp((BARH+UNDER)*KPX-(HANDUP-4.5)*SCL,9*SCL,24*SCL);   /* his hand clears the bar by a little, on a small phone and on a big one */
+CEL.tDunk={get hang(){ return [.16,.5,.62,.98,HOP()]; },k:[BK(0,{hip:[0,-15.4],lean:.36,head:[.3,-.4],R:{a:[-5.4,12.4],toe:[.6,2.3]},L:{a:[4.6,13.6],toe:[2.4,.5]},aR:HOLDB,aL:A3(-3.4,6.2,-1.0,-1,.1,-.6)}),
+  BK(.14,{hit:1,hip:[.4,-14.4],lean:.3,head:[.1,-.5],R:{a:[1.6,10.6],toe:[1.6,1.8]},L:{a:[.4,14.2],toe:[2.4,.6]},aR:A3(4.6,3.0,1.2,-.4,1,.8),aL:A3(2.6,5.0,-3.0,-.8,.6,-.8)}),
+  BK(.24,{hip:[0,-17.6],lean:.08,head:[-.5,-.2],R:{a:[5.0,9.8],toe:[1.8,1.6]},L:{a:[-2.4,16.8],toe:[.2,2.4]},aR:A3(5.0,-4.6,3.0,.1,1,.8),aL:A3(3.6,1.4,-4.6,-.2,1,-.8)}),
+  BK(.36,{hip:[0,-17.8],lean:-.04,head:[-1.0,-.1],R:{a:[4.6,10.6],toe:[1.4,2.0]},L:{a:[-3.0,15.6],toe:[-.6,2.4]},aR:A3(1.4,-10.6,2.4,1,.1,1),aL:A3(2.6,3.6,-6.4,0,1,-.6)}),
+  BK(.5,{hip:[0,-17.8],lean:0,head:[-.9,-.1],R:{a:[3.4,12.2],toe:[1.0,2.2]},L:{a:[-3.4,14.6],toe:[-1.0,2.2]},aR:A3(2.6,-10.6,2.0,1,.2,1),aL:A3(1.4,4.6,-7.0,0,1,-.4)}),
+  BK(.62,{hip:[-.4,-17.4],lean:.26,head:[.7,.1],R:{a:[2.2,13.4],toe:[1.0,2.2]},L:{a:[-2.6,14.4],toe:[-.8,2.3]},aR:A3(8.4,-5.2,1.6,.2,1,.8),aL:A3(.4,5.4,-6.6,-.2,1,-.4)}),
+  BK(.74,{hip:[-.6,-17.0],lean:.24,head:[.7,.4],R:{a:[2.0,14.4],toe:[1.6,1.9]},L:{a:[-1.4,14.8],toe:[.4,2.4]},aR:A3(7.6,2.4,3.0,-.2,1,.8),aL:A3(1.0,5.0,-7.0,-.2,1,-.4)}),
+  BK(.98,WD(4.0,2.6,{hit:1,lean:.42,head:[.5,.2],aR:A3(4.6,5.2,6.4,-.2,1,.6),aL:A3(4.6,5.2,-6.4,-.2,1,-.6)})),
+  BK(1.2,WD(1.2,2.4,{lean:.06,head:[-1.0,.1],aR:A3(2.4,6.6,6.0,-.6,.6,.8),aL:A3(2.4,6.6,-6.0,-.6,.6,-.8)})),
+  BK(1.42,WD(.3,2.2,{lean:-.1,head:[-1.5,.1],aR:A3(1.8,7.4,5.4,-.8,.4,.8),aL:A3(1.8,7.4,-5.4,-.8,.4,-.8)})),BK(1.7,WD(.4,2.2,{lean:-.08,head:[-1.4,.1],aR:A3(1.8,7.4,5.2,-.8,.4,.8),aL:A3(1.8,7.4,-5.2,-.8,.4,-.8)}))]};
+CQ.tDunk=reg('tDunk',few(CEL.tDunk.k,[0,.12,.22,.34,SLAM,.68,.84,.98,1.2])); CQ.tDunk.frames.slice(0,4).forEach(F=>{ const h=F.armR.hand, z=h[2]||0; F.ball={a:[h[0]-1.6,h[1]-1.6,z],b:[h[0]+2.6,h[1]-1.0,z],hh:1.95,hand:'R'}; });
+PARTY.TDS.push('tDunk'); for(const L of [PARTY.SHOW,PARTY.HOLDS]) L.push('tDunk'); MVS.add('tDunk');
+const MM=()=>typeof MATCH!=='undefined'&&MATCH&&MATCH.M||null, ROOF=S=>S.goal+10; let DUNKED=0;
+/* where he goes up: a yard or so to the side of the middle he comes from, so the ball falls clear of the post it all stands on */
+const dunkX=(S,p)=>FCx()+(p.x<FCx()?-1:1)*clamp(Math.abs(p.x-FCx()),1.2,1.9);
+/* a: the yards to the line, when it's asked eight yards out (a man with nobody near him gets his draw there, and he is the one who should have this): it counts from where he will cross it, and it is asked again when he has */
+FITS.tDunk=(S,c,a)=>{ const M=MM(), p=a==null?c:{x:c.x+(c.vy>1?c.vx/c.vy:0)*a,y:S.goal}, up=ROOF(S)-p.y, dx=dunkX(S,p)-p.x, dy=up-UNDER, l2=dx*dx+dy*dy; if(!LABV('dunk',1)||DUNKED||calm||(M&&M.conv)||!onFeet(S,c)||S.ball.holder!==c||S.loose||Math.abs(p.x-FCx())>8||up<4.2||up>11.5||!made('tDunk','back')) return false;
+  /* nobody ahead of him on the way there (the ones behind him he runs away from), now or a quarter of a second on, and nobody where he comes down */
+  for(const q of S.P) if(q!==c) for(const s of [0,.25]){ const qx=q.x+(q.vx||0)*s-p.x, qy=q.y+(q.vy||0)*s-p.y, u=clamp((qx*dx+qy*dy)/l2,0,1); if(u>.03&&Math.hypot(qx-dx*u,qy-dy*u)<1.3) return false; }
+  return room(S,c,p.x+dx,p.y+dy)>=.9; };
+/* (12-30) ASKED FOR, he comes from anywhere: straight on if that way is free, else round whoever stands there, and from under the bar or past it he backs off for his run first. {t: how long until it is in, by: where he goes first} */
+const dunkWay=PARTY.dunkWay=(S,p)=>{ const tx=dunkX(S,p), ty=ROOF(S)-TAKE, near=(a,b,c,d)=>{ const dx=c-a, dy=d-b, l=dx*dx+dy*dy||1; let m=1.4; for(const q of S.P) if(q!==p){ const u=clamp(((q.x-a)*dx+(q.y-b)*dy)/l,0,1); if(u>.02) m=Math.min(m,Math.hypot(q.x-a-dx*u,q.y-b-dy*u)); } return m; };
+  let b=null, bc=1e9; const see=(c,by)=>{ if(c<bc){ bc=c; b=by; } }; if(ty-p.y>1.5&&Math.abs(tx-p.x)<5*(ty-p.y)) see(Math.hypot(tx-p.x,ty-p.y)+4*(1.4-near(p.x,p.y,tx,ty)),null);
+  for(const y of [ROOF(S)-5.6,ROOF(S)-7.2]) for(let i=-4;i<=4;i++){ const x=tx+i*1.5; if(Math.abs(x-tx)>1.9*(ty-y)) continue; see(Math.hypot(x-p.x,y-p.y)+Math.hypot(tx-x,ty-y)+1.6+4*(2.8-near(p.x,p.y,x,y)-near(x,y,tx,ty)),[x,y]); }
+  return {t:(b?Math.hypot(b[0]-p.x,b[1]-p.y)+Math.hypot(tx-b[0],ty-b[1]):Math.hypot(tx-p.x,ty-p.y))/7+.35,by:b}; };
+{ const s0=PARTY.start; PARTY.start=(S,p,k,f0)=>{ if(k!=='tDunk'||!PARTY.on||inRet(S)) return s0(S,p,k,f0); const v0=Math.hypot(p.vx||0,p.vy||0), x=dunkX(S,p), y=ROOF(S)-TAKE; let w=Math.max(3.4,v0), y0=0, x0=0, let_=0;
+  p.hs=null; p.pv=1; p.jn=0; p.facing=f0||p.facing; p.state='run'; p.cele0=null; p.celeAt=S.t+99; p.celeOf=null; p.until=p.danceEnd=S.t+99; plan(S).turn.delete(p);
+  act(S,p,(q,S,dt)=>{ q.awm=true; const dx=x-q.x, dy=y-q.y, d=Math.hypot(dx,dy); if(dy<.12) return true; w+=(7.8-w)*Math.min(1,dt*3.2); const k=Math.min(1,dt*9); q.vx=(q.vx||0)+(dx/d*w-(q.vx||0))*k; q.vy=(q.vy||0)+(dy/d*w-(q.vy||0))*k; q.x+=q.vx*dt; q.y+=q.vy*dt; q.ph=(q.ph||0)+Math.hypot(q.vx,q.vy)*dt*1.5; q.state='run'; q.facing=faceOf(q.vx,q.vy,q.facing); return false; },
+    (q,S)=>{ q.facing='up'; x0=q.x; y0=q.y; DUNKED=1; return true; },
+    play('tDunk',{move:(q,u,dt)=>{ const e=Math.max(0,ROOF(S)-UNDER-y0), a=u<.16?u/.16*.42:u<.6?.42+(u-.16)/.44*.54:Math.min(1,.96+(u-.6)*.12), b=clamp(u/.5,0,1); q.vx=q.vy=0; q.y=y0+e*a; q.x=x0+(x-x0)*b;
+      if(!let_&&u>=SLAM){ let_=1; const h=B3.points(CQ.tDunk.frames[4],'back',{}).handR[0]*SCL/KPX, bx=q.x+h, g=330*SCL, T=Math.sqrt(2*((BARH-.9)*KPX+3*SCL)/g); S.ball.holder=null; S.loose={o:'dunk',f:'up',x0:bx,y0:ROOF(S)+.9,to:{x:FCx()+(x<FCx()?-3.6:3.8),y:ROOF(S)+2},r0:S.t,t0:S.t+T}; } }}),
+    (q,S)=>{ q.state='stance'; return true; },turn('down'),basks()); };
+  const l0=PARTY.loose; PARTY.loose=(ctx,S,toS,s,draw)=>S.loose.o==='dunk'?undefined:l0(ctx,S,toS,s,draw);   /* his ball is behind the posts: it's drawn with them */
+  const n0=PARTY.newGame; PARTY.newGame=()=>{ DUNKED=0; return n0(); }; }
+/* (12-30) on the smallest phone the words of the play lie right over the bar he goes up to: they are away from his leap until the ball is down, where the bar is under them and nowhere else */
+const wayOff=(S,toS,K)=>{ const L=S&&S.loose, up=S&&S.phase==='done'&&!S.kick&&(L&&L.o==='dunk'?S.t<L.t0+1:(S.P||[]).some(p=>p.state==='tDunk')), el=up||OFF?document.getElementById('res'):null; if(!el) return; const on=!!up&&(OFF||toS(FCx(),ROOF(S))[1]-(BARH+.6)*K<el.offsetTop+el.offsetHeight); if(on||OFF) el.classList.toggle('dnk',on); OFF=on; }; let OFF=false;
+/* the posts ask: the ball on its way down behind them, and how far they swing just now (1: all the way down, dying away within a second and a half, as the pylon does it). A field goal finds them straight */
+PARTY.posted=(ctx,S,toS,s,K,draw)=>{ wayOff(S,toS,K); const L=S&&S.loose; if(!L||L.o!=='dunk'||S.kick||S.t<L.r0) return 0; const u=S.t-L.r0, T=L.t0-L.r0, h0=(BARH-.9)*K+3*s, [x0,y0]=toS(L.x0,L.y0), [x1,y]=toS(L.to.x,L.to.y); let h=h0*(1-(u/T)**2); if(u>=T){ let r=u-T, b=.3; h=0; for(let i=0;i<2;i++){ const D=2*b*T; if(r<D){ const q=r/D; h=4*q*(1-q)*h0*b*b; break; } r-=D; b*=.45; } }
+  const k=u<T?0:1-(1-Math.min(1,(u-T)/.7))**2; draw(ctx,x0+(x1-x0)*k,y0+(y-y0)*k,2*s+h,s,u<T?u*5:T*5+k*7); return calm||u>1.4?0:Math.sin(u*24)*Math.exp(-u*2.8); };
+
+/* ── he knows the score ── (LAB.scoreTd) his team is still more than eight behind after these six and it's the second half: half the time there is no dance. He sets the ball down, claps twice, and jogs back waving the others along.
+   It's in none of the draws and takes nobody's place in them. S.loose carries the ball he left ('set'), so his film has it. */
+CEL.tSet={k:[ST0({aR:HOLDB,lean:.12,head:[.4,.2]}),BK(.16,{hip:[-1.0,-15.0],lean:.5,head:[.5,.5],R:{a:[-2.6,14.2],toe:[2.2,1.0]},L:{a:[3.8,14.4],toe:[2.4,.6]},aR:A3(6.0,4.6,2.6,-.3,1,.8),aL:A3(2.6,7.8,-3.4,-.8,.6,-.8)}),
+  BK(.36,{hip:[-2.4,-10.0],lean:1.02,head:[.2,1.2],R:{a:[-3.0,8.8],toe:[1.6,1.8]},L:{a:[5.0,9.4],toe:[2.4,.6]},aR:A3(9.0,4.4,3.2,.2,1,.8),aL:A3(2.4,8.6,-3.8,-.8,.6,-.9)}),BK(.62,{hip:[-2.4,-9.8],lean:1.04,head:[.2,1.2],R:{a:[-3.0,8.6],toe:[1.6,1.8]},L:{a:[5.0,9.2],toe:[2.4,.6]},aR:A3(9.0,3.6,3.4,.2,1,.8),aL:A3(2.4,8.6,-3.8,-.8,.6,-.9)}),
+  BK(.84,{hip:[-.8,-14.8],lean:.44,head:[.4,.2],R:{a:[-2.6,14.0],toe:[2.2,1.0]},L:{a:[3.6,14.2],toe:[2.4,.6]},aR:A3(4.8,5.0,3.4,-.4,1,.8),aL:A3(4.8,5.0,-3.4,-.4,1,-.8)}),
+  BK(1.04,pl_(.3,{lean:.06,head:[.3,.1],aR:A3(4.6,1.2,5.4,0,1,.6),aL:A3(4.6,1.2,-5.4,0,1,-.6)})),BK(1.16,pl_(1.0,Object.assign({hit:1,lean:.2,head:[.6,.3]},G2(6.6,.8,.3)))),BK(1.28,pl_(1.0,Object.assign({lean:.2,head:[.6,.3]},G2(6.4,1.2,.3)))),
+  BK(1.42,pl_(.3,{lean:.06,head:[.3,.1],aR:A3(4.6,1.0,5.6,0,1,.6),aL:A3(4.6,1.0,-5.6,0,1,-.6)})),BK(1.54,pl_(1.0,Object.assign({hit:1,lean:.22,head:[.6,.3]},G2(6.6,.8,.3)))),BK(1.68,pl_(1.0,Object.assign({lean:.2,head:[.6,.3]},G2(6.4,1.2,.3)))),BK(1.84,pl_(.2,{lean:.1,head:[.4,.1],aR:A3(3.6,4.0,4.0,-.4,1,.8),aL:A3(3.6,4.0,-4.0,-.4,1,-.8)}))]};
+CQ.tSet=reg('tSet',few(CEL.tSet.k,[0,.14,.26,.38,.6,.76,.92,1.04,1.16,1.42,1.54,1.8])); CQ.tSet.frames.slice(0,4).forEach(F=>{ const h=F.armR.hand, z=h[2]||0; F.ball={a:[h[0]-1.2,h[1]-1.0,z],b:[h[0]+2.8,h[1]-.4,z],hh:1.95,hand:'R'}; });
+/* the jog everybody has, with his right arm coming over the top, once to two steps: come on */
+{ const at=B3.onTrunk||(G.RUN3&&G.RUN3.onTrunk), W=[[-3.0,20,7.4],[.6,22.0,6.6],[5.0,20.6,5.4],[8.0,16,3.6],[7.6,10.6,3.6],[4.0,7.8,4.6],[-.6,10.6,7.4],[-3.6,16,8.6]], E=[[-3.6,15,5.0],[-1.4,16.6,5.2],[1.8,16.2,5.0],[4.2,13.4,4.6],[3.8,8.8,4.6],[.4,6.6,5.0],[-3.0,8.6,5.6],[-4.6,12,5.4]];
+  const J=S3.jog.frames(), F8=W.map((h,i)=>{ const F=Object.assign({},J[i]); delete F.ball; F.armR={elbow:at(F,...E[i]),hand:at(F,...h),sleeve:.5}; return F; }); CQ.tWave=reg('tWave',{len:1.9,frames:F8,at:u=>Math.floor(Math.max(0,u)/.74*8+1e-6)%8}); }
+PARTY.TDS.push('tQuiet'); PARTY.SHOW.push('tSet'); PARTY.HOLDS.push('tSet','tWave'); MVS.add('tQuiet'); FITS.tQuiet=()=>false;
+/* how it stands for him, before the six are on the board (they go up after all this). -1: still more than eight behind, with half the game gone. 1: the last two minutes or overtime, and with these six and the kick it's level or he's ahead. A try for two and practice don't count.
+   THEM: the men of the film in which they score (PARTY.theirs): there the board is read from their side */
+let THEM=null;
+PARTY.mood=S=>{ const M=MM(); if(!M||!M.score||M.conv||M.drill||S.drill||!LABV('scoreTd',1)) return 0; const [a,b]=THEM&&THEM===S.P?[M.score[1],M.score[0]]:M.score; return !M.otS&&(M.q===3||M.q===4)&&b-(a+6)>8?-1:(M.otS||M.q===4&&M.clock<=120)&&a<=b&&a+7>=b?1:0; };
+/* one throw of the dice a play, and before he's near the line: from eight yards out he might begin the high step or lay out for the pylon */
+let QT=null; const quiet=S=>{ if(!QT||QT.P!==S.P||S.t<QT.t) QT={P:S.P,t:S.t,q:null}; if(QT.q==null){ const L=G.LAB; QT.q=PARTY.mood(S)<0&&!(L&&(L.dance||L.cele))&&rnd()<(LABV('scoreTd',1)===2?1:.5); } return QT.q; };
+const canQuiet=()=>made('tSet','qfront')&&made('tWave','qfront');
+/* the way he jogs back: toward the middle if he can, and where the fewest stand in front of him */
+const lane=(S,p,sd)=>{ const m=toMid(p); let b=null, bs=-9; for(const s of sd?[sd]:[m,-m]) for(const dx of [4.4,3,6,7.5]){ const x=p.x+s*dx, y=p.y-6.6; if(Math.abs(x-FCx())>SIDE-2) continue; let r=1.3; for(let i=1;i<=6;i++) r=Math.min(r,room(S,p,p.x+s*dx*i/6,p.y-1.1*i)); r+=(s===m?.15:0)-Math.abs(dx-4.4)*.03; if(r>bs){ bs=r; b=[x,y,s]; } } return b||[p.x+m*3,p.y-6.6,m]; };
+{ const l0=PARTY.live, f0=PARTY.fresh, s0=PARTY.start, o0=PARTY.loose, n0=PARTY.newGame;
+  PARTY.live=(S,toY)=>{ const c=S.carrier; if(PARTY.on&&c&&!S.ret&&c.tdz==null&&S.goal-c.y<=9&&S.goal-c.y>=0&&PARTY.mood(S)<0&&canQuiet()&&quiet(S)){ c.tdz=1; c.tdk=null; } return l0(S,toY); };
+  PARTY.fresh=list=>{ const k=f0(list), S=PARTY.S; if(!PARTY.on||!S||S.ret||list.length<8||k==='tLift'||!list.includes('tQuiet')||PARTY.mood(S)>=0) return k; const c=S.carrier||(S.ball&&S.ball.holder); if(!c||c.side!=='o'||!canQuiet()||!quiet(S)) return k; USED.delete(k); return 'tQuiet'; };
+  PARTY.newGame=()=>{ QT=null; return n0(); };
+  /* the ball he left: it lies there */
+  PARTY.loose=(ctx,S,toS,s,draw)=>{ const L=S.loose; if(L.o!=='set') return o0(ctx,S,toS,s,draw); const [x,y]=toS(L.to.x,L.to.y); draw(ctx,x,y,2*s,s,0); };
+  PARTY.start=(S,p,k,f)=>{ if(k!=='tQuiet'||!PARTY.on||inRet(S)) return s0(S,p,k,f); const v=Math.hypot(p.vx||0,p.vy||0), keep=st=>(q,S,dt)=>{ const r=st(q,S,dt); q.celeAt=S.t+99; return r; }; let put_=0, x1=0, y1=0, sd=1, face='downRight', T=null;
+    p.hs=null; p.pv=1; p.jn=0; p.facing=f||p.facing; p.state=v>2.6?'run':'stance'; p.cele0=null; p.celeAt=S.t+99; p.celeOf=null; p.until=p.danceEnd=S.t+99; plan(S).turn.delete(p);
+    act(S,p,brake,aside(),(q,S)=>{ sd=lane(S,q,0)[2]; face=sd>0?'downRight':'downLeft'; T=turn(face); return true; },(q,S)=>T(q,S),keep(play('tSet',{move:(q,u)=>{ q.vx=q.vy=0; if(put_||u<.6||S.ball.holder!==q) return; put_=1; const h=B3.points(CQ.tSet.frames[3],'qfront',{}).handR, m=mirrored(face)?-1:1, w=SCL/KPX, to={x:q.x+(m*h[0]+m*1.4)*w,y:q.y-Math.max(-2,h[1]+3)*w}; S.ball.holder=null; S.loose={o:'set',f:face,x0:to.x,y0:to.y,to,t0:S.t-2}; }})),
+      (q,S)=>{ [x1,y1]=lane(S,q,sd); if(S.P) mates(S,q,17).filter(m=>/^(stance|run|block)$/.test(m.state)).slice(0,2).forEach((m,i)=>act(S,m,ready,wait(.3+i*.25+rnd()*.3),go(clamp(m.x+sd*1.5,FCx()-SIDE+1,FCx()+SIDE-1),m.y-6.5,4.5))); return true; },   /* two who are near see it and go along */
+      keep(play('tWave',{move:(q,u,dt)=>{ const w=u<.25?u/.25*4.3:u>1.6?4.3*Math.max(.35,1-(u-1.6)*2.2):4.3, dx=x1-q.x, dy=y1-q.y, d=Math.hypot(dx,dy)||1; if(d<.3) return; q.vx=dx/d*w; q.vy=dy/d*w; q.x+=q.vx*dt; q.y+=q.vy*dt; }})),
+      (q,S)=>{ q.vx=q.vy=0; q.state='stance'; q.facing=face; q.pr=1; q.celeAt=null; return true; }); }; }
+/* ═══ 8b. EVERY PLAY LEAVES SOMETHING ═══ (12-30) whose ball it was, on a pass that came to nothing: the passer pats his own chest (qMine), or the man who broke it up drops down for two push-ups (dPush).
+   Each picture is made once and shown as often as he comes by it: S is [when, which one] */
+const again=(ks,S,len,o)=>{ const q=seq(ks.map((k,i)=>BK(i,k)),Object.assign({fps:1},o)); return {len,frames:ks.map((_,i)=>q.frames[q.at(i)]),at:u=>{ let i=S.length-1; while(i&&u<S[i][0]-1e-6) i--; return S[i][1]; }}; };
+{ const HANG=A3(1.8,8.4,1.2,-1,.1,-.6), T=(o,a)=>WD(.2,.8,Object.assign({aR:a,aL:HANG},o)), IN=A3(3.2,2.4,-4.8,.2,1,1.2), OUT=A3(5.4,-1.6,2.2,.1,1,1.4);
+  CQ.qMine=reg('qMine',again([T({lean:.08,head:[.3,-.2]},A3(4.6,5.2,-.8,-.4,1,1)),T({lean:0,head:[-.1,-.1]},OUT),T({hit:1,hip:[0,-16.3],lean:.16,head:[.6,.7]},IN),T({lean:.12,head:[.7,1.1]},IN),T({lean:.12,head:[.6,.6]},A3(4.0,5.8,-2.0,-.6,1,1))],
+    [[0,0],[.12,1],[.26,2],[.42,1],[.58,2],[.74,3],[1.2,2],[1.34,4],[1.5,0]],1.6)); CEL.qMine={}; }
+{ const arm=(x,y,z,a,b,c)=>({aR:A3(x,y,z,a,b,c),aL:A3(x-.4,y,-z,a,b,-c)}), flat=(h,ln,d,a,hd)=>Object.assign({hip:[0,h],lean:ln,head:hd||[.9,-1.0],R:{a:[-16.3,d],toe:[.9,2.1],z:[2.2,2.0,2.0]},L:{a:[-16.8,d],toe:[.9,2.1],z:[-2.2,-2.0,-2.0]}},a);
+  CQ.dPush=reg('dPush',again([{hip:[-.4,-12.4],lean:.98,head:[.8,-.2],R:{a:[2.4,11.4],toe:[2.4,.6]},L:{a:[-3.2,11.2],toe:[1.6,1.9]},aR:A3(4.8,8.0,.6,-.4,1,.8),aL:A3(4.4,8.2,-.6,-.4,1,-.8)},
+    {hip:[-.8,-10.8],lean:1.62,head:[.7,-.6],R:{a:[-2.4,9.8],toe:[1.6,1.8]},L:{a:[-9.0,8.4],toe:[-.6,2.3]},aR:A3(.8,9.2,1.0,-1,.1,.8),aL:A3(.4,9.2,-1.0,-1,.1,-.8)},
+    flat(-8.0,1.2,5.6,arm(.6,10.6,.6,-1,0,.4)),flat(-6.2,1.34,3.9,arm(.2,7.6,1.4,-1,-.2,1)),flat(-4.3,1.5,2.0,arm(-.4,4.4,1.8,-1,-.6,1)),
+    {hip:[1.0,-10.6],lean:.98,head:[.6,-.6],R:{a:[4.8,9.6],toe:[2.4,.6]},L:{a:[-7.8,9.4],toe:[-1.0,2.2]},aR:A3(5.0,8.0,.8,-.4,1,.8),aL:A3(4.2,8.2,-.8,-.4,1,-.8)},
+    {hip:[.6,-14.8],lean:.5,head:[.4,-.4],R:{a:[3.8,13.8],toe:[2.4,.6]},L:{a:[-5.0,13.8],toe:[1.0,2.3]},aR:A3(2.4,8.0,.6,-1,.3,.7),aL:A3(4.8,5.4,-.6,-.6,1,-.7)}],
+    [[0,0],[.14,1],[.28,2],[.52,3],[.62,4],[.84,3],[.94,2],[1.18,3],[1.28,4],[1.5,3],[1.6,2],[1.86,1],[2.0,5],[2.16,6]],2.32,{lie:1})); CEL.dPush={lie:1}; }
+for(const L of [PARTY.SHOW,PARTY.HOLDS]) L.push('qMine','dPush');
+/* the drive died with it, or a try for two did: that has its own (down, stopShow) */
+const lastOne=S=>{ const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M; return S.down===4||!!(M&&(M.down===4||M.conv)); }, leaves=(S,k,p,...s)=>{ act(S,p,...s); if(PLAN) PLAN.leaves={k,p}; }; PARTY.leaf=S=>PLAN&&PLAN.res===S.result&&PLAN.leaves?PLAN.leaves.k:'';
+/* the picture is with the ball as it falls, and by then he stands under the plays: on a short phone from three yards on, on a tall one from six or seven. So it comes back to him first, as far as it has to and no further, and then stays */
+const eyeOn=()=>{ let z=null, x0, y0, d; return (p,S)=>{ const g=typeof GAME!=='undefined'&&GAME; if(!S.cam||!g||!g.toS) return true; const a=g.toS(S.cam.x,S.cam.y), k=a[1]-g.toS(S.cam.x,S.cam.y+1)[1]; if(!(k>0)) return true; if(z==null){ z=S.t; x0=S.cam.x; y0=S.cam.y; }
+  const w=a[0]/k-3.5, x=clamp(x0,p.x-w,p.x+w), y=Math.min(y0,p.y+a[1]/.71*.12/k); if(d==null) d=Math.hypot(x-x0,y-y0); const u=d<.3?1:clamp((S.t-z)/Math.min(.8,.3+d*.022),0,1), e=u*u*(3-2*u); S.cam.x=x0+(x-x0)*e; S.cam.y=y0+(y-y0)*e; return u>=1; }; };
+/* the pass was off and nobody touched it, and it was no more than twenty yards: six times in ten he says so himself (it is a rare thing: once in three games of a team). First the man it was meant for, then he turns round to us, pats his chest twice and leaves his hand there with his head down */
+function blames(S){ const Q=S.QB, at=S.result&&S.result.at; if(!LABV('incMan',1)||calm||!Q||Q.down||busy(S,Q)||lastOne(S)||!at||at.y>20||!(S.pops||[]).some(o=>o.t0>=S.t-.02&&/^(Just missed|Behind him|Off his fingertips)$/.test(o.text)&&o.p&&o.p.side==='o')) return;
+  if(!some(.6)||!made('qMine','front')) return; const eye=eyeOn(), tn=turn('down'), pat=play('qMine'); leaves(S,'qMine',Q,ready,wait(.5),(p,S)=>{ const a=tn(p,S), b=eye(p,S); return a&&b; },(p,S,dt)=>{ eye(p,S); return pat(p,S,dt); }); }
+/* of the ones who would wag a finger for it, one in three drops down instead. He is three yards long down there: he goes to where nobody is and all of him is in the picture (a phone shows fifteen yards to either side), and with no such place it is the finger after all */
+const bed=o=>{ let g=null; return (p,S,dt)=>{ if(!g){ let b=[p.x,p.y], bs=-9; for(const d of [0,1.2,2.2,3.2]) for(let i=0;i<(d?12:1);i++){ const a=i*Math.PI/6, x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d; if(Math.abs(x-FCx())>SIDE-2||y>S.goal+8.5||y<-S.yd-8.5) continue; const s=Math.min(.9,...[-1.2,0,1.2].map(k=>room(S,p,x+k,y)))-d*.08-(S.cam?Math.max(0,Math.abs(x-S.cam.x)-12.8)*.6:0); if(s>bs){ bs=s; b=[x,y]; } } o.no=bs<.5; g=o.no?()=>true:go(b[0],b[1],5.6); } return g(p,S,dt); }; };
+function drops(S,p){ if(!LABV('incMan',1)||calm||lastOne(S)||!(rnd()<1/3)||!made('dPush','side')) return false; const o={}; let t=null, q=null; leaves(S,'dPush',p,ready,wait(.1),bed(o),(p,S,dt)=>(t=t||turn(o.no?'down':/ight/.test(p.facing)?'right':/eft/.test(p.facing)?'left':toMid(p)>0?'right':'left'))(p,S,dt),(p,S,dt)=>(q=q||play(o.no?'dWag':'dPush'))(p,S,dt),turn('down'),proud); return true; }
+/* TWO OF HIS LINEMEN PULL HIM UP: about one sack in three (olUp), in the place of the one man who came over on some of them, never on top of him. PARTY.pull is asked by awStart as the whistle goes: 0 not a sack like that
+   (the ball came out, a safety, a knee, the last down, or it is switched off), null nobody comes this time, else the two and the side each of them goes to */
+const LINE_UP=/^(run|stance|stance3|block|walk|jog)$/;
+PARTY.pull=(S,c)=>{ const p=LABV('olUp',.35), h=S.result&&S.result.head; if(!PARTY.on||calm||!(p>0)||c!==S.QB||h!=='Sacked'||lastOne(S)||!made_('helpUp')) return 0; if(!some(p)) return null;
+  const L=S.P.filter(m=>m.side==='o'&&m.pos==='OL'&&!m.down&&!m.fxd&&!m.seqd&&!m.awm&&LINE_UP.test(m.state)&&D2(m,c)<9).sort((a,b)=>D2(a,c)-D2(b,c)).slice(0,2).sort((a,b)=>a.x-b.x); return L.length<2?null:[{m:L[0],sd:-1},{m:L[1],sd:1}]; };
+const made_=st=>typeof PACE==='undefined'||!PACE.on||!G.paintedHas||S3[st].frames().every((_,i)=>paintedHas('side',st,i));
+/* where he runs: straight there, or round a man who lies in the way */
+const round_=(S,m,x,y)=>{ const dx=x-m.x, dy=y-m.y, l=Math.hypot(dx,dy); if(l<.6) return [x,y]; let b=null, bu=9; for(const q of S.P){ if(q===m||!(q.down||q.fxd||LAID.has(q.state))) continue; const u=((q.x-m.x)*dx+(q.y-m.y)*dy)/l; if(u<.1||u>l-.75) continue; const s=((q.x-m.x)*dy-(q.y-m.y)*dx)/l; if(Math.abs(s)<1.15&&u<bu){ bu=u; b=[q,s]; } }
+  if(!b) return [x,y]; const k=b[1]>0?-1:1, o=1.45; return [b[0].x+dy/l*o*k,b[0].y-dx/l*o*k]; };
+/* once a tick while they are at it (aw). They jog over, one to each side of him, bend down with a hand out, and only then does he come up: he stays where he fell till they have him. If one of them can't be there in time they leave it and he gets up by himself */
+PARTY.pulling=(S,A,o_,et,dt,jog)=>{ const h=A.help, c=A.c, e=S.fx, W=h.two, off=()=>{ W.forEach(({m})=>{ m.awm=false; m.state='stance'; m.vx=m.vy=0; }); if(c.awm){ c.awm=false; } A.help=null; }; let all=true, far=0;
+  if(!h.pull) for(const o of W){ const m=o.m, w=!e||et>.7?.95:2.1, x=o_.x+o.sd*w, y=o_.y; m.awm=true; if(S.t-A.t0<.12) { all=false; continue; } const [gx,gy]=round_(S,m,x,y), at=gx===x&&gy===y; if(jog(m,gx,gy,5.8,dt)&&at&&w<1){ m.state='stance'; m.facing=o.sd<0?'right':'left'; } else { all=false; far=Math.max(far,Math.hypot(x-m.x,y-m.y)); } }
+  if(!h.pull){ if(all&&et>=.95){ h.pull=S.t; W.forEach(({m})=>{ m.state='helpUp'; m.until=S.t+1.0; }); } else if(et>1.75||et>=1.25&&far/5.8>1.85-et) return off(); }
+  /* the scene of the fall lets go of him at 1.3: he lies on for their hands, comes up on his knee as they pull, and stands */
+  const u=h.pull?S.t-h.pull:0; if(et>=1.28||h.pull){ if(!h.pull||u<.42||et<1.3){ if(et>=1.28){ c.awm=true; c.state='down'; } } else { c.awm=true; c.vx=c.vy=0; c.down=c.fxd=false; c.state=u<.6?'kneel':'stance'; c.facing='up'; } }
+  if(h.pull){ if(u>1) W.forEach(({m})=>{ m.state='stance'; }); if(u>1.2){ off(); /* and each of them takes a step away from him, or the three stand there as one */ W.forEach(({m,sd})=>leaves(S,'olUp',m,wait(sd<0?.05:.2),go(c.x+sd*1.8,c.y+.35,3.4),turn(sd<0?'upRight':'upLeft'))); } } };
+/* and the man who got him takes his bow beside them, three yards and more from him, not between them */
+{ const s0=PARTY.sack, apart=c=>{ let g=null; return (p,S,dt)=>{ if(!g){ let b=null, bs=-9; for(const d of [0,1.5,2.5,3.5,4.5,5.5]) for(let i=0;i<(d?16:1);i++){ const a=i*Math.PI/8, x=p.x+Math.cos(a)*d, y=p.y+Math.sin(a)*d, k=Math.abs(x-c.x); if(Math.abs(x-FCx())>SIDE-.8||y>S.goal+9||y<-S.yd-9) continue; const s=Math.min(1.15,room(S,p,x,y))+Math.min(0,k-3.7)*1.2-d*.08-(S.cam?Math.max(0,Math.abs(x-S.cam.x)-13.5)*.4:0); if(s>bs){ bs=s; b=[x,y]; } } g=go(b[0],b[1],5.8); } return g(p,S,dt); }; };
+  PARTY.sack=(S,p)=>{ s0(S,p); const h=S.aw&&S.aw.res===S.result&&S.aw.help; if(!h||!h.two||!PLAN) return; const a=PLAN.acts.find(a=>a.p===p&&!a.dead); if(a&&a.s.length===5) a.s[1]=apart(S.aw.c); }; }
+/* the other manager sees it to its end too */
+{ const t=PARTY.tail; PARTY.tail=S=>!!(t&&t(S))||!!(PLAN&&PLAN.res===S.result&&PLAN.leaves&&acting_(PLAN.leaves.p))||!!(S.aw&&S.aw.res===S.result&&S.aw.help&&S.aw.help.two); }
+
+/* ═══ 9. THE THUMB AND THE INCH ═══ (12-29) two small things on top of the rest. Each has its own switch (the play lab: LAB.thumbTd=0, LAB.inch=0), and with both off nothing in here does anything.
+   THE THUMB   he picks how his man celebrates. After his own touchdown, while the callout holds the picture back: hold for the row, up for the wall, down for the knees, left or right for a dance, and the man steps that way.
+               The one that was drawn begins at the line as it always has, and the chosen one takes its place. Nothing on the field says so: it is on the How to play page. A tap is a tap, a finger still down from
+               the run says nothing, and only the first swipe or hold counts, whichever finger it is. (12-30) The five are what he has until he gives a command something else in the locker room (celFor in v6-sprites.js), and a command always does something: see WHAT HE ASKED FOR
+   THE INCH    at most twice a game the picture holds its breath for the last inch: the play that decides it, stopped right at the line. It begins when the end is fixed and there is nothing left to tap, and it is the
+               same whether he made it or not. Nothing here touches how a play turns out: no draw of the engine's, no spot, no clock */
+{ const sw=(k,d)=>G.LAB&&G.LAB[k]!=null?G.LAB[k]:d, HOLDT=300, SWIPE=24, STILL=14, DANCES=['dance','scuba','mgun','griddy','bowArrow','spinFlex','sprinkler'];
+PARTY.dances=DANCES; PARTY.hangOf=k=>CEL[k]&&CEL[k].hang||null;   /* for the player in the locker room of the dashboard, who shows what each looks like (clubStage in public/app.js) */
+let DREW=null, ROWS=[], TH=null, SPENT=null, LATER=null, RET=null;   /* RET: his return that has just scored, and when, by the clock on the wall */
+ const live_=(S,p)=>PLAN&&PLAN.res===S.result?PLAN.acts.find(a=>a.p===p&&!a.dead):null;
+{ const f=PARTY.fresh, s=PARTY.start; PARTY.fresh=list=>{ const k=f(list), S=PARTY.S; if(list.length>=8){ DREW={k,res:S&&S.result}; if(S&&PARTY.on&&PARTY.due) PARTY.due('td',S,(S.ret&&S.ret.R)||S.carrier||(S.ball&&S.ball.holder),list); } return k; };
+  /* who came over for a row, so they can be sent off again */
+  PARTY.start=(S,p,k,f0)=>{ if(k!=='tRow'||!p.clr||!PARTY.on||inRet(S)||!S.result&&!S.ret) return s(S,p,k,f0); const L=PARTY.chosen&&PARTY.chosen.res===S.result?S.P.filter(m=>m!==p&&m.side===p.side&&m.awm&&live_(S,m)):[]; L.forEach(m=>{ m.awm=false; });   /* asked for: the ones who stand there with their arms up are free for it too */
+    const was=new Set(plan(S).acts); s(S,p,k,f0); ROWS=plan(S).acts.filter(a=>!was.has(a)&&a.p!==p); if(PARTY.chosen&&PARTY.chosen.res===S.result) ROWS.forEach(r=>{ r.s[1]=turn(FACING.tRow(p)); }); L.forEach(m=>{ m.awm=true; });   /* and they sit the way he will sit, not the way he came */ }; }
+const free_=(S,m)=>{ const a=live_(S,m); if(a) a.dead=1; m.awm=false; m.celeAt=null; m.vx=m.vy=0; if(!busy(S,m)&&m.state!=='stance') m.state='stance'; };
+/* he still has the catch to finish, or the high step or the dive he went over the line with, or a man on him in the air, or the ball is on its way out of his hand for a spike: what was asked for waits until he is out of it (LATER) */
+const held=(S,c)=>c.state==='tShow'||c.state==='tPylon'||!!(S.ps&&(c===S.ps.a||c===S.ps.b))||(c.celeAt!=null&&CATCHING.has(c.state)&&c.until>S.t)||(c.state==='spike'&&c.cele0!=null&&c.pv&&S.t-c.cele0<.62), NEAR=9;
+/* ── WHAT HE ASKED FOR ── (12-30, the owner: "let the player assign different celebration to the different commands") k is one of CELES, sd the side of the swipe (-1 left, 1 right; 0 for the other three). It works from wherever he scored: he gets up first, he runs to the stand or to the
+   posts, backs off for his run if he stands under the bar, and rows by himself with nobody near. Only what would not be over before the film of it stops (ENDS, counted from the whistle), what takes a ball he has already thrown away, or what takes him somewhere for a manager who
+   asked for less motion becomes the one nearest to it (KIN). A high step or a pylon dive that has begun before the line is finished first, and then he does it. Refused: only while he is up on the stand or in the air for a dunk */
+const ENDS=()=>LABV('scenes',1)?6.3:4.3, KIN={tWall:'celebrate',tRow:'celebrate',tKnees:'spinFlex',tShow:'spinFlex',tDunk:'spike',tQuiet:'sky',highFive:'celebrate'}, GOES=new Set(['tWall','tKnees','tShow','tRow','tDunk','tQuiet']), BALL=new Set(['tDunk','spike','tQuiet','tShow']);
+/* his men within d yards, also the ones who stand there with their arms up for him */
+const pals=(S,c,d,five)=>{ const off=[]; for(const m of S.P) if(m!==c&&m.side===c.side&&m.awm&&(live_(S,m)||(five&&five.m===m))){ off.push(m); m.awm=false; } const L=mates(S,c,d); off.forEach(m=>{ m.awm=true; }); return L; };
+/* from the moment he is on his feet. Everything is asked again here: he may have taken his time getting up */
+function off_(S,c,k,sd){ const w=S.t-(plan(S).t0??S.t), late=t=>w+t>ENDS(); let x=null, way=null, pal=null;
+  if(calm&&GOES.has(k)) k=KIN[k];
+  if(k==='tWall'){ x=wallX(S,c); if(!x||late(x[1]+3)) k=KIN.tWall; } else if(k==='tDunk'){ way=dunkWay(S,c); if(late(way.t+1.7)) k=KIN.tDunk; } else if((k==='tRow'&&late(4.9))||(k==='tKnees'&&late(2.9))) k=KIN[k];
+  else if(k==='highFive'){ const L=S.ret?[]:pals(S,c,24); pal=L.find(m=>/^(WR|TE|RB)$/.test(m.pos))||L.find(m=>D2(m,c)<12); if(!pal||late(2.6)) k=KIN.highFive; }
+  if(BALL.has(k)&&(S.ball.holder!==c||S.loose)) k='celebrate';
+  S.cele=k==='jDance'?'dance':k; USED.add(S.cele); if(PARTY.chosen) PARTY.chosen.k=S.cele; k=S.cele; c.awm=true; c.celeAt=S.t+99;   /* spoken for from the first step, or the film stops before he is at it and the other manager never sees it */
+  const cele=q=>(p,S)=>{ PARTY.cele(p,q); return true; };
+  if(k==='tWall'){ WX=x[0]; PARTY.cele(c,k); }
+  else if(k==='tDunk'){ if(!way.by) PARTY.cele(c,k); else { const g=go(way.by[0],way.by[1],7.4); act(S,c,(p,S,dt)=>g(p,S,dt)||Math.hypot(way.by[0]-p.x,way.by[1]-p.y)<1.1,cele(k)); } }
+  else if(k==='tKnees'){ SDX=sd||0; if(FITS.tKnees(S,c)) PARTY.cele(c,k); else act(S,c,upTo(S,c,sd),cele(k)); }
+  else if(k==='tQuiet') PARTY.cele(c,k);
+  else if(k==='tShow') act(S,c,...(c.state==='run'&&c.vy>2.6?[]:[brake,turn('up')]),cele(k));
+  else if(k==='highFive'){ const m=pal; c.celeAt=null; free_(S,m); S.aw={c,t0:S.t-.4,res:S.result,five:{m,sd:m.x<c.x?-1:1}}; act(S,c,brake); }
+  else if(k==='tRow'){ const near=pals(S,c,NEAR).slice(0,2); near.forEach((m,i)=>act(S,m,go(c.x+(c.vx||0)*.15-toMid(c)*1.95*(i+1),c.y+(c.vy||0)*.15,7.2)));
+    let z=null; act(S,c,brake,aside(),(p,S)=>{ if(z==null) z=S.t; p.vx=p.vy=0; if(p.state==='run') p.state='stance'; return !near.length||near.some(m=>D2(m,p)<3.4)||S.t-z>.7; },begin(k),over,basks()); }   /* they come over while he slows down, from a little further than for a drawn one: here nobody has to be there already. With nobody near he rows alone */
+  else { let g=null; act(S,c,...(sd?[(p,S,dt)=>{ if(!g) g=go(clamp(p.x+sd*2.6,FCx()-SIDE+1,FCx()+SIDE-1),Math.min(p.y+1.1,S.goal+9),6.2); return g(p,S,dt); }]:[brake]),aside(),begin(k),over,basks()); } }
+/* a run before he goes down on his knees, three yards of it: nobody does that from a standstill. Up the field, or across it when he is too deep for that */
+const upTo=(S,c,sd)=>{ let o=null, g=null; const deep=c.y>S.goal+5.4, s=sd||toMid(c); return (p,S,dt)=>{ if(!o){ o=[p.x,p.y]; g=deep?go(clamp(p.x+s*6,FCx()-SIDE+7,FCx()+SIDE-7),Math.min(p.y,S.goal+7.4),7.6):go(p.x+clamp(p.vx||0,-2,2)*.4,p.y+6,7.6); } return g(p,S,dt)||Math.hypot(p.x-o[0],p.y-o[1])>=3; }; };
+PARTY.choose=(S,k,sd)=>{ const T=S.ret, c=T?T.R:S.carrier||(S.ball&&S.ball.holder), R=PARTY.on&&(T?S.phase==='ret'&&T.st==='over'&&!T.called&&!T.rep&&!T.sw&&!!(T.res&&T.res.td):S.phase==='done'&&!!S.result&&S.result.kind==='td'); if(!R||!c||c.side!=='o') return false;
+  if(c.state==='tDunk'||c.state==='tWall'&&c.cele0!=null) return false; if(c.state==='tShow'&&k==='tShow') return true;   /* begun: nobody jumps back out of the stand, and off the ground for a dunk he finishes it */
+  if(S.loose&&c.state==='spike'&&S.loose.t0>S.t&&S.ball.holder==null){ S.loose=null; S.ball.holder=c; c.cele0=null; }   /* he has only just lifted it */
+  if(T){ if(!T.th){ T.th=1; PLAN={res:S.result,t0:T.tEnd,acts:[],turn:new Map(),late:1}; } T.wait=ENDS()+.5; }
+  else if(held(S,c)){ LATER={k,sd,res:S.result}; return true; }
+  const was=T?S.cele:DREW&&DREW.res===S.result?DREW.k:S.cele, a=live_(S,c), low=!onFeet(S,c), A=S.aw, five=A&&A.five&&A.c===c?A.five:null; sd=sd||0;
+  if(k==='dance'){ if(DANCES.includes(was)) k=was; else { USED.delete(was); const L=DANCES.filter(d=>!USED.has(d)); k=pickOf(PARTY.rested&&PARTY.rested(DANCES)||(L.length?L:DANCES)); } if(k==='dance') k='jDance'; }
+  else if(!T&&!low&&was===(k==='jDance'?'dance':k)&&!(k==='spike'&&S.loose)) return true;   /* he is at it already */
+  /* what he had begun is over, and so is what the others had begun with him. The ones who only throw their arms up stay at it */
+  if(five){ five.m.awm=false; A.five=null; if(five.m.state==='highFive') five.m.state='stance'; five.m.lift=0; } ROWS.forEach(r=>{ if(!r.dead&&r.p.awm) free_(S,r.p); }); ROWS=[];
+  if(a&&!low) a.dead=1; Object.assign(c,{celeAt:null,celeOf:null,cele0:null,danceEnd:null,ballAt:null,hs:null}); if(!low){ c.lift=0; if(c.state!=='run') c.state='stance'; } plan(S).turn.delete(c);
+  USED.delete(was); PARTY.chosen={k,was,res:S.result,ask:k};
+  if(low){ const g=[a&&!a.i?a.s[0]:rise(),(p,S)=>{ off_(S,p,k,sd); return true; }]; if(a&&!a.i) a.s=g; else act(S,c,...g); c.awm=true; c.celeAt=S.t+99; S.cele=k; } else off_(S,c,k,sd);
+  return true; };
+/* HIS OWN RETURN (retTick in v6-engine.js asks, once he is over the line): nothing of the party's ticks there, so what he asked for is run from here, and the card waits until he is done with it */
+PARTY.back=(S,dt,burst)=>{ const T=S.ret; if(!RET||RET.T!==T) RET=T.res&&T.res.td&&!T.rep&&!T.sw?{T,at:performance.now()}:null; if(!T.th){ if(TH) PARTY.thumb('tick'); return; } PARTY.after(S,dt,burst); if(T.R.pr||!live_(S,T.R)) T.wait=Math.min(T.wait,S.t-T.tEnd+.5); };
+/* what he has on a command: u up, d down, l left, r right, h held (the locker room; nothing picked: as it always was) */
+PARTY.mine=w=>typeof celFor==='function'?celFor(typeof pvpTid==='function'?pvpTid():null,w):{u:'tWall',d:'tKnees',l:'dance',r:'dance',h:'tRow'}[w];
+/* the finger: down after the line, in real time (the callout has the game at 40% then). TH.F: every finger that came down since, each with where and when. (12-30) One that comes down in the first 150 thousandths may be the last cut of the run, so
+   it has that much longer to rest before it counts as holding; a swipe is a swipe from the line on. A second finger used to wipe out the first; now the first of them that swipes counts, and holding is one finger alone */
+PARTY.thumb=(what,e)=>{ const S=PARTY.S, now=performance.now();
+  if(what==='down'){ const T=S&&S.ret, own=S&&(T||S.result); if(!S||!PARTY.on||!sw('thumbTd',1)||!S.on||SPENT===own||(T?!RET||RET.T!==T:S.phase!=='done'||!S.result||S.result.kind!=='td')) return void(TH=null); const at=now-(T?RET.at:S.doneAt); if(at<0||at>1600||(typeof GAME!=='undefined'&&GAME.filmPlaying&&GAME.filmPlaying())) return;
+    if(!TH||TH.res!==own) TH={res:own,F:new Map()}; TH.F.set(e.pointerId,{x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,t:now,n:0,at:e.timeStamp||0,h:HOLDT+Math.max(0,150-at)}); return; }
+  if(!TH) return; if(!S||(S.ret||S.result)!==TH.res||(S.phase!=='done'&&!S.ret)){ TH=null; return; } let k=null, sd=0;
+  for(const [id,f] of e?[[e.pointerId,TH.F.get(e.pointerId)]]:[...TH.F]){ if(!f) continue; if(what==='cancel'){ TH.F.delete(id); continue; } if(e){ f.px=e.clientX; f.py=e.clientY; }
+    const dx=f.px-f.x, dy=f.py-f.y, d=Math.hypot(dx,dy), t=what==='up'&&e&&e.timeStamp&&f.at?Math.min(now-f.t,e.timeStamp-f.at):now-f.t; if(what==='tick') f.n++;   /* n: pictures since he touched. A phone that is far behind hears of a swipe late, and until then it looks like a finger at rest: five pictures without a word before that counts as holding */
+    if(d>=SWIPE){ if(Math.abs(dx)>Math.abs(dy)){ k=dx<0?'l':'r'; sd=dx<0?-1:1; } else k=dy<0?'u':'d'; } else if(TH.F.size===1&&t>=f.h&&d<STILL&&(what!=='tick'||f.n>=5)) k='h';
+    if(k) break; if(what==='up'||t>900) TH.F.delete(id); }
+  if(k){ SPENT=TH.res; TH=null; PARTY.choose(S,PARTY.mine(k),sd); } else if(!TH.F.size) TH=null; };
+if(typeof document!=='undefined'&&document.addEventListener) for(const [n,w] of [['pointerdown','down'],['pointermove','move'],['pointerup','up'],['pointercancel','cancel']]) document.addEventListener(n,e=>{ if(w!=='down'){ if(TH) PARTY.thumb(w,e); return; } const q=e.target; if(q&&q.closest&&q.closest('#fw')&&!q.closest('button,a,input,.res,.gmenu')) PARTY.thumb(w,e); });
+/* ── the inch ── */
+let AIR=null, SNAP=null, INCH=null; PARTY.inches=0; PARTY.inchLog=[];
+/* which play it is, from how things stood when it began: {why, line (yards from where it began)} or nothing. m: q, clock at the snap, left now, score, down, togo, goal */
+PARTY.inchWhy=m=>{ const q4=m.q===4, near=Math.abs(m.score[0]-m.score[1])<=8, goal=m.goal<=m.togo+.01; if(m.down===4&&q4&&near) return {why:'fourth',line:Math.min(m.togo,m.goal)};
+  if(!m.college&&(m.q===2||q4)&&m.snap>0&&m.snap<=6&&m.left<=.05) return {why:'last',line:m.goal}; if(goal&&q4&&!m.college&&m.snap>0&&m.snap<=120&&near) return {why:'goal',line:m.goal}; return null; };
+/* and how near: a man being brought down within two yards of the line, or a ball coming down in the end zone or that near to it */
+PARTY.inchNear=(S,line)=>{ const f=S.fx, near=y=>Math.abs(y-line)<=2; if(f&&f.t0===S.t&&f.b&&f.b.side==='o'&&(f.b===S.carrier||f.b===S.ball.holder||f.b===S.QB)) return near(f.b.y)?'man':null;
+  if(AIR&&AIR.t===S.t&&S.t>=AIR.a.t0+AIR.a.dur-.02){ const p=AIR.a.to; if(Math.abs(p.x-FCx())<=SIDE+1.5&&(p.y>=S.goal-.2&&p.y<=S.goal+10.5||near(p.y))) return 'ball'; } return null; };
+{ const l=PARTY.live, w=PARTY.whistle, a=PARTY.after, n=PARTY.newGame, M_=()=>typeof MATCH!=='undefined'&&MATCH&&MATCH.M;
+  PARTY.live=(S,toY)=>{ const M=M_(); if(!SNAP||SNAP.P!==S.P||S.t<SNAP.t) SNAP={P:S.P,clock:M?M.clock:null,q:M?M.q:0}; SNAP.t=S.t; const b=S.ball&&S.ball.air; AIR=b?{a:b,t:S.t}:null; return l(S,toY); };
+  PARTY.whistle=(S,kind)=>{ const M=M_(); if(PARTY.on&&!calm&&sw('inch',1)&&M&&M.score&&!M.conv&&!S.knee&&!S.ret&&!S.drill&&SNAP&&SNAP.P===S.P&&SNAP.q===M.q&&PARTY.inches<2){
+      const W=PARTY.inchWhy({q:M.q,college:!!(M.otS&&M.otS.college),snap:SNAP.clock,left:M.clock,score:M.score,down:S.down,togo:S.togo,goal:S.goal}), h=W&&PARTY.inchNear(S,W.line); if(h){ PARTY.inches++; INCH=S.result; PARTY.inchLog.push([W.why,h,kind]); } } return w(S,kind); };
+  /* the engine asks once a frame: forty hundredths of the speed for nine tenths of a second */
+  PARTY.slow=S=>INCH!==null&&INCH===S.result&&S.phase==='done'&&performance.now()-S.doneAt<900;
+  PARTY.after=(S,dt,burst)=>{ if(TH) PARTY.thumb('tick'); if(LATER){ const c=S.carrier||S.ball.holder; if(LATER.res!==S.result||!c) LATER=null; else if(!held(S,c)){ const L=LATER, at=c.celeAt, st=c.state, un=c.until; LATER=null; if(CATCHING.has(st)){ c.celeAt=null; c.until=S.t; c.state=Math.hypot(c.vx||0,c.vy||0)>2.6?'run':'stance'; } if(!PARTY.choose(S,L.k,L.sd)){ c.celeAt=at; c.state=st; c.until=un; } } } return a(S,dt,burst); };
+  { const t=PARTY.tail; PARTY.tail=S=>!!(t&&t(S))||!!(LATER&&LATER.res===S.result); }   /* asked for and still waiting: the film waits too */
+  PARTY.newGame=()=>{ PARTY.inches=0; PARTY.inchLog=[]; INCH=SNAP=AIR=TH=SPENT=LATER=DREW=RET=null; ROWS=[]; return n(); }; } }
+
+/* ═══ LONGER TO LOOK AT ═══ (12-30; LAB.scenes=0: as before) the engine's half is soonUp, recTick and filmLoose in v6-engine.js */
+/* when the drawing of the tackle lets go of him, and how quick he is up: a man with something to show is let go of as soon as he lies still */
+const early=(e,p)=>p===e.a?e.upA:e.end, offAt=(e,p)=>early(e,p)??e.end??1.3, quick=(e,p)=>early(e,p)==null?1:e.v?.58:.67;
+/* somebody has yet to show what he has, or is at it: the film of the play waits for him. Not for the ones who only stand about afterwards */
+PARTY.showing=S=>!!PLAN&&PLAN.res===S.result&&PLAN.acts.some(a=>{ const p=a.p; return !a.dead&&((p.until>S.t+20&&p.cele0==null)||(CELS.has(p.state)&&p.cele0!=null&&S.t<p.until-.02&&p.until<S.t+20)||(S.result.kind==='to'&&p.side==='d'&&!p.pr)); });
+/* THEIR TOUCHDOWN IN A SOLO GAME: the recorded play ends as he crosses the line, and from there he is as alive as one of mine. One of the shorter ones, by the die v6-reel.js hands over (u), so nothing of the game's own moves.
+   He knows the score like my own man does: far behind in the second half he puts the ball down half the time (tQuiet), and level or ahead at the very end more of them throw their arms up */
+PARTY.theirs=(S,c,u)=>{ THEM=S.P; const down=c.fxd||LAID.has(c.state)||c.state==='tdFall'||c.state==='slide'||!!(S.fx&&S.fx.b===c), v=Math.hypot(c.vx||0,c.vy||0), L=TDC.concat(FDC,PARTY.FIRST.filter(k=>k==='fFeed'),!calm&&!down&&c.state==='run'&&v>3.5?['tKnees']:[]), k=G.LAB&&L.includes(LAB.dance)?LAB.dance:PARTY.mood(S)<0&&canQuiet()&&quiet(S)?'tQuiet':L[Math.floor(u*L.length)%L.length], own=k==='tKnees'||k==='tQuiet', held=(p,S)=>!HOLD.has(p.state)||!(p.until>S.t);
+  say(S,'td'); c.celeAt=S.t+99; c.celeOf=null; act(S,c,down?rise():held,...(down?[]:[own?ready:brake]),...(own?[]:[aside()]),begin(k),over,basks()); watched(S,c); return k; };
+
+/* ═══ THE MEN WHO SAW HIM MAKE IT ═══ (12-30; LAB.fdMate=0: as before) Fourth down made, three times in four: the two nearest him on their feet turn where they stand and point up the field, one of them with his whole arm
+   (the chop) when it was ten yards or more. A first down of ten or more whose man has no show of his own, half the time: one of them. What the runner does is his own affair, and a man on his way to help him up is let be */
+let CHAIN=null;
+/* out of his run while he waits his tenth of a second, then round to it an eighth at a time */
+const slowRound=(f,s)=>{ let z=null, on=0; return (p,S,dt)=>{ if(z==null){ z=S.t; p.awm=true; } const v=Math.hypot(p.vx||0,p.vy||0), k=Math.exp(-6.4*dt); p.vx=(p.vx||0)*k; p.vy=(p.vy||0)*k; if(v>.3){ p.x=clamp(p.x+p.vx*dt,FCx()-SIDE-1,FCx()+SIDE+1); p.y+=p.vy*dt; }
+    if(v>1.6){ p.state='run'; p.ph=(p.ph||0)+v*dt*1.5; } else if(on||p.state==='run') p.state='stance'; if(!on&&S.t-z>=s-dt/2){ on=1; swing(S,p,f); } return !!on&&p.facing===f&&v<=1.6; }; };
+const points=(p,S)=>{ p.vx=p.vy=0; p.state='point'; p.until=S.t+1.3; return true; };
+function chains(S){ if(!LABV('fdMate',1)||S.ret||S.knee||!S.result) return; const M=typeof MATCH!=='undefined'&&MATCH&&MATCH.M, y=S.result.yards||0, c=S.carrier||(S.ball&&S.ball.holder); if((M&&M.conv)||!(S.togo>0)||y<S.togo||!c||c.side!=='o') return;
+  const four=4===S.down; if(!four&&(y<10||S.cele||(S.aw&&S.aw.dance))) return; if(!some(four?.75:.5)) return;
+  const A=S.aw, m=mates(S,c,16).filter(p=>feet(S,p)&&!(A&&A.help&&A.help.m===p)).slice(0,four?2:1); if(!m.length) return;
+  m.forEach((p,i)=>act(S,p,slowRound(FACING.fChop(p),.12+i*.07),!i&&y>=10&&made('fChop','qback')?play('fChop'):points,over)); CHAIN={res:S.result,m}; }
+/* the film of the play has it to the end */
+{ const s=PARTY.showing; PARTY.showing=S=>s(S)||!!(CHAIN&&CHAIN.res===S.result&&PLAN&&PLAN.res===S.result&&PLAN.acts.some(a=>!a.dead&&CHAIN.m.includes(a.p))); }
 })(window);

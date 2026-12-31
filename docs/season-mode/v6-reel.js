@@ -163,8 +163,13 @@ const REEL=(()=>{
      want: {def:'b'|'m'|'z', form} asks for a film against that kind of defense */
   function show(p,st,whistle,next,want){ const s={yd:st.yd,goal:100-st.yd,down:st.down,togo:st.togo}, fg=p.kind==='fg', B=fg?{i:-1,f:1,cost:0}:pick(p,s,Object.assign({},lined&&{form:lined.form},want)); if(!B) return false;
     const end=p.kind==='td'||p.kind==='to'||(!fg&&st.down===4&&p.to-p.from<st.togo), big=important(p,s), P=fg?kickP(p,s.goal):unpack(B.R,B.m,B.f,B.b); if(B.cut) for(let t=.4;t<P.T;t+=.02) if(P.held(t)!=null&&P.ballAt(t)[1]>=s.goal-.2){ P.T=t; break; }
+    /* (12-30) THEIR TOUCHDOWN: he has his moment. Where the recording has him begin one (or stops), the field lets go of it and goes on by itself (filmLoose in v6-engine.js) until he is done, six seconds and a fifth at most (LAB.quietEnd=0: three and a half, which cut off the man who puts the ball down and waves the others along; of 23 of them he needs 3.9 to 5.8, longest when he was tackled at the line. Whoever dances is done after 4.1 at the latest and ends it himself); what he did in the recording,
+       cut off after half a second, is left out (a look is kept to a twentieth of a second, so his own may stand up to .03 before the whistle: one touchdown in eight did, and he began one dance and then another). A tap ends it at once, as ever */
+    const own=p.kind==='td'&&!calm()&&!(window.LAB&&LAB.scenes===0)&&!!GAME.filmShown; let go=P.T+.45; if(own){ const j=P.held(P.T), his=e=>e[0]>P.T-.06&&CEL.test(e[1].state)&&!/^(tdFall|ballUp)$/.test(e[1].state), d=j==null?null:P.L[j].find(his); if(d){ go=clampR(d[0],P.T+.03,go); P.L[j]=P.L[j].filter(e=>!his(e)); } }
     if(lined){ settled(); lined=null; } const plan={lead:LEAD,hold:HOLD,big:fg||big}, Q=film(P,p,s,plan);
-    GAME.playFilm(Q.F,{hold:1e6,them:true}); const extra=end?(p.kind==='td'?.55:.35):0; act={p,P,Q,rW:Q.rW*1000,rE:(Q.rE+extra)*1000,whistle,next,done:0,s}; log.push({kind:p.kind,call:p.call,y:p.to-p.from,film:B.i,f:+B.f.toFixed(2),cost:+B.cost.toFixed(2),big,s:+Q.rE.toFixed(2)}); if(log.length>300) log.shift();
+    GAME.playFilm(Q.F,{hold:1e6,them:true}); const extra=end?(p.kind==='td'?.55:.35):0, rT=(Q.rE+extra)*1000;
+    if(own) GAME.filmFx({free:Q.rW*1000+(go-P.T)*1000,u:rnd()});
+    act={p,P,Q,rW:Q.rW*1000,rT,rE:own?Q.rW*1000+(window.LAB&&LAB.quietEnd!=null&&!+LAB.quietEnd?3500:6200):rT,own,whistle,next,done:0,s}; log.push({kind:p.kind,call:p.call,y:p.to-p.from,film:B.i,f:+B.f.toFixed(2),cost:+B.cost.toFixed(2),big,s:+Q.rE.toFixed(2)}); if(log.length>300) log.shift();
     cancelAnimationFrame(raf); raf=requestAnimationFrame(poll); return true; }
   /* THE NEXT LINE-UP, HELD (for a question before the snap): they come up to the line and stand there until show() is called,
      which then runs a play from that line-up if there is one that fits. want: {form} (a name from forms()) or {tight:true|false}.
@@ -175,13 +180,14 @@ const REEL=(()=>{
   const settled=()=>{ keep({P:lined.P,s:lined.s}); cur.hash=clampR(-lined.P.fc,-6.67,6.67); }, forms=()=>LIB?[...new Set(LIB.f.map(R=>R[K.form]))]:[];
   function poll(){ if(!on||!act) return; const a=act, r=GAME.filmAt();
     if(r==null){ act=null; cur=null; if(!a.done){ a.done=1; a.whistle(); if(!on) return; } a.next(); return; }   /* the film was stopped by something else: the drive goes on all the same */
-    if(!a.done&&r>=a.rW){ a.done=1; keep(a); a.whistle(); if(act!==a||!on) return; } if(a.done&&r>=a.rE){ act=null; keep(a); a.next(); return; } raf=requestAnimationFrame(poll); }
+    if(!a.done&&r>=a.rW){ a.done=1; keep(a); a.whistle(); if(act!==a||!on) return; } if(a.own){ const o=GAME.filmShown(); if(o!=null){ a.own=0; a.rE=Math.min(a.rE,o*1000+350); } } if(a.done&&r>=a.rE){ act=null; keep(a); a.next(); return; } raf=requestAnimationFrame(poll); }
   /* where everybody ended up, for the next line-up to start from */
   function keep(a){ const S=GAME.S; cur={men:S.P.map(q=>[q.x,q.y]),cam:[S.cam.x,S.cam.y],view:a.P?viewNow():34,fc:a.P.fc,yd:a.s.yd,hash:clampR(ballX(a),-6.67,6.67)}; }
   const viewNow=()=>{ const v=GAME.filmView&&GAME.filmView(); return v||34; }, ballX=a=>a.P.ballAt(a.P.T)[0]-a.P.fc;
   /* a tap: straight to the end of this play */
-  function tap(){ if(!on||!act) return false; const a=act; GAME.filmSeek(a.rE); if(!a.done){ a.done=1; keep(a); a.whistle(); if(act!==a||!on) return true; } a.rE=0; return true; }
-  if(typeof document!=='undefined') document.addEventListener('pointerdown',e=>{ if(!on||!act||!e.target||!e.target.closest||!e.target.closest('#fw')||e.target.closest('button,.banner,.subs')) return; tap(); });
+  function tap(){ if(!on||!act) return false; const a=act; GAME.filmSeek(a.rT); if(!a.done){ a.done=1; keep(a); a.whistle(); if(act!==a||!on) return true; } a.rE=0; return true; }
+  let tap0=-1e3;   /* (12-30) the second tap of a double tap is not for the play after it */
+  if(typeof document!=='undefined') document.addEventListener('pointerdown',e=>{ if(!on||!act||!e.target||!e.target.closest||!e.target.closest('#fw')||e.target.closest('button,.banner,.subs')) return; const n=performance.now(); if(n-tap0<300) return; if(tap()) tap0=n; });
   /* finish the play being shown at once, without the film (Skip ahead, Sim the rest) */
   function cut(){ const a=act; bars(); if(!a) return; if(!a.done){ a.done=1; a.whistle(); } a.next(); }
 

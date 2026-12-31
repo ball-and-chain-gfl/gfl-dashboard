@@ -181,19 +181,34 @@ add('pockB',()=>stride({n:6,st:1.5,on:.62,l:1.7,hy:-16.7,bob:-.35,at:.1,lean:.1,
 /* waiting on his hole: low, quick short steps on the balls of his feet, the left arm come across over the ball */
 add('patB',()=>stride({n:6,st:3.1,on:.5,l:3.4,hy:-15.4,bob:-.3,lean:.42,tip:.7,w:3.3,head:[.4,-1.0]}).map(F=>{ carried(F); F.armL={elbow:on(F,3.4,4.6,-4.6),hand:on(F,5.2,7.4,1.2),sleeve:.5}; return F; }));
 /* yards to a full stride, so a planted foot stays planted: the length of the step over how long the foot is down (10.4 pixels of a man to a yard) */
-const len=o=>2*o.st/o.on/10.4, L={run:8/1.5,jog:len(JOG),walk:len(WALK),pedal:len(PED),pat:1.35}, N={jog:8,walk:8,pedal:6,pat:6};
+const OFFS={run:.3,jog:.46,walk:.62}, len=o=>2*o.st/o.on/10.4, L={run:8/1.5,jog:len(JOG),walk:len(WALK),pedal:len(PED),pat:1.35}, N={jog:8,walk:8,pedal:6,pat:6};
 const seen=new WeakMap();
-G.paintedFrame=function(p,stt,fr,face,t,lift,holder,fx){ const q=OLD(p,stt,fr,face,t,lift,holder,fx); if(GAIT.on&&q[0]==='throw'&&!q[1]&&holder&&p.state==='stance') return ['pockB',Math.floor(t*7)%6,q[2],q[3]]; if(!GAIT.on||q[0]!=='run'||p.fxd) return q;
+/* ── a sharp turn ── (12-30) It was one picture, held: always his right foot, and a man coming down the field was shown from behind for it. Now he sinks on his feet, puts the foot on the outside of the turn out wide, and pushes off it into the new way
+   (cutB, cutQ and cutS in v6-painted.js), by his own clock from the moment the game says he plants. Without the ball only: the cut you tap, the men who bite on it and the linemen stay as they were. A drawing that isn't there yet is never waited for: he runs on.
+   out: the way he goes in his own eyes, 1 left (off his right foot), -1 right */
+const CUTS=/^(WR|TE|RB|LB|CB|S)$/, cut3=()=>GAIT.on&&!(G.LAB&&LAB.cut3!=null&&!LAB.cut3), made=(st,f,i)=>typeof PACE==='undefined'||!PACE.on||!G.paintedHas||paintedHas(viewOf(f),st,i);
+const cutPic=(f,out,k)=>{ if(f==='up'||f==='upL'||f==='down') return ['cutB',k,out>0?(f==='down'?'down':'up'):f==='down'?'downL':'upL']; return [f==='left'||f==='right'?'cutS':'cutQ',k+(out>0!==mirrored(f)?0:3),f]; };
+const cutHas=q=>made(q[0],q[2],q[1]);
+/* the first two, the way he faces as it starts; from then on he is seen to have turned (cutPush). His speed is taken from where he was: a man in a film carries none */
+function cutGo(p,V,t){ let C=V.c; if(!C||C.u!==p.plantUntil){ const f=p.lk||p.facing, d=p.plantDir<0?-1:1, has=f=>f&&[0,1].every(k=>cutHas(cutPic(f,C.out,k))), sq=/^up/.test(f)?'up':/^down/.test(f)?'down':''; C=V.c={u:p.plantUntil,t0:t,f,d,out:p.bkp?-d:d}; C.ok=has(f); if(!C.ok&&has(sq)){ C.f=sq; C.ok=true; } }   /* from right behind (or in front) it is painted first: that one until the others are there */
+  return C.ok?cutPic(C.f,C.out,t-C.t0<.04&&C.u-t>.07?0:1):null; }
+/* the side a man turns over when he goes right round: the one he is on or comes out on, out of a cut the one he cuts to. (It was the one nearer the middle of the field, so half of them flashed the wrong way for a tenth of a second) */
+const half=f=>/right$/i.test(f||'')?'right':/left$/i.test(f||'')?'left':'';
+function sideOn(p,V,t,f){ const C=V.c; return half(V.lf)||half(f)||(C&&t>=C.t0&&t-C.u<.2?/^up/.test(C.f)===C.d>0?'left':'right':''); }
+function cutPush(p,V,t,f){ const C=V.c; if(!C||!C.ok||p.plantUntil!==C.u||t<C.t0) return null; const a=Math.max(C.u,C.t0+.03); if(t<a) return cutPic(C.f,C.out,1); if(t>=a+.07||V.sp<2) return null; const q=cutPic(f,C.out,2), o=cutPic(C.f,C.out,2); return cutHas(q)?q:/^(up|down)$/.test(C.f)&&f.startsWith(C.f)&&cutHas(o)?o:null; }
+G.paintedFrame=function(p,stt,fr,face,t,lift,holder,fx){ const q=OLD(p,stt,fr,face,t,lift,holder,fx); if(GAIT.on&&q[0]==='throw'&&!q[1]&&holder&&p.state==='stance') return ['pockB',Math.floor(t*7)%6,q[2],q[3]]; const cuts=q[0]==='plant'&&p.state==='run'&&!holder&&!(p.mir&&t<p.mir)&&CUTS.test(p.pos)&&cut3(); if(!GAIT.on||q[0]!=='run'&&!cuts||p.fxd) return q;
   const s=typeof GAME!=='undefined'&&GAME&&GAME.S; if(!s||!s.P||!s.P.includes(p)) return q;
   const ph=s.phase, now=ph==='live'||ph==='done'?s.t:performance.now()/1000; let V=seen.get(p); if(!V){ V={g:'run',off:0,sp:9,up:0,x:p.x,y:p.y,t:now,s}; seen.set(p,V); }
   const dt=now-V.t; if(dt<0||dt>.25){ V.x=p.x; V.y=p.y; V.t=now; V.sp=Math.hypot(p.vx||0,p.vy||0)||9; V.up=0; }
   else if(dt>.004){ const v=Math.hypot(p.x-V.x,p.y-V.y)/dt, k=Math.min(1,dt*14); if(v<16){ const w=V.sp; V.sp+=(v-V.sp)*k; V.up+=((V.sp-w)/dt-V.up)*Math.min(1,dt*10); } V.x=p.x; V.y=p.y; V.t=now; }
+  if(cuts){ const c=cutGo(p,V,t); if(c) return [c[0],c[1],c[2],q[3]]; q[0]='run'; q[1]=(p.bkp?8-(p.ph||0)%8:p.ph||0)%8; q[2]=p.lk||p.facing; }
   /* turning right round he opens his hips first: a tenth of a second side on, not front one picture and back the next */
-  const way=/^down/.test(q[2])?1:/^up/.test(q[2])?-1:0; if(way&&V.way&&way!==V.way) V.tn=now; if(way) V.way=way; if(now-V.tn<.1&&now>=V.tn) q[2]=p.x<0?'right':'left';
+  const way=/^down/.test(q[2])?1:/^up/.test(q[2])?-1:0; if(way&&V.way&&way!==V.way){ V.tn=now; V.sd=cut3()?sideOn(p,V,t,q[2]):''; } if(way) V.way=way; V.lf=q[2]; if(now-V.tn<.1&&now>=V.tn) q[2]=V.sd||(p.x<0?'right':'left');
+  const off=V.c&&!holder&&cut3()?cutPush(p,V,t,q[2]):null; if(off){ V.foot=off[1]>2?.5:0; if(off[1]%3>1) V.at=1; return [off[0],off[1],off[2],q[3]]; }
   /* holding to pick his hole: a number on the man, so the other manager's replay has it too */
   const wait=p===s.carrier&&s.press&&s.press.hold&&ph==='live'&&p.y<-.1; if(wait){ if(!V.w){ V.w=1; p.pat=1; } } else if(V.w){ V.w=0; p.pat=0; }
   const v=V.sp, was=V.g; let g=p.pat&&ph==='live'?'pat':p.bkp?'pedal':V.up>5?'run':v<(was==='walk'?2.7:2.1)?'walk':v<(was==='jog'||was==='walk'?5.4:4.7)?'jog':'run';
-  if(p.bkp&&v<.5) g='pedal'; const d=(p.ph||0)/(p.bkp?1.1:1.5); if(g!==was){ V.off=V.off+(V.d0!=null?V.d0:d)/L[was]-d/L[g]; V.g=g; } V.d0=d;
+  if(p.bkp&&v<.5) g='pedal'; const d=(p.ph||0)/(p.bkp?1.1:1.5); if(g!==was){ V.off=V.off+(V.d0!=null?V.d0:d)/L[was]-d/L[g]; V.g=g; } V.d0=d; if(V.at){ V.at=0; if(OFFS[g]!=null) V.off=OFFS[g]+V.foot-d/L[g]; }   /* and he runs on out of the push: that foot has just left the grass */
   let u=d/L[g]+V.off; u-=Math.floor(u); if(g==='run') return V.off?['run',u*8,q[2],q[3]]:q;
   /* the ball is painted in unless the engine is showing it somewhere else just now (the snap, a pitch, a bobble) */
   const ball=holder&&!(s.bobble&&s.bobble.r===p&&s.t-s.bobble.t0<.45)&&!(p===s.QB&&s.snapV&&ph==='live'&&s.t<s.snapV.d)&&!(s.pitchV&&p===s.carrier&&s.t-s.pitchV.t0<.32);

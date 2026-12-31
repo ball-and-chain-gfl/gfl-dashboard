@@ -550,6 +550,17 @@ S.leap=many(4,i=>Z(base('leap',i),[sym(3.2,3.0,3.2,5.8,4.6),sym(2.6,2.4,2.4,4.4,
 S.wrap=many(2,i=>Z(base('wrap',i),sym(3.4,3.6,3.6,6.0,1.5)));
 /* the cut: right foot planted wide, his body leaning off it to the left, arms out for balance */
 S.plant=one(()=>{ const F=Z(base('plant',0),{kR:4.6,aR:6.3,tR:6.7,kL:-2.0,aL:-2.2,tL:-2.2,eR:6.6,hR:6.0,eL:-6.4,hL:-4.0}); F.roll=-.24; return F; });
+/* (12-30) THE CUT IN THREE: he sinks, the outside foot goes out wide with the body leaning off it, and he pushes off it, low, into the new way. cutB from behind and in front (the right foot; the left one is the same picture turned over),
+   cutQ turned halfway (right foot, then left), cutS from the side, where the foot he brakes on is out in front of him: the one nearer to us, then the further one. v6-stance.js says who and when; S.plant above stays the runner's own */
+{ const A=(x,y,z,px,py,pz)=>({h3:[x,y,z],p:[px,py,pz]}), leg=(x,y,tx,ty,...z)=>({a:[x,y],toe:[tx,ty],z});
+  const over=K=>{ const m=a=>A(a.h3[0],a.h3[1],-a.h3[2],a.p[0],a.p[1],-a.p[2]), l=g=>({...g,z:g.z.map(v=>-v)}); return {...K,R:l(K.L),L:l(K.R),aR:m(K.aL),aL:m(K.aR),roll:-(K.roll||0),tw:-(K.tw||0)}; };
+  const sink={hip:[-.6,-15.3],lean:.2,roll:-.05,tw:-.8,R:leg(3.8,13.7,2.4,.3,3.4,4.8,5.2),L:leg(-4.6,12.6,1.9,1.7,-2.6,-2.4,-2.4),aR:A(-2.6,6.6,2,-1,.2,.6),aL:A(4.8,5,.8,-.6,1,-.7)};
+  const wide={hip:[-1,-14.4],lean:.14,roll:-.22,tw:-1.4,R:leg(2.4,12.9,2.4,.6,4.8,8.8,9.8),L:leg(-3.6,11,1.6,2,-2.4,-1.4,-1.4),aR:A(-.2,6.6,4.8,-.9,.3,.8),aL:A(4,5,-3.2,-.7,.8,-.9)};
+  const push={hip:[.8,-16.4],lean:.34,roll:-.1,tw:1.2,R:leg(-7.4,13.6,1.6,2.1,3.6,6.4,6.8),L:leg(4.8,9.8,2.4,.3,-2.8,-3.2,-3.4),aR:A(5,3.4,.6,-.6,1,.6),aL:A(-3.4,6.4,-1,-1,.1,-.5)};
+  const nr=[2.5,2.6,2.6], fr=[-2.5,-2.6,-2.6], heel={hip:[-1.4,-15.6],lean:.1,tw:-.6,aR:A(-2.8,6.6,1.6,-1,.2,.6),aL:A(5,4.6,.6,-.6,1,-.7)}, sit={hip:[-2.4,-14.2],lean:0,tw:-1,aR:A(1,7.6,2.6,-1,.3,.8),aL:A(5.2,5.4,-1.8,-.7,.8,-.9)};
+  const near=[{...heel,R:leg(7,14.2,2.5,-.5,...nr),L:leg(-3.8,12.6,1.9,1.7,...fr)},{...sit,R:leg(8.2,14.4,2.5,.5,...nr),L:leg(-1,11.4,1.8,1.8,...fr)}], far=[{...heel,R:leg(7,13.6,2.5,-.4,...nr),L:leg(-3.8,13,1.9,1.7,...fr)},{...sit,R:leg(8.4,12,2.5,.3,...nr),L:leg(-.6,13,2,1.4,...fr)}];
+  const set=L=>({frames:()=>L.map(k=>G.FLUID3.seq([{t:0,...k}],{fps:1}).frames[0])}), one=[sink,wide,push];
+  S.cutB=set(one); S.cutQ=set([...one,...one.map(over)]); S.cutS=set([...near,push,...far.map(over),over(push)]); }
 /* down on one knee: right foot planted, left knee on the grass */
 S.kneel=one(()=>Z(base('kneel',0),{kR:2.8,aR:3.0,tR:3.0,kL:-2.6,aL:-2.4,tL:-2.4,eR:5.8,hR:3.2,eL:-5.6,hL:-3.4}));
 /* tripping forward, arms thrown out */
@@ -1115,8 +1126,13 @@ function framesOf(state){ if(FR[state]) return FR[state];
 const frameOf=(state,fi)=>{ const f=framesOf(state); return f[Math.max(0,Math.min(f.length-1,fi|0))]; };
 /* the painted picture (parts and tones) for a view, state and frame: kit and skin come later */
 const PIC=new Map();
+/* (12-30) THE SAME BODY SEEN THE SAME WAY IS THE SAME PICTURE, whatever the move is called: a pose that is held, the way up out of two falls, a stance another move begins with. It is drawn once and kept once. by: what it is told by, two numbers
+   made from everything the drawing goes by; one in seventeen of what is made ahead turned out to be there already */
+const SAME=new Map(), by=(F,view,o)=>{ const s=view+JSON.stringify(o)+JSON.stringify(F); let a=0x811c9dc5, b=0x1505; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,16777619); b=Math.imul(b,33)+c|0; } return (a>>>0)*2097152+((b>>>0)&2097151); };
+window.sameDrawing=(F,view,o,make)=>{ const k=by(F,view,o); let p=SAME.get(k); if(!p){ p=make(); SAME.set(k,p); sameDrawing.n++; } return p; }; sameDrawing.n=0;
+const known=(view,state,fi,plain)=>{ const p=SAME.get(by(frameOf(state,fi),view,{plain:plain?1:0})); if(p) PIC.set(view+'|'+state+'|'+fi+'|'+(plain?1:0),p); return !!p; };
 function pic(view,state,fi,plain){ const key=view+'|'+state+'|'+fi+'|'+(plain?1:0); let p=PIC.get(key);
-  if(!p){ p=B3.drawView(frameOf(state,fi),view,{plain}); PIC.set(key,p); } return p; }
+  if(!p){ const F=frameOf(state,fi); p=sameDrawing(F,view,{plain:plain?1:0},()=>B3.drawView(F,view,{plain})); PIC.set(key,p); } return p; }
 window.renderSprite=function(k,view,state,fi,num,si){ const c=KIT[k]; return P.color(pic(view,state,fi,c&&c.plain),c,SKIN[si]); };
 const fiOld=window.fiOf, FL=window.FLUID3;
 /* the falls had three frames each and the old fiOf stops them at the third; the second pass has many more */
@@ -1162,7 +1178,7 @@ function comeIn(who,role,t,bx,gy,s){ const w=who&&who.at&&who.at[role]; if(!w) r
   if(!c||t<c.t-.001||c.end){ c={t,x:0,y:0}; if(t<.08){ const q=who.toS(w.x,w.y), x=(q[0]-bx)/s, y=(q[1]-(w.h||0)-gy)/s, n=Math.hypot(x,y), k=n>26?26/n:1; c.x=x*k; c.y=y*k; } CAME.set(w.p,c); } c.t=t; if(t>.16) c.end=1;
   const k=Math.pow(1-Math.max(0,Math.min(1,t/.16)),2); return [c.x*k*s,c.y*k*s]; }
 window.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=dir==='up'||dir==='down', ds=sceneDir(dir); let hand=null;
-  const it=['A','B'].filter(role=>sc[role]).map(role=>{ const R=sc[role], T=SCENES3.track(kind,role), i=Math.max(0,Math.min(T.frames.length-1,Math.round(Math.min(t,sc.len)*SCENES3.FPS))), q=T.qs[i];
+  const it=['A','B'].filter(role=>sc[role]&&who[role]).map(role=>{ const R=sc[role], T=SCENES3.track(kind,role), i=Math.max(0,Math.min(T.frames.length-1,Math.round(Math.min(t,sc.len)*SCENES3.FPS))), q=T.qs[i];
     const m=ds*R.face, tilt=role==='A'?-1:1, base=v?(m>0?'back':'front'):'side', L=(who&&who.lat)||1, ln=q.length>18?q[18]*L:0, [view,f]=turnView(base,(!v&&q.length>17?q[17]:q[14])*L), dx=v?ds*ln*s:ds*q[11]*s, dy=v?-ds*q[11]*s*DK:ds*ln*s*DK;
     const bx=x+dx+(v&&role==='A'?(sc.wide||9)*s:0), gy=y+dy, o=comeIn(who,role,t,bx,gy,s); return {role,q,m,f,e:scenePic(who[role].k,who[role].si,kind,role,i,view,tilt),bx:bx+o[0],gy:gy+o[1]}; });
   /* (12-11) where on the screen the scene's men are (head, hands, feet), so the callout can sit clear of them */
@@ -1172,7 +1188,8 @@ window.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const sc=SCENES[kind], v=di
   /* (12-11) a scene with flip: from that moment the man who went down is not under the other, he is beside him: side on the
      order turns round, and up or down the field it goes by who is nearer the camera even on the grass */
   const fl=sc.flip!=null&&t>=sc.flip, order=v&&it.length>1&&(fl||it.every(i=>i.q[1]>28))?[...it].sort((a,b)=>a.gy-b.gy).map(i=>i.role):fl?[...sc.order].reverse():sc.order;
-  for(const role of order){ const {q,m,f,e,bx,gy}=it.find(i=>i.role===role), mx=(v?1:m)*f;
+  if(typeof GAME!=='undefined'&&GAME&&GAME.ground&&GAME.ground.under) for(const {m,f,e,bx,gy} of it) GAME.ground.under(ctx,bx+(v?1:m)*f*e.pts[5][0]*s,gy,-e.pts[5][1],s);   /* (12-30) their large shadows, under both of them */
+  for(const role of order){ const I=it.find(i=>i.role===role); if(!I) continue;   /* (12-30) one of them may have been let go of already */ const {q,m,f,e,bx,gy}=I, mx=(v?1:m)*f;
     /* the shadow covers the body where it's on the ground */
     const xs=e.pts.map(p=>p[0]*s*mx), lo=Math.min(...xs), hi=Math.max(...xs); ctx.fillStyle='rgba(0,0,0,.4)';
     if(v&&q[1]<26){ const ys=e.pts.map(p=>gy+p[1]*s), y0=Math.min(...ys), y1=Math.max(...ys); ctx.globalAlpha=.6; ctx.beginPath(); ctx.ellipse(bx+(lo+hi)/2,(y0+y1)/2+3*s,(hi-lo)*.36+s,Math.max(2*s,(y1-y0)*.28),0,0,P2); ctx.fill(); ctx.globalAlpha=1; }
@@ -1211,7 +1228,7 @@ window.paintedFrame=function(p,st,fr,face,t,lift,holder,fx){ if(!FL) return [st,
   /* a tackle scene has just let go of him (it drew him until now): he gets up out of the very pose it left him in, facing
      the way it drew him until he's up; left on his feet, he stays on his feet through the game's kneel */
   if(fx&&fx.scene&&(p===fx.a||p===fx.b)&&V.sc!==fx&&FL.sceneUp){ V.sc=fx; V.fall=V.tuck=V.k=null;
-    const q=FL.sceneUp(fx.kind,p===fx.a?'A':'B'); V.up=q?{q,t0:t,face}:null; V.stood=q?null:fx; }
+    const q=FL.sceneUp(fx.kind,p===fx.a?'A':'B'); V.up=q?{q,t0:t,face,f:(p===fx.a?fx.upA:fx.end)!=null?1.5:1}:null; V.stood=q?null:fx; }   /* (12-30) f: a man with something to show is quicker about it */
   if(V.stood&&V.stood===fx&&st==='kneel') return ['stance',0,face,lift];
   if(V.up&&V.up.q&&(st==='down'||st==='downB')){ V.up.t0=t; return [V.up.q.st,V.up.q.o,V.up.face,lift]; }
   /* going down, or lying there */
@@ -1225,7 +1242,7 @@ window.paintedFrame=function(p,st,fr,face,t,lift,holder,fx){ if(!FL) return [st,
   if(V.fall){ const f=V.fall; V.fall=null;
     if(f.kind==='trip'){ if(t-f.t0<FL.SEQ.trip.s.len){ V.fall=f; return ['fallF',FL.SEQ.trip.s.at(t-f.t0),face,lift]; } }
     else if(UPOK.has(st)||UPCEL.has(st)) V.up={kind:f.fam==='F'?'upF':'upB',t0:t,face}; }
-  if(V.up){ const q=V.up.q||FL.SEQ[V.up.kind], u=t-V.up.t0; if(u<q.s.len&&(UPOK.has(st)||UPCEL.has(st)||V.up.q)) return [q.st,q.o+q.s.at(u),V.up.face||face,lift]; V.up=null; }   /* (12-23) a man who gets up to celebrate gets up first */
+  if(V.up){ const q=V.up.q||FL.SEQ[V.up.kind], u=(t-V.up.t0)*(V.up.f||1); if(u<q.s.len&&(UPOK.has(st)||UPCEL.has(st)||V.up.q)) return [q.st,q.o+q.s.at(u),V.up.face||face,lift]; V.up=null; }   /* (12-23) a man who gets up to celebrate gets up first */
   /* (12-08) the one-hand catch is thrown back and twisted, played whole by its own clock, and on into the run after it */
   if(st==='oneHand'&&p.state==='oneHand'){ V.tuck=null; if(V.k!=='oneHandX'){ V.k='oneHandX'; V.k0=t; } return ['oneHandX',FL.SEQ.oneHandX.s.at(t-V.k0),face,lift]; }
   if(V.k==='oneHandX'&&STAND.has(st)&&t-V.k0<FL.SEQ.oneHandX.s.len) return ['oneHandX',FL.SEQ.oneHandX.s.at(t-V.k0),face,lift];
@@ -1285,8 +1302,8 @@ let wAt=0;
 /* (12-25) a kick is on, from the meter to the card: nobody paints ahead, the needle has to stop at the tap */
 const kicking=()=>{ const K=typeof GAME!=='undefined'&&GAME&&GAME.S&&GAME.S.kick; return !!K&&!K.held; };
 /* (12-27) ONE PIECE, when the gate says so (v6-pace.js): the page's own timers below are only for a page without it. make: one drawing by its name, true if there was anything to draw */
-const make={man:(view,state,i,plain)=>{ const k=view+'|'+state+'|'+i+'|'+(plain?1:0); if(PIC.has(k)) return false; pic(view,state,i,plain); return true; }, scene:(kind,role,i,view,plain)=>{ const tilt=role==='A'?-1:1; if(SPIC.has(kind+'|'+role+'|'+i+'|'+view+'|'+tilt+'|'+(plain?1:0))) return false; sceneBase(kind,role,i,view,tilt,plain?1:0); return true; },
-  frames:st=>FL&&FL.STAGES[st]?FL.STAGES[st]*FL.LEGS:framesOf(st).length, track:(kind,role)=>{ const T=window.SCENES3&&SCENES3.track(kind,role); return T?T.frames.length:0; },
+const make={man:(view,state,i,plain)=>{ const k=view+'|'+state+'|'+i+'|'+(plain?1:0); if(PIC.has(k)||known(view,state,i,plain)) return false; pic(view,state,i,plain); return true; }, scene:(kind,role,i,view,plain)=>{ const tilt=role==='A'?-1:1; if(SPIC.has(kind+'|'+role+'|'+i+'|'+view+'|'+tilt+'|'+(plain?1:0))) return false; sceneBase(kind,role,i,view,tilt,plain?1:0); return true; },
+  frames:st=>FL&&FL.STAGES[st]?FL.STAGES[st]*FL.LEGS:STATES3[st]||st==='run'||st==='carry'?framesOf(st).length:0,   /* (12-30) a name nobody has drawn is nothing to make: it used to be a run under that name */ track:(kind,role)=>{ const T=window.SCENES3&&SCENES3.track(kind,role); return T?T.frames.length:0; },
   /* the next of the long list that is not there yet */
   next(){ while(wAt<WARM.length){ const w=WARM[wAt++]; if(typeof w==='function') continue; if(w[0]==='scene'?make.scene(w[1],w[2],w[3],w[4],0):make.man(w[0],w[1],w[2],0)) return true; } return false; }, left:()=>WARM.length-wAt, count:()=>PIC.size+SPIC.size};
 const gated=()=>typeof PACE!=='undefined'&&PACE.on;
@@ -1299,3 +1316,24 @@ const warmGo=()=>setTimeout(()=>later(warm),400);
 if(document.readyState==='complete') warmGo(); else window.addEventListener('load',warmGo,{once:true});
 window.PAINTX={OWN,BALLH,WARM,kicking,make,FLUIDSH,LIEF,LIEB,TUCKF,CATCHV};   /* the lists, for the files of new drawings that load after this one */
 })();
+
+/* ═══ THE DRAWINGS COME READY MADE ═══ (12-30) A man in a pose was drawn on the phone the first time anybody needed him, by looking at every point of him sixteen times: several thousandths of a second each, and a game knows some eight thousand of them. What a play had
+   not found ready it drew in the middle of the play, and a leap or a slide never came, because in a short game its pictures were never there. They are the same for everybody and always the same, so they are drawn once, when the game is built (build-men.mjs), and come as
+   one file (men.bin) behind the menu. Here one is only looked up and unpacked as it is coloured, less than a hundredth of the work.
+   Every drawing goes by what is in it (key), not by a name: a move somebody changed is not found under what it looks like now, and is drawn as before until the file is made again. The same where the file does not come, or a browser cannot open it. Numbers are told apart
+   to a five hundredth: another browser works out a sine a hair differently */
+(function(){ const B3=window.BODY3, P=window.PAINTED; if(!B3||!P) return; const draw=B3.drawView, color=P.color; let D=null, HI=null, LO=null, AT=null, SLOT=null, M=0;
+const key=(F,v,o)=>{ let a=0x811c9dc5|0, b=0x2545f491|0; const mix=n=>{ a=Math.imul(a^n,0x9e3779b1); a^=a>>>15; b=Math.imul(b+n|0,0x85ebca6b); b^=b>>>13; }, word=s=>{ for(let i=0;i<s.length;i++) mix(s.charCodeAt(i)); },
+    walk=x=>{ if(typeof x==='number') mix(Math.round(x*512)|0); else if(typeof x==='string') word(x); else if(x===true) mix(77); else if(x&&typeof x==='object') for(const k in x){ if(x[k]==null||x[k]===false) continue; word(k); walk(x[k]); } };
+  word(v); walk(o&&o.tilt||0); const z=o&&o.size; if(z){ mix(z.W); mix(z.H); mix(z.X); mix(z.Y); } walk(F); a=Math.imul(a^a>>>16,0xc2b2ae35); a^=a>>>13; return [a>>>0,(b^b>>>16)&65535]; };
+const find=(F,v,o)=>{ if(!D||F.after) return -1; const [h,l]=key(F,v,o); for(let s=h&M;SLOT[s];s=s+1&M){ const i=SLOT[s]-1; if(HI[i]===h&&LO[i]===l) return o&&o.plain&&!D[AT[i]]?-1:i; } return -1; };
+/* one of them, spread out: its box column by column, what stands four times and more in a row as a number; then what is different without a stripe on the helmet, where there is such a man (the first number says so) */
+const open=(i,plain)=>{ let p=AT[i]+1; const W=D[p], H=D[p+1], out=new Uint8Array(W*H), x0=D[p+3], y0=D[p+4], w=D[p+5], h=D[p+6]; out.W=W; out.H=H; out.Y=D[p+2]; p+=7; for(let k=0,n=w*h;k<n;){ let v=D[p++], c=1; if(v&128){ v&=127; c=D[p++]+3; } if(v) for(let e=k+c,j=k;j<e;j++) out[(y0+j%h)*W+x0+(j/h|0)]=v; k+=c; } if(plain) for(let n=D[p++];n--;p+=3) out[D[p]|D[p+1]<<8]=D[p+2]; return out; };
+/* what is in the file: "MEN1", how many, then of each two numbers of its key and how long it is, then the drawings */
+const take=buf=>{ const h=new DataView(buf); if(h.getUint32(0)!==0x4d454e31) return false; const n=h.getUint32(4,true); HI=new Uint32Array(buf,8,n); LO=new Uint16Array(buf,8+4*n,n); const L=new Uint16Array(buf,8+6*n,n); AT=new Uint32Array(n); let p=8+8*n; for(let i=0;i<n;i++){ AT[i]=p; p+=L[i]; } if(p>buf.byteLength) return false;
+  M=1; while(M<n*2) M*=2; SLOT=new Uint16Array(M--); for(let i=0;i<n;i++){ let s=HI[i]&M; while(SLOT[s]) s=s+1&M; SLOT[s]=i+1; } D=new Uint8Array(buf); MEN.n=n; return true; };
+const MEN=window.MEN={n:0,hits:0,key,find,open,take,draw}; B3.drawView=(F,v,o)=>{ const i=find(F,v,o); if(i<0){ if(MEN.miss) MEN.miss(F,v,o); return draw(F,v,o); } MEN.hits++; const p=AT[i]; return {men:i,plain:o&&o.plain?1:0,W:D[p+1],H:D[p+2],Y:D[p+3]}; };
+P.color=(pic,c,sk,cv)=>color(pic.men!=null?open(pic.men,pic.plain):pic,c,sk,cv);
+if(typeof fetch!=='function'||typeof DecompressionStream!=='function'||typeof AudioContext==='undefined'&&typeof webkitAudioContext==='undefined') return;
+const get=()=>fetch('men.bin').then(r=>r.ok?r.arrayBuffer():null).then(b=>{ if(!b) return null; const z=new Uint8Array(b,0,2); return z[0]===31&&z[1]===139?new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():b; }).then(b=>b&&take(b)).catch(()=>{});
+if(document.readyState==='complete') setTimeout(get,200); else window.addEventListener('load',()=>setTimeout(get,200),{once:true}); })();

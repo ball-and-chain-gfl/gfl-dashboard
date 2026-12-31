@@ -1,6 +1,6 @@
 /* ═══ THE SOUND (12-23) ═══
-   The crowd and the field are baked ahead of time (tools/sound/): hundreds of people one voice at a time, each with his own seat and his
-   own moment to join in, their hands, their whistles, the echo of the stands; pads, helmets, grass, gloves, a whistle with a pea in it.
+   The crowd is real (12-25, Bryan: no more voices made by a computer): short cuts of five free recordings (tools/sound/real.py says which). The
+   field, the claps and the whistles in the stands are baked ahead of time (tools/sound/): pads, helmets, grass, gloves, a whistle with a pea in it.
    They lie on a few small files in snd/ (about 400 KB together) that come in after the first tap, one at a time and never while a play is
    on. Until a file is here, and if it never comes, the older sounds made in code stand in for it.
    It WATCHES the field (SND.watch, once a frame) instead of being called from every play, so a replay sounds the way the play did. The
@@ -11,18 +11,19 @@
    place is nearly silent. The packs, the buttons and the fight songs are still made in code. */
 const SND=(()=>{
   /* where each clip lies on its file: name : start : length, in thousandths of a second from the tick the file begins with, and :1 if it can
-     go round and round. tools/sound/make.py writes this list; the letters after the ? change with the file, so a new list never cuts an old copy */
+     go round and round. tools/sound/real.py writes this list (make.py only the field's line); the letters after the ? change with the file, so a new list never cuts an old copy */
   const CUTS=/*CUTS*/{
     'field.mp3?070ad5':'thud1:170:210 pad1:440:70 thud2:570:210 pad2:840:70 thud3:970:210 pad3:1240:70 thud4:1370:210 pad4:1640:70 gear1:1770:180 oof1:2010:200 gear2:2270:180 oof2:2510:204 gear3:2774:180 oof3:3014:194 clack1:3268:70 clack2:3398:70 fall1:3528:340 fall2:3928:360 fall3:4348:320 slide:4728:560 stiff1:5348:210 stiff2:5618:210 grab1:5888:130 grab2:6078:130 soft1:6268:120 soft2:6448:120 smack1:6628:120 smack2:6808:120 swat1:6988:160 swat2:7208:160 foot1:7428:240 foot2:7728:240 step1:8028:85 step2:8173:85 step3:8318:85 line1:8463:500 line2:9023:500 hut1:9583:200 hut2:9843:410 hut3:10313:190 set:10563:250 whistle1:10873:360 whistle2:11293:300 whistle3:11653:780',
-    'cheers.m4a?692225':'cheer1:170:2700 cheer2:2930:2700 cheer3:5690:2700 claps1:8450:3000',
-    'groans.m4a?1de266':'aww1:170:2400 aww2:2630:2400 ohh1:5090:1600 ohh2:6750:1600',
-    'roar.m4a?b1a6c2':'roar:240:5600:1',
-    'touchdown.m4a?40b9ac':'td1:170:6600 td2:6830:6600',
-    'big.m4a?8c464a':'big1:170:4100 big2:4330:4100',
-    'air.m4a?54f8f6':'ooh1:170:2500 ooh2:2730:2500 boo:5290:3200',
-    'wall.m4a?38c15d':'wall:240:5700:1 defense1:6070:3200',
-    'near.mp3?e57366':'near1:170:1061 near2:1291:1011 near3:2363:941 near4:3363:1020 near5:4444:1053 pipe1:5557:978 pipe2:6595:861 pipe3:7516:940',
-    'quiet.m4a?a74570':'murmur1:170:4200 murmur2:4430:4200' }/*END CUTS*/;
+    'cheers.m4a?a3f3fc':'cheer1:170:2700 cheer2:2930:2700 cheer3:5690:2700 claps1:8450:3000',
+    'groans.m4a?48ada9':'aww1:170:2400 aww2:2630:2400 ohh1:5090:1600 ohh2:6750:1600',
+    'roar.m4a?bce7fa':'roar:240:5600:1',
+    'touchdown.m4a?3ef166':'td1:170:6600 td2:6830:6600',
+    'big.m4a?7d5bcf':'big1:170:4100 big2:4330:4100',
+    'air.m4a?1f93fa':'ooh1:170:4600 ooh2:4830:4600 boo:9490:3200',
+    'wall.m4a?4014eb':'wall:240:5700:1',
+    'near.mp3?2cc7c6':'pipe1:170:978 pipe2:1208:861 pipe3:2129:940',
+    'quiet.m4a?fde290':'murmur1:170:4200 murmur2:4430:4200',
+    'pads.mp3?c8430e':'real1:170:260 real2:490:260 real3:810:260 real4:1130:260 real5:1450:260' }/*END CUTS*/;
   const AC=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext), KEY='gfl-snd', cl=(v,a,b)=>Math.max(a,Math.min(b,v)), db=x=>Math.pow(10,x/20);
   /* its own dice: the sound never touches the ones the game rolls */
   let sd=(Date.now()^0x5bd1e995)>>>0||1; const R=()=>{ sd^=sd<<13; sd^=sd>>>17; sd^=sd<<5; return (sd>>>0)/4294967296; }, rnd=(a,b)=>a+R()*(b-a);
@@ -69,23 +70,26 @@ const SND=(()=>{
   function clip(n,o){ const p=PART[n], b=p&&BUF[p.f]; if(!b) return null; const t=T()+(o.w||0), r=o.r||1, s=ac.createBufferSource(), g=gain(o.v==null?1:o.v); let x=s; s.buffer=b.b; s.playbackRate.value=r;
     if(o.lp){ const f=ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=o.lp; x.connect(f); x=f; } x.connect(g); x=g;
     if(o.p&&ac.createStereoPanner){ const q=ac.createStereoPanner(); q.pan.value=cl(o.p,-1,1); x.connect(q); x=q; } x.connect(o.to||fxB); if(o.far) g.connect(gain(o.far,far));
-    if(p.loop){ s.loop=true; s.loopStart=b.t0+p.at; s.loopEnd=s.loopStart+p.d; s.start(t,s.loopStart+R()*p.d); return {s,g,end:Infinity}; }
-    const from=o.from||0; s.start(t,b.t0+p.at+from,p.d-from); return {s,g,end:t+(p.d-from)/r}; }
+    if(p.loop){ s.loop=true; s.loopStart=b.t0+p.at; s.loopEnd=s.loopStart+p.d; s.start(t,s.loopStart+R()*p.d); return {s,g,at:t,end:Infinity}; }
+    const from=o.from||0; s.start(t,b.t0+p.at+from,p.d-from); return {s,g,at:t,end:t+(p.d-from)/r}; }
   const LV={}, vr=(n,k)=>{ let i=1+Math.floor(R()*k); if(k>1&&i===LV[n]) i=i%k+1; LV[n]=i; return n+i; };   /* one of the versions, never the same one twice running */
   const one=(n,k,v,o)=>clip(k>1?vr(n,k):n,{v,r:rnd(.95,1.06),...o});
-  const fade=(c,s,w)=>{ const t=T()+(w||0); try{ c.g.gain.setTargetAtTime(0,t,s); c.s.stop(t+s*6); }catch(e){} c.end=Math.min(c.end,t+s*6); };
+  /* let one go: it dies away over about three times s, from w seconds from now. What was still to come for it is called off first (a clip on its way up stops climbing there and then, a later end is
+     brought forward), and one that has not begun yet is never heard */
+  const climb=(c,w,d,a,b)=>{ const p=c.g.gain, t=T()+w; p.setValueAtTime(a,t); p.linearRampToValueAtTime(b,t+d); c.up=u=>a+(b-a)*cl((u-t)/d,0,1); };
+  const fade=(c,s,w)=>{ const t=T()+(w||0), p=c.g.gain; try{ p.cancelScheduledValues(t); if(t<c.at){ p.setValueAtTime(0,t); c.s.stop(c.at+.01); c.end=t; return; } if(c.up&&!(c.off<t)) p.linearRampToValueAtTime(c.up(t),t); p.setTargetAtTime(0,t,s); c.s.stop(t+s*6); }catch(e){} if(!(c.off<t)) c.off=t; c.end=Math.min(c.end,t+s*6); };
 
   /* ── THE CROWD ── want: how much of a stadium there is on this screen (0 in the menus). E and G: how high the last cheer and the last groan
      went, dying away; a cheer that is already louder swallows a smaller one. HT: how much the place has in it today. LVL: how loud each clip is
      played, set by measuring what comes out (tools/sound/levels.js): a cheer climbs 24 decibels from nothing to a long gain, and a touchdown
      stands four above that */
-  let want=0, E=0, G=0, HT=1, wet=false, hum=0, side=.75, lastOh=-9, lastBoo=-1e9; const V=[], H={};
-  const LVL={td:.587,big:.31,two:.157,cheer:.096,claps:.106,ooh:.28,aww:.36,ohh:.315,boo:.258,few:.1,roar:.46,wall:.376,defense:.2,murmur:.034,near:.1,pipe:.079};
+  let want=0, E=0, G=0, HT=1, wet=false, hum=0, side=.75, lastOh=-9, lastCh=-9, lastBoo=-1e9; const V=[], H={};
+  const LVL={td:.587,big:.31,two:.157,cheer:.096,claps:.106,ooh:.235,aww:.36,ohh:.315,boo:.258,few:.1,roar:.46,wall:.376,murmur:.034,pipe:.079};
   function crowd(n,v,o){ const c=clip(n,{to:crB,...o,v}); if(!c) return null; const t=T(); for(let i=V.length;i--;) if(V[i].end<t) V.splice(i,1); c.k=o.k||''; V.push(c); return c; }
   const duck=(k,s)=>V.forEach(c=>{ if(c.k===k){ fade(c,s); c.k=''; } });
-  /* single people over it, others every time and sitting somewhere else, so no two cheers are the same. They are as much louder as the cheer is, or
+  /* whistles over it, others every time and from somewhere else, so no two cheers are the same. They are as much louder as the cheer is, or
      nobody would hear them in it */
-  function solo(v,w){ if(V.length>15) return; const p=rnd(-.95,.95); if(R()<.32) crowd(vr('pipe',3),LVL.pipe*rnd(.3,.7)*v,{w,p,r:rnd(.9,1.12),k:'up'}); else crowd(vr('near',5),LVL.near*rnd(.45,1.1)*v,{w,p,r:rnd(.88,1.13),lp:rnd(2600,5400),k:'up'}); }
+  function solo(v,w){ if(V.length<16&&R()<.32) crowd(vr('pipe',3),LVL.pipe*rnd(.3,.7)*v,{w,p:rnd(-.95,.95),r:rnd(.9,1.12),k:'up'}); }
   function strew(v,s){ const n=Math.round(v*2+v*v*5*R()); for(let i=0;i<n;i++) solo(2.5*db(24*(v-1)),.12+R()*R()*(s||2.8)); }
   /* two versions over each other: one leads, the other stands well behind it on the other side, and next time it is the other way round. Equally loud they
      would blur: twice as many people sound like half as many, and in the end like air */
@@ -93,30 +97,36 @@ const SND=(()=>{
   /* a cheer, 0 to 1: a few hands and voices for eight yards, two cheers over each other for a first down, the house for a big play, everybody and
      everything for a touchdown */
   function cheer(v){ v=cl(v||0,0,1); if(!live()||v<.05) return; if(!want){ if(v>=.93){ log('cheer',v); clip(vr('td',2),{v:LVL.td*1.2,to:main}); } else if(v>.5) clip(vr('cheer',3),{v:.2*v,to:main}); return; }   /* no stadium on this screen: a few friends round the table (a Legend out of a pack); the title brings the whole house in */
-    if(v<=E+.04) return; log('cheer',v); E=v; G=0; hum=0; duck('down',.2); const r=()=>rnd(.96,1.05), k='up'; let ok;
+    if(v<=E+.04) return; log('cheer',v); E=v; G=0; hum=0; lastCh=T(); duck('down',.08); duck('gasp',.12); const r=()=>rnd(.96,1.05), k='up'; let ok;
     if(v>=.93){ hold('roar',0,.5); ok=pair('td',2,LVL.td,{k}); }
     else if(v>=.7){ hold('roar',0,.6); const g=LVL.big*db(24*(v-.85)); ok=pair('big',2,g,{k}); if(ok) crowd('claps1',g*.45,{w:2.3,p:rnd(-.4,.4),k}); }
     else if(v>=.46){ const g=LVL.two*db(24*(v-.6)); ok=pair('cheer',3,g,{k}); if(ok&&R()<.6) crowd('claps1',g*.5,{w:1.1,p:rnd(-.5,.5),k}); }
     else { const g=db(24*(v-.38)), p=rnd(-.5,.5); ok=v<.3&&R()<.35?crowd('claps1',LVL.claps*g,{p,r:r(),k}):crowd(vr('cheer',3),LVL.cheer*g,{p,r:r(),k}); }
     if(ok) strew(v); else made(.42*v*v,1.4+4.2*v,1,1.02,1300+3200*v,900,.12); }
   /* the other way: everybody lets his breath go. A bad one cuts the noise off at once and leaves the place silent for a while */
-  function groan(v){ v=cl(v||0,0,1); if(!live()||!want||v<=G+.04) return; log('groan',v); G=v; E=0; duck('up',v>.7?.07:.2); duck('air',.12); hold('roar',0,.1); hold('wall',0,.2); const g=LVL.aww*db(14*(v-1)), k='down';
+  function groan(v){ v=cl(v||0,0,1); if(!live()||!want||v<=G+.04) return; log('groan',v); G=v; E=0; duck('up',v>.7?.07:.2); duck('air',.07); hold('roar',0,.1); hold('wall',0,.2); const g=LVL.aww*db(14*(v-1)), k='down';
     if(!(v>.65?pair('aww',2,g,{from:.15,k}):crowd(vr('aww',2),g,{p:rnd(-.3,.3),r:rnd(.96,1.04),from:.17,k}))) made(.34*v,1.5,.86,.6,1100,420,.14);
     if(v>.8) hum=performance.now()+rnd(14,24)*1000; }
-  /* the ball hangs. (12-24) OFF for now: a whole crowd singing "ooooh" and a crowd booing are nearly the same sound, and it came with every kick, so a made extra point or field goal was heard as boos and then cheers for the
-     home side. A new sound for a ball in the air is on its way (HANG) */
-  const HANG=false;
-  function ooh(d,v){ if(!HANG||!live()||!want) return; log('ooh',d); const c=crowd(vr('ooh',2),LVL.ooh*(v||1),{p:rnd(-.3,.3),r:rnd(.97,1.04),k:'air'}); if(c) fade(c,.17,cl(d,.45,2.3)); else made(.2,d+.35,.8,1.12,600,1700,d*.9); }
-  /* a hit you can hear upstairs: one sharp "ohh!" */
-  function oh(v){ if(!live()||!want) return; const t=T(); if(t-lastOh<1.1) return; lastOh=t; log('ohh',v); crowd(vr('ohh',2),LVL.ohh*db(12*(v-1)),{p:rnd(-.35,.35),r:rnd(.96,1.05),w:.05}); }
+  /* the ball hangs. Until 12-24 a whole crowd sang "ooooh", which is nearly the sound of a boo, so a made kick was heard as boos and then cheers. Now it is a real crowd on its way up: the longer the ball is in
+     the air the earlier in the rise it starts, and when the ball comes down it has always got equally far (HANG turns it off). d is the time the ball will take; up there the crowd then holds until the ball is
+     really down (down(), below), a phone that is behind or a slow moment included, and gives up by itself HOLD seconds late */
+  const HANG=true, TOP=3.3, HOLD=.7;
+  function ooh(d,v){ if(!HANG||!live()||!want) return; log('ooh',d); duck('air',.07); const w=cl(d,.25,TOP-.1), late=Math.max(0,d-w), k=(v||1)*db(18*(Math.min(1,HT)-1)), r=rnd(.97,1.04), c=crowd(vr('ooh',2),0,{w:late,p:rnd(-.3,.3),r,k:'air',from:Math.max(0,TOP-w*r)}); if(c){ c.as=CREST+20*Math.log10(k)/24; climb(c,late,Math.min(.5,w*.45),0,LVL.ooh*k); fade(c,.17,d+HOLD); } else made(.2,d+.35,.8,1.12,600,1700,d*.9); }
+  /* the ball is down, and this is what it came to (g and home as in answer(), 0 for nothing yet). Something to cheer: the crowd that was waiting runs on under the cheer and dies away in it, so there is no hole, and
+     the cheer is never smaller than the wait was. Anything else ends the wait quickly */
+  const CREST=.67;   /* the cheer (0 to 1) that is as loud as the top of a full wait, and a little */
+  function down(g,home){ const c=V.find(q=>q.k==='air'&&q.as); if(c&&g&&(g>0)===home){ c.k=''; answer(g,home,c.as); fade(c,.28,.2); return; } if(g) answer(g,home); if(c&&c.k){ c.k=''; fade(c,.14); } }
+  /* a hit you can hear upstairs: a short "ohh!", a moment after it. Where a cheer answers the same thing there is only the cheer: one that has just begun keeps it away, one that comes
+     before it calls it off (cheer()) */
+  function oh(v){ if(!live()||!want) return; const t=T(); if(t-lastOh<1.1||t-lastCh<.6) return; lastOh=t; log('ohh',v); crowd(vr('ohh',2),LVL.ohh*db(12*(v-1)),{p:rnd(-.35,.35),r:rnd(.96,1.05),w:.12,k:'gasp'}); }
   function boo(v){ const now=performance.now(); if(!live()||!want||now-lastBoo<45000) return; lastBoo=now; log('boo',v); crowd('boo',LVL.boo*v,{p:rnd(-.3,.3),r:rnd(.97,1.03),k:'down'}); if(R()<.7) crowd(vr('pipe',3),LVL.pipe*v,{w:rnd(.3,1.4),p:rnd(-.9,.9),k:'down'}); }
   /* the ones who came for the visitors, in their pockets round the ground */
   function pocket(v){ if(!live()||!want) return; log('pocket',v); crowd(v>.8?vr('big',2):vr('cheer',3),LVL.few*db(14*(v-1)),{p:side,lp:1500,w:.12}); }
   /* the two sounds that can last: a runner on his way (roar), a third down in a noisy house (wall). They are asked for again and again as long as
      they are needed, and stop by themselves when nobody asks */
   function hold(n,l,s){ let h=H[n]; if(!h){ if(!(l>0)||!live()||!want) return; const f=ac.createBiquadFilter(), a=clip(n,{v:0,p:-.2,r:rnd(.97,1.02),to:f}), b=a&&clip(n,{v:0,p:.5,r:1.055,to:f}); if(!a){ if(n==='roar'&&roarBuf&&E<.2) cheer(.45); return; } f.type='lowpass'; f.frequency.value=2200; f.connect(crB); h=H[n]={a,b,f,l:0,on:T(),nx:0}; log(n,'on'); const me=h, look=()=>{ if(H[n]!==me) return; if(performance.now()-me.at>900) hold(n,0,.35); else setTimeout(look,500); }; setTimeout(look,1000); }   /* the field may be put away while it sounds (a card, the bars): then nobody counts the frames, and this stops it */
-    /* over it single people, never at the same moments; and the two copies take turns in front, so going round is not heard */
-    h.at=performance.now(); const u=T(), sw=(u-h.on)/4.7&1; if(l>.3&&u>h.nx){ if(h.nx) solo(LVL[n]*l*.5/LVL.near); h.nx=u+rnd(.5,1.5)/(.4+l); }
+    /* over it a whistle now and then, never at the same moments; and the two copies take turns in front, so going round is not heard */
+    h.at=performance.now(); const u=T(), sw=(u-h.on)/4.7&1; if(l>.3&&u>h.nx){ if(h.nx) solo(LVL[n]*l*5); h.nx=u+rnd(.5,1.5)/(.4+l); }
     if(l>0&&Math.abs(l-h.l)<.03&&sw===h.sw) return; const t=T(), v=LVL[n]*l, k=s||.4; h.l=l; h.sw=sw; h.a.g.gain.setTargetAtTime(sw?v*.35:v,t,k); h.b.g.gain.setTargetAtTime(sw?v:v*.35,t,k); h.f.frequency.setTargetAtTime(2200+4800*l,t,k);
     if(!(l>0)){ log(n,'off'); delete H[n]; h.a.s.stop(t+k*7); h.b.s.stop(t+k*7); } }
   /* a hit makes room for itself: the crowd steps back for a tenth of a second */
@@ -124,7 +134,7 @@ const SND=(()=>{
   /* once a frame: moods die away, and a loop nobody asks for stops */
   function tick(dt,now){ E=Math.max(0,E-dt*.15); G=Math.max(0,G-dt*.17); for(const n in H) if(now-H[n].at>700) hold(n,0,.35); }
   /* now and then, when it has been quiet for a good while, people are heard talking */
-  function talk(now){ if(!hum){ hum=now+rnd(9,20)*1000; return; } if(now<hum) return; hum=now+rnd(26,48)*1000; if(E>.05||G>.05) return; log('murmur'); crowd(vr('murmur',2),LVL.murmur*rnd(.7,1.1),{p:rnd(-.4,.4),r:rnd(.95,1.05),k:'up'}); if(R()<.4) crowd(vr('near',5),LVL.near*.3,{w:rnd(.6,3),p:rnd(-.9,.9),lp:1900,k:'up'}); }
+  function talk(now){ if(!hum){ hum=now+rnd(9,20)*1000; return; } if(now<hum) return; hum=now+rnd(26,48)*1000; if(E>.05||G>.05) return; log('murmur'); crowd(vr('murmur',2),LVL.murmur*rnd(.7,1.1),{p:rnd(-.4,.4),r:rnd(.95,1.05),k:'up'}); }
   /* ── WITHOUT THE FILES ── (no signal, or a browser that cannot unpack them) thirty-four voices holding an "aah", baked once in code, cut into
      whatever is needed */
   let roarBuf=null, baking=false;
@@ -148,10 +158,11 @@ const SND=(()=>{
 
   /* ── THE FIELD ── the baked sound first, the stand-in made in code after the ||. p: where on the screen it is, left to right. Nothing here
      goes deep: Bryan did not like the boom of a trailer's hits */
-  function meet(v,p,w){ w=w||0; const big=v>=.88, k=.12+.46*v, lay=(n,c,g,o)=>one(n,c,k*g,{p,...o,w:w+(o&&o.w||0)}); if(!lay('thud',4,MIX.thud,{r:rnd(1.06,1.2)-.12*v})) return false;
+  function meet(v,p,w){ w=w||0; const big=v>=.88, k=.12+.46*v, lay=(n,c,g,o)=>one(n,c,k*g,{p,...o,w:w+(o&&o.w||0)}); if(!lay('thud',4,MIX.thud*(REC?.62:1),{r:rnd(1.06,1.2)-.12*v})) return false;
+    if(REC&&lay('real',5,MIX.real*(.62+.3*v),{r:rnd(.93,1.07)})){ if(big) lay('thud',4,MIX.thud*.4,{w:rnd(0,.006),r:rnd(.94,1.02)}); return true; }   /* (12-25) pads and breath off a real practice field, all of it in the same instant: one blow, never a knock and another knock; ?hits=old on the page's address plays the ones made here instead */
     if(v>.2) lay('pad',4,MIX.pad*(.5+.5*v),{w:rnd(0,.004),r:rnd(.9,1.08)}); lay('gear',3,MIX.gear,{w:.012+rnd(0,.012),r:rnd(.88,1.12)});
     if(big||v>=.45&&R()<.34) lay('oof',3,MIX.oof*(big?1:.7),{w:rnd(.035,.08)}); if(big){ lay('thud',4,MIX.thud*.5,{w:rnd(.03,.055),r:rnd(.94,1.02)}); if(R()<.45) lay('clack',2,MIX.clack,{w:rnd(0,.005)}); } return true; }
-  const MIX={thud:1,pad:1,gear:.18,oof:.34,clack:.45};
+  const REC=!(typeof location!=='undefined'&&/[?&]hits=old/.test(location.search)), MIX={real:1.05,thud:1,pad:1,gear:.18,oof:.34,clack:.45};
   const FX={
     hike(v){ if(!one('line',2,(v||.42)*.72)){ hiss({f:900,q:1.4,d:.05,v:.3}); tone({f:300,f2:190,d:.06,v:.14}); } },
     /* the quarterback's count: a short bark, not every play */
@@ -164,7 +175,7 @@ const SND=(()=>{
       tone({f:rnd(230,280),f2:130,d:.06,v:.1+.24*v}); hiss({f:rnd(1400,1800),f2:800,q:.8,d:.04+.04*v,v:.22+.42*v}); hiss({f:rnd(3300,4000),q:1.6,d:.03,v:.1+.24*v,w:.008}); },
     grass(v,p){ v=v||.5; if(!one('fall',3,.1+.23*v,{p})) hiss({f:rnd(1900,2800),f2:900,q:.9,d:.11,v:.06+.12*v}); },
     slide(v,p){ v=v||.5; if(!one('slide',1,.12+.22*v,{p})) hiss({f:2600,f2:900,q:.8,d:.26,v:.12}); },
-    truck(v,p){ dip(v); if(meet(.55+.45*v,p)) meet(.34,p,rnd(.085,.115)); else FX.hit(v,p); }, stiff(v,p){ dip(v*.6); if(!one('stiff',2,.2+.24*v,{p})) hiss({f:1500,f2:900,q:.9,d:.07,v:.36}); },
+    truck(v,p){ dip(v); if(!meet(.55+.45*v,p)) FX.hit(v,p); else if(!REC) meet(.34,p,rnd(.085,.115)); }, stiff(v,p){ dip(v*.6); if(!one('stiff',2,.2+.24*v,{p})) hiss({f:1500,f2:900,q:.9,d:.07,v:.36}); },
     grab(v,p){ if(!one('grab',2,.12+.26*(v||.5),{p})) hiss({f:3000,q:1,d:.06,v:.1}); },
     slap(p){ if(one('swat',2,.8,{p})) return; hiss({f:2300,q:1.2,d:.045,v:.34}); tone({f:300,f2:190,d:.05,v:.12}); },
     whoosh(p){ const z=cl(p||0,0,1); hiss({f:420+500*z,f2:1500+1900*z,q:1.1,d:.3-.1*z,v:.1+.22*z,a:.06}); },
@@ -215,7 +226,7 @@ const SND=(()=>{
     return me; }
   /* THE ENTRANCE (v6-story.js, v6-entry.js). lead: so many seconds in the dark first: at home the drum line, and the place drawing its breath; then they
      come out and it is let go, with the song. In somebody else's house nobody plays for you: boos, and your own from their pockets */
-  function enter(home,name,lead){ if(!live()||!want) return; if(lead){ const c=crowd('roar',0,{k:'air',p:rnd(-.3,.3)}), t=T(); if(c){ c.g.gain.setValueAtTime(.02*LVL.roar,t); c.g.gain.linearRampToValueAtTime((home?.34:.24)*LVL.roar,t+lead); fade(c,home?.5:.2,lead); } if(home) drums(name,lead); return; }
+  function enter(home,name,lead){ if(!live()||!want) return; if(lead){ const c=crowd('roar',0,{k:'air',p:rnd(-.3,.3)}), t=T(); if(c){ climb(c,0,lead,.02*LVL.roar,(home?.34:.24)*LVL.roar); fade(c,home?.5:.2,lead); } if(home) drums(name,lead); return; }
     if(home){ cheer(1); play(name,6); } else { boo(1); pocket(.9); } }
   /* HALFTIME: two bars of drums and the home team's song, once */
   function half(name){ if(!live()||!name) return; const B=compose(name).B, me=drums(name,8*B,.8); if(me) setTimeout(()=>{ if(live()&&want&&song===me) play(name,8,.8); },8*B*1000+30); }
@@ -224,6 +235,7 @@ const SND=(()=>{
   const buzz=p=>{ if(on&&typeof navigator!=='undefined'&&navigator.vibrate) try{ navigator.vibrate(p); }catch(e){} };
 
   /* ── WATCHING THE FIELD ── what changed since the last frame is what just happened */
+  /* Q.fly: while a ball hangs that the crowd is waiting for, how to tell that it still does (asked of the field as it is now: a film makes its objects afresh for every frame) */
   const Q={}, DUE=[], SEEN=new Set(), id=x=>(x.kind||x.name||x.text||'')+'@'+Math.round((x.t0||0)*50);
   /* new since the last frame? A film makes its objects afresh, so there it goes by the name and the moment, not by the object */
   const fresh=(n,x)=>{ if(x===Q[n]) return false; Q[n]=x; const k=x?id(x):''; if(k===Q[n+'$']) return false; Q[n+'$']=k; return !!x; };
@@ -232,11 +244,11 @@ const SND=(()=>{
   /* everything as it stands, without a sound: while it is off, and when a film goes and the game is back where it stood */
   /* a kickoff or a punt that stands ready behind its card, and the walk after the last whistle, are not a return yet: nobody has kicked the ball */
   const phase=S=>S.phase==='ret'&&S.ret&&S.ret.ready?'wait':S.phase;
-  function keep(S){ fresh('fx',S.fx); fresh('seq',S.seq); fresh('ps',S.ps); fresh('loose',S.loose); fresh('air',S.ball&&S.ball.air); if(SEEN.size>99) SEEN.clear(); words(S); Q.phase=phase(S); Q.fin=S.phase==='done'; Q.kst=S.kick?S.kick.st:null; Q.t=S.t; Q.wh=null; Q.on=Q.phase==='live'||Q.phase==='ret'; if(DUE.length) DUE.length=0; }
+  function keep(S){ fresh('fx',S.fx); fresh('seq',S.seq); fresh('ps',S.ps); fresh('loose',S.loose); fresh('air',S.ball&&S.ball.air); if(SEEN.size>99) SEEN.clear(); words(S); Q.phase=phase(S); Q.fin=S.phase==='done'; Q.kst=S.kick?S.kick.st:null; Q.t=S.t; Q.wh=null; Q.on=Q.phase==='live'||Q.phase==='ret'; if(DUE.length) DUE.length=0; if(Q.fly){ Q.fly=null; down(0); } }
   /* how much each word is worth to the side with the ball (below zero: to the other one), and its sound */
   const WORD=[[/^(picked off|undercut|one-hand pick|diving pick|tipped & picked)$/i,-1,()=>{ if(!(performance.now()-Q.pick<400)) FX.catch(.7); }],[/^(stripped|strip sack|their ball)$/i,-1],[/^(mossed|boxed out|ripped away|snatched it|full extension|one hand|toe tap|toe drag|over the top|diving catch|through two)$/i,S=>.5+.28*cl(((S.catcher||{}).y||0)/22,0,1)],
     [/^(swatted|broken up|pass breakup|batted down|tipped)$/i,-.5,()=>{ if(!(performance.now()-Q.sl<400)) FX.slap(); }],[/^dropped$/i,-.62],[/^bobbled$/i,-.3],[/^(off his fingertips|just missed)$/i,-.46],[/^stopped short$/i,-.85],[/^reaches across$/i,.62],[/^recovered$/i,.9],[/^escaped$/i,.42],[/^tipped to himself$/i,.5],
-    [/^(juked the dive|dove and missed)$/i,.3,()=>FX.grass(.6)],[/^pancake$/i,.2,()=>FX.hit(.7)],[/^(gang tackle|pile-up)$/i,0,()=>{ for(let i=0;i<3;i++) meet(.24,0,.05+i*rnd(.06,.12)); }]];
+    [/^(juked the dive|dove and missed)$/i,.3,()=>FX.grass(.6)],[/^pancake$/i,.2,()=>FX.hit(.7)],[/^(gang tackle|pile-up)$/i,0,()=>{ for(let i=0;i<3;i++) if(REC) one('grab',2,.2,{w:.06+i*rnd(.09,.14),r:rnd(.85,1.05)}); else meet(.24,0,.05+i*rnd(.06,.12)); }]];   /* the others come down on it with their cloth, not with three more knocks (12-25) */
   /* the moves with the ball: how loud the contact is, and how much of an "ohh!" they are */
   const MOVE={truck:[.8,.5],xTruck:[1,.9],stiff:[.5,.25],xStiff:[.7,.6],shed:[.45,.2],hurdle:[0,.5],xHurdle:[0,.85],xJuke:[0,.8],xHoudini:[0,.7]};
   /* when a man brought down reaches the grass, seconds after the contact, read off the drawing of it (v6-moves.js marks it; in the older ones it is where he is lowest) */
@@ -253,38 +265,39 @@ const SND=(()=>{
      something they go quiet, down to a silence with one corner cheering in it. home: the crowd is with the side that has the ball. A third down
      that fails is worth more to the defense's people than it hurts the others, who saw it coming when it was long */
   let RG=0; const react=g=>{ if(Math.abs(g)>Math.abs(RG)) RG=g; };   /* several things in one instant are one answer: the strongest */
-  function answer(g,home){ const a=Math.abs(g), v=a===1&&Q.td?(HT<.8?.8:1):Math.min(.92,a*HT); if((g>0)===home) return cheer(v); if(home){ if(v>=.3) groan(v); return; }
+  function answer(g,home,least){ const a=Math.abs(g), v=a===1&&Q.td?(HT<.8?.8:1):Math.min(.92,a*HT); if((g>0)===home) return cheer(Math.max(v,least||0)); if(home){ if(v>=.3) groan(v); return; }
     if(g>=.7) groan(v*.85); else if(g>=.5){ duck('up',.3); hold('wall',0,.4); } if(g>=.45) pocket(v); }
   /* a close game near its end is louder, one that is gone is not, fans who have left make no noise, rain and snow lie on it */
   function mood(S,o){ const M=o.M&&(o.M.M||o.M), h=S.home||{}, w=!!(h.rain||h.snow); let k=1; Q.tight=false; Q.conv=!!(o.dd?o.dd.conv:!Q.film&&M&&M.conv);
     if(M&&M.score&&M.q){ const d=Math.abs((M.score[0]||0)-(M.score[1]||0)), end=!!M.otS||(M.q>=4&&M.clock<=120), late=end||(M.q===2&&M.clock<=120); if(late&&d<=8){ k=end?1.15:1.06; Q.tight=true; } else if(d>21&&M.q>=3) k=.6; else if(d>16&&M.q>=4) k=.75; }
     try{ const c=o.M&&o.M.crowd&&o.M.crowd((h.k||'o')==='o'); if(c&&c.left) k*=1-.5*c.left; }catch(e){} HT=k*(w?.92:1); if(w!==wet){ wet=w; if(wx) wx.frequency.setTargetAtTime(w?5200:18000,T(),.3); } }
   const loud=(S,dd)=>HT>.5&&((dd?dd.d:Q.film?1:S.down)>=3||Q.conv||S.goal<=4||Q.tight);   /* a down the home defense wants */
-  /* third down in a noisy house: the chant once, then voices that climb for four seconds. Nobody can shout forever: it sags after eight, and if the
+  /* third down in a noisy house: voices that climb for four seconds. Nobody can shout forever: it sags after eight, and if the
      snap still does not come it is back twice more, softer */
-  function din(S,now){ const u=(now-Q.pre)/1000; if(u<.6) return; if(!Q.din){ Q.din=1; if(!(now-Q.ch<20000)){ Q.ch=now; log('defense'); const v=LVL.defense*HT, r=rnd(.97,1.03); [0,2.4/r].forEach((w,i)=>crowd('defense1',v,{w,r,p:i?.2:-.2,k:'up'})); } }
-    const k=u<8.5?cl((u-.6)/4,.12,1):u<13?0:u<18?.6:u<27?0:u<32?.45:0; hold('wall',k*(S.down===4||S.goal<=4?.85:.7)*HT,k?.7:1.1); }
+  function din(S,now){ const u=(now-Q.pre)/1000; if(u<.6) return; const k=u<8.5?cl((u-.6)/4,.12,1):u<13?0:u<18?.6:u<27?0:u<32?.45:0; hold('wall',k*(S.down===4||S.goal<=4?.85:.7)*HT,k?.7:1.1); }
 
   /* the whistle comes when he is down, not when he is hit; at once for a score, a moment later for a ball on the grass */
   const blow=(t,now,td)=>{ if(!Q.quick||td) Q.wh={t:t+(td?.12:rnd(.2,.32)),by:now+(Q.film?1000:2100),td}; };
   function watch(S,o){ o=o||{}; const now=performance.now(), dt=Math.min(.1,(now-last)/1000)||.016, t=S.t||0, was=Q.film; last=now; Q.film=!!o.film; Q.quick=!!o.quick; tick(dt,now); if(S.phase==='live') playing=now;
     const back=S.P!==Q.P&&S.phase==='done'; Q.P=S.P;
-    if(!live()||o.cut||(!Q.film&&(was||back))){ keep(S); return; }   /* off, or a film has gone and the game stands where it stood: nothing has happened */
+    /* off, or a film has gone and the game stands where it stood: nothing has happened. Unless a kick is on its way that very moment: theirs, right after the film of their drive, is a new thing (12-25) */
+    if(!live()||o.cut||(!Q.film&&(was||back))){ keep(S); if(!live()||Q.phase!=='ret'||!S.ret||S.ret.st!=='air'||t>.4) return; Q.phase='wait'; }
     const home=o.home!==false, dd=o.dd||null, x0=S.cam?S.cam.x:0, at=p=>p?cl((p.x-x0)/26,-.6,.6):0, ph=phase(S);
     /* what comes a moment later (a body reaching the grass) keeps the field's own time, so slow motion holds it back too */
     if(DUE.length){ if(t<Q.t-.3) DUE.length=0; else for(let i=DUE.length;i--;) if(t>=DUE[i][0]) DUE.splice(i,1)[0][1](); } Q.t=t; { const w=Q.wh; if(w&&(now>=w.by||t>=w.t&&(w.td||t>=Q.land+.1))){ Q.wh=null; FX.whistle(w.td); } }
     if(ph!==Q.phase){ const w=Q.phase; Q.phase=ph; Q.look=Q.open=0; Q.run=false; Q.cx=null; if(ph!=='done'){ DUE.length=0; Q.wh=null; Q.on=false; mood(S,o); }
-      if(ph==='pre'||ph==='regroup'){ hush(.3); if(w!=='regroup'){ Q.pre=now; Q.din=0; } else Q.pre=Math.max(Q.pre||0,now-1600); } if(ph==='motion'&&R()<.5) FX.set();
+      if(ph==='pre'||ph==='regroup'){ hush(.3); if(w!=='regroup') Q.pre=now; else Q.pre=Math.max(Q.pre||0,now-1600); } if(ph==='motion'&&R()<.5) FX.set();
       if(ph==='live'||ph==='ret'){ Q.on=true; SEEN.clear(); Q.pops=null; Q.r0=S.result; Q.td=Q.over=Q.deep=false; Q.sag=Q.land=0; hush(); }
       if(ph==='live'&&!(Q.film&&t>.5)){ FX.hike(Q.quick?.2:0); if(!Q.quick&&R()<.55) FX.hut(); if(!home&&loud(S,dd)) Q.sag=now+800; }
-      if(ph==='ret'&&!(S.ret&&S.ret.kind==='mypunt')){ FX.kick(); ooh(S.ret&&S.ret.dur||1.4,.8); const m=o.M&&(o.M.M||o.M);   /* the first kick of the day, and the first after halftime: the whole place, whoever has it */
+      if(ph==='ret'&&S.ret&&S.ret.kind!=='mypunt'&&S.ret.kind!=='onside'){ const P=S.ret; FX.kick(); ooh((P.dur||1.4)-t,.8); Q.fly=S=>!!S.ret&&S.ret.st==='air'; const m=o.M&&(o.M.M||o.M);   /* the first kick of the day, and the first after halftime: the whole place, whoever has it */
         if(m!==Q.km){ Q.km=m; Q.ko=0; } if(m&&!Q.film&&S.ret&&S.ret.kind==='ko'&&(m.q===1||m.q===3)&&Q.ko!==m.q){ Q.ko=m.q; if(m.q===3||!(m.score&&(m.score[0]||m.score[1]))) cheer(m.q===1?.78:.55); } } }
     if((ph==='pre'||ph==='motion')&&!Q.film){ if(!home&&loud(S,dd)) din(S,now); else talk(now); }
     if(Q.sag){ if(ph==='live'&&now<Q.sag) hold('wall',.95*HT,.1); else { Q.sag=0; hold('wall',0,.75); } }
-    { const P=S.ret; if(P&&P.kind==='mypunt'){ if(P.kicked&&Q.pk!==P){ Q.pk=P; FX.kick(); buzz(18); ooh(P.dur,.6); } if(P.hit&&Q.pb!==P){ Q.pb=P; FX.drop(); } }
+    { const P=S.ret; if(P&&(P.kind==='mypunt'||P.kind==='onside')&&P.kicked&&Q.pk!==P){ Q.pk=P; FX.kick(); buzz(18); ooh(P.dur,P.kind==='onside'?.8:.6); Q.fly=S=>!!S.ret&&S.ret.kind===P.kind&&S.t<P.tk+P.dur; }
+      if(P&&P.kind==='mypunt'){ if(P.hit&&Q.pb!==P){ Q.pb=P; FX.drop(); } }
       else if(P&&P.res&&P.st==='over'&&!Q.over){ Q.over=true; blow(t,now,!!P.res.td); hold('roar',0,.4); const n=P.res.n||0; if(!P.res.td&&!P.res.tb) react(n>=60?.92:n>=40?.8:n>=30?.5:.22); } }
     /* the throw, the ball in the air, the catch */
-    const air=S.ball&&S.ball.air, a0=Q.air; if(fresh('air',air)){ if(air.aim&&air.aim.x>999){ FX.kick(); Q.deep=true; } else { Q.deep=!Q.quick&&((air.d||0)>24||(air.dur||0)>1.35); if(!Q.quick) FX.whoosh(air.power||0); if(Q.deep) ooh((air.dur||1)-.05); } }
+    const air=S.ball&&S.ball.air, a0=Q.air; if(fresh('air',air)){ if(air.aim&&air.aim.x>999){ FX.kick(); Q.deep=true; } else { Q.deep=!Q.quick&&((air.d||0)>24||(air.dur||0)>1.35); if(!Q.quick) FX.whoosh(air.power||0); if(Q.deep){ ooh((air.dur||1)+.05,.85); Q.fly=S=>!!(S.ball&&S.ball.air); } } }
     else if(!air&&a0){ const h=S.ball&&S.ball.holder; if(S.caught&&h){ FX.catch(a0.power||0,at(h)); buzz(8); const y=h.y||0; if(y>=12) react(y>=25?.66:y>=18?.5:.34); } }
     /* the tackle, and the grass under it */
     if(fresh('fx',S.fx)){ const e=S.fx, k=e.kind||'', b=e.b||{}, a=e.a||{}, t0=e.t0||t, rush=b===S.QB&&!S.carrier&&!S.ret, p=at(b), v=k==='hit'?1:({tackle:.62,wrap:.55,drag:.34,shoe:.24}[k]||.7)+(rush?.18:0)+Math.min(.14,Math.hypot((b.vx||0)-(a.vx||0),(b.vy||0)-(a.vy||0))*.012);
@@ -308,9 +321,9 @@ const SND=(()=>{
     if(ph!=='done') Q.fin=false; else if(!Q.on) Q.fin=true; else if(!Q.fin){ Q.fin=true; Q.on=false; const g=worth(S,dd,home), td=Q.td||g===1, C=S.cr; hold('roar',0,td?.6:.4);
       if(!Q.over){ blow(t,now,td); if(!td) react(Q.film&&!dd&&C?(C.o?Math.max(g,.6):Math.min(g,-.7)):g); else if(!Q.td) score(S,o,home); } }
     /* a kick at the posts: they whistle at a visitor's kicker, the ball hangs, and then it is one thing or the other */
-    const K=S.kick; if(!K) Q.kst=null; else { if(K.st!==Q.kst){ if(K.st==='meter'&&!home) boo(.9); if(K.st==='fly'){ FX.kick(); buzz(18); ooh(1.9,.9); } Q.kst=K.st; Q.ks=false; }
-      if(K.st==='fly'&&K.said&&!Q.ks){ Q.ks=true; duck('air',.1); const F=K.F||{}, near=!K.good&&Math.abs(Math.abs((F.at||0)-(o.FC||0))-3.1)<1.1; if(near) FX.doink(); FX.whistle(); react(K.good?(K.pat?.4:.74):K.pat?-.6:-.8); } }
-    if(RG){ const g=RG; RG=0; if(!Q.quick||Math.abs(g)>=.6) answer(g,home); } }
+    const K=S.kick; if(!K) Q.kst=null; else { if(K.st!==Q.kst){ if(K.st==='meter'&&!home) boo(.9); if(K.st==='fly'){ FX.kick(); buzz(18); ooh(K.F&&K.F.hang||1.9,K.pat?.5:.9); Q.fly=S=>!!S.kick&&S.kick.st==='fly'&&!S.kick.said; } Q.kst=K.st; Q.ks=false; }
+      if(K.st==='fly'&&K.said&&!Q.ks){ Q.ks=true; const F=K.F||{}, near=!K.good&&Math.abs(Math.abs((F.at||0)-(o.FC||0))-3.1)<1.1; if(near) FX.doink(); FX.whistle(); react(K.good?(K.pat?.4:.74):K.pat?-.6:-.8); } }
+    { const g=!Q.quick||Math.abs(RG)>=.6?RG:0; RG=0; if(Q.fly&&!Q.fly(S)){ Q.fly=null; down(g,home); } else if(g) answer(g,home); } }
   /* a touchdown: the place first, then the horn, then the band a little behind them. In the other team's house: silence, one corner, and boos */
   function score(S,o,home){ Q.td=true; buzz([40,40,40,40,140]); hold('roar',0,.6); if(Q.conv) return react(.8); react(1); const after=(ms,f)=>setTimeout(()=>{ if(live()&&(S.phase==='done'||S.ret)) f(); },ms);
     if(home) after(450,()=>FX.horn()); else if(R()<.6) after(2300,()=>boo(.7)); if(o.song) after(home?1700:1100,()=>play(o.song,8,home?.9:.5)); }
@@ -334,8 +347,8 @@ const SND=(()=>{
   const safe=f=>(...a)=>{ try{ return f(...a); }catch(e){ log('error',String(e&&e.stack||e)); } };   /* a sound that goes wrong never stops the game */
   return { fx:F, watch:safe(watch), idle:safe(dt=>{ last=performance.now(); tick(Math.min(.1,dt||.016),last); }), news:safe(news), over:safe(over), enter:safe(enter), half:safe(half), spin:safe(spin), song:safe((n,b)=>play(n,b)), hush, buzz, cheer:safe(cheer), groan:safe(groan), stadium:safe(stadium), toggle(){ set(!on); if(on) setTimeout(()=>F('tap'),60); }, set, btn, get on(){ return on; }, get ac(){ return ac; },
     /* for the checks: a list of moments [seconds, name, ...how] put through the whole works into a buffer, the way a phone would play it */
-    _render(L,sec){ const c=new OfflineAudioContext(2,Math.round(44100*(sec||2)),44100), old={ac,main,fxB,crB,crM,wx,muB,far,white,PW,want,on,SH,E,G,song,lastOh,lastBoo,LOG,hum}, V0=V.splice(0), H0={...H}; for(const n in H) delete H[n]; Object.defineProperty(c,'state',{get:()=>'running'}); ac=c; PW=null; want=1; on=true; E=G=0; lastOh=-9; lastBoo=-1e9; LOG=song=null; wire();
-      const D={cheer,groan,ooh,oh,pocket,hold,dip,song:play,drums,enter,boo:v=>{ lastBoo=-1e9; boo(v); },clip:(n,v,o)=>clip(n,{v,...o}),stadium:v=>crM.gain.setTargetAtTime(v,T(),.01)}; let e0=0; try{ for(const [w,k,...a] of L){ SH=w; E=Math.max(0,E-(w-e0)*.15); G=Math.max(0,G-(w-e0)*.17); e0=w; (D[k]||FX[k])(...a); } } finally { ({ac,main,fxB,crB,crM,wx,muB,far,white,PW,want,on,SH,E,G,song,lastOh,lastBoo,LOG,hum}=old); V.splice(0,V.length,...V0); for(const n in H) delete H[n]; Object.assign(H,H0); } return c.startRendering(); },
+    _render(L,sec){ const c=new OfflineAudioContext(2,Math.round(44100*(sec||2)),44100), old={ac,main,fxB,crB,crM,wx,muB,far,white,PW,want,on,SH,E,G,song,lastOh,lastCh,lastBoo,LOG,hum}, V0=V.splice(0), H0={...H}; for(const n in H) delete H[n]; Object.defineProperty(c,'state',{get:()=>'running'}); ac=c; PW=null; want=1; on=true; E=G=0; lastOh=lastCh=-9; lastBoo=-1e9; LOG=song=null; wire();
+      const D={cheer,groan,ooh,down,oh,pocket,hold,dip,song:play,drums,enter,boo:v=>{ lastBoo=-1e9; boo(v); },clip:(n,v,o)=>clip(n,{v,...o}),stadium:v=>crM.gain.setTargetAtTime(v,T(),.01)}; let e0=0; try{ for(const [w,k,...a] of L){ SH=w; E=Math.max(0,E-(w-e0)*.15); G=Math.max(0,G-(w-e0)*.17); e0=w; (D[k]||FX[k])(...a); } } finally { ({ac,main,fxB,crB,crM,wx,muB,far,white,PW,want,on,SH,E,G,song,lastOh,lastCh,lastBoo,LOG,hum}=old); V.splice(0,V.length,...V0); for(const n in H) delete H[n]; Object.assign(H,H0); } return c.startRendering(); },
     _compose:compose, _log(b){ const l=LOG; LOG=b?[]:null; return l; }, _parts:PART, _levels:LVL, _mix:MIX, _nodes:()=>({crB,fxB,muB}), _state(){ return {on,E:+E.toFixed(2),G:+G.toFixed(2),HT:+HT.toFixed(2),want,wet,song:!!song,st:ac&&ac.state,files:FILES.filter(f=>BUF[f]).length+'/'+FILES.length,bad:Object.keys(BAD).filter(f=>BAD[f]>2),made:!!roarBuf,voices:V.length,holds:Object.fromEntries(Object.entries(H).map(([k,h])=>[k,+h.l.toFixed(2)]))}; } };
 })();
 if(typeof window!=='undefined') window.SND=SND;

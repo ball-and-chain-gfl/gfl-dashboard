@@ -316,7 +316,7 @@ const T3=c=>typeof tri==='function'?tri(c):[c,c,c];
 /* Santa hats from the 18th of December to New Year's Day, on some of them: nobody on the field, never an official */
 let NOEL=(()=>{ const d=new Date(), m=d.getMonth(), k=d.getDate(); return m===11&&k>=18||m===0&&k===1; })(); const SANTA={cheer:.55,staff:.4,trainer:.4,flag:.6,photo:.3,guard:.4,coach:.2,player:.16}, RED=['#8f1414','#d22424','#f0524a'];
 /* the wardrobe: what each kind wears; a team's coaching staff always looks like itself */
-function wear(kind,t,n,day){ const h=i=>H(n*7.13+i*3.7,i*11.9+3), p=t.p, q=t.q, dark=lumC(p)<.72?p:q, cold=day&&(day.snow||day.rain), w={b:'man',hair:'short',sleeve:2}, P={};
+function wear(kind,t,n,day){ const h=i=>H(n*7.13+i*3.7,i*11.9+3), p=t.p, q=t.q, dark=lumC(p)<.72?p:q, cold=day&&(day.snow||day.rain||day.cold), w={b:'man',hair:'short',sleeve:2}, P={};
   const sk=SKIN[Math.floor(h(1)*SKIN.length)%SKIN.length]; let hr=HAIRS[Math.floor(h(2)*(HAIRS.length))%HAIRS.length]; if(SKIN.indexOf(sk)>3) hr=HAIRS[h(2)<.8?2:5];
   P[SK]=sk; P[HR]=hr; P[SO]=['#101114','#33363d','#33363d']; P[AC]=T3(q); P[TR]=DARK; P[SH]=T3(dark); P[WH]=WHITE_; P[BK]=BLACK; P[MT]=BRASS; P[EY]=['#1b1210','#1b1210','#1b1210']; P[MO]=[mixC(sk[0],'#5a1d1a',.35),sk[0],sk[0]]; P[CP]=T3(dark); P[BR]=[mixC(dark,'#000000',.45),dark,dark]; P[PL]=WHITE_; P[GV]=WHITE_; P[MA]=['#c9ced5','#c9ced5','#c9ced5'];
   if(lumC(p)>.72&&distC(p,q)<60) P[AC]=DARK;
@@ -338,14 +338,14 @@ function wear(kind,t,n,day){ const h=i=>H(n*7.13+i*3.7,i*11.9+3), p=t.p, q=t.q, 
 /* the same person every time for the same kind, team and seed */
 const PEOPLE=new Map(); let nid=0;
 const wkey=w=>Object.keys(w).sort().map(k=>w[k]==null||w[k]===0?'':k+w[k]).join('');
-function who(kind,team,seed,day){ const t=team||{p:'#3f8fea',q:'#ffffff'}, key=[kind,t.p,t.q,t.inst||'',t.prop||'',t.head?1:0,t.kit?t.kit.jersey[1]+t.kit.pants[1]:'',t.sk?t.sk[1]:'',seed,day&&day.snow?'s':'',day&&day.rain?'r':'',NOEL?'x':''].join('|'); let o=PEOPLE.get(key); if(o) return o;
+function who(kind,team,seed,day){ const t=team||{p:'#3f8fea',q:'#ffffff'}, key=[kind,t.p,t.q,t.inst||'',t.prop||'',t.head?1:0,t.kit?t.kit.jersey[1]+t.kit.pants[1]:'',t.sk?t.sk[1]:'',seed,day&&(day.snow||day.cold)?'s':'',day&&day.rain?'r':'',NOEL?'x':''].join('|'); let o=PEOPLE.get(key); if(o) return o;
   const {w,P}=wear(kind,t,seed||0,day); o={kind,w,P,id:++nid,wk:wkey(w),pk:Object.values(P).map(a=>a[1]).join('')+(P[CP]?P[CP][0]:''),crest:t.crest||null}; PEOPLE.set(key,o); return o; }
 
 /* (12-24) the same man with something else on: a coat, a hood, the chain, no hat. w and P as in wear() */
 const ALSO=new Map(); function also(o,w,P){ const key=o.id+wkey(w||{})+(P?JSON.stringify(P):''); let q=ALSO.get(key); if(q) return q; q=Object.assign({},o,{w:Object.assign({},o.w,w),P:Object.assign({},o.P,P),id:++nid,last:null}); if(q.w.hat==='hood') q.P[CP]=q.P[CT]; if(q.w.coat||q.w.hat==='hood') q.w.towel=0; q.wk=wkey(q.w); q.pk=Object.values(q.P).map(a=>a[1]).join('')+(q.P[CP]?q.P[CP][0]:''); ALSO.set(key,q); return q; }
 
 /* ═══ PAINTING ═══ parts first (shared by everybody dressed and standing alike), then colours */
-const PICS=new Map(), CVS=new Map(), WANT=[], ASKED=new Set(), SEEN=new Map();
+const PICS=new Map(), CVS=new Map(), WANT=[], ASKED=new Set(), SEEN=new Map(), DOES=new Set();   /* DOES: whoever has at least one drawing of a pose */
 function paint(o,n,f,v){ const key=o.wk+'|'+n+f+v; let q=PICS.get(key); if(q) return q; const fr=frames(n); if(!fr) return null; const F=fr.F[f%fr.F.length], g=shapes(F,v,o.w,f,n), pic=raster(g.S);
   let x0=72,y0=72,x1=-1,y1=-1; for(let y=0;y<72;y++) for(let x=0;x<72;x++) if(pic[y*72+x]){ if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; }
   if(x1<0){ x0=y0=35; x1=y1=36; } x0=Math.max(0,x0-1); y0=Math.max(0,y0-1); x1=Math.min(71,x1+1); y1=Math.min(71,y1+1); const w=x1-x0+1, h=y1-y0+1, d=new Uint8Array(w*h); for(let y=0;y<h;y++) d.set(pic.subarray((y+y0)*72+x0,(y+y0)*72+x0+w),y*w);
@@ -353,22 +353,23 @@ function paint(o,n,f,v){ const key=o.wk+'|'+n+f+v; let q=PICS.get(key); if(q) re
 const HX={}, rgb=c=>HX[c]||(HX[c]=(()=>{ const n=parseInt(c.slice(1),16); return (255<<24|(n&255)<<16|(n&0xff00)|(n>>16)&255)>>>0; })());
 function canvasOf(o,n,f,v){ const key=o.wk+o.pk+'|'+n+f+v; let c=CVS.get(key); if(c) return c; const q=paint(o,n,f,v); if(!q) return null; const {d,w,h}=q, cv=document.createElement('canvas'); cv.width=w; cv.height=h; const x=cv.getContext('2d',{willReadFrequently:true}), im=x.createImageData(w,h), u=new Uint32Array(im.data.buffer), ed=rgb(typeof OUTC!=='undefined'?OUTC:'#140e12'), P=o.P;
   for(let i=0;i<w*h;i++){ const k=d[i]; if(k){ const m=k>>2, a=m===OU?null:m===BL?['#552710','#7a3a16','#a3592a']:m===LC?['#f3eadb','#f3eadb','#f3eadb']:P[m]; u[i]=a?rgb(a[Math.min(2,k&3)]||a[0]):ed; continue; } const X=i%w; if((X&&d[i-1])||(X<w-1&&d[i+1])||(i>=w&&d[i-w])||(i<w*(h-1)&&d[i+w])) u[i]=ed; }
-  x.putImageData(im,0,0); c={cv,w,h,v,ox:q.ox,oy:q.oy,head:q.head,hand:q.hand,tip:q.tip,g:GAMES,k:o.kind==='ref'}; CVS.set(key,c); return c; }
+  x.putImageData(im,0,0); c={cv,w,h,v,ox:q.ox,oy:q.oy,head:q.head,hand:q.hand,tip:q.tip,g:GAMES,d:o.wk+o.pk+'|'+n+v}; CVS.set(key,c); DOES.add(c.d); return c; }
 /* (12-30) A NEW GAME (start in v6-match.js): the coloured drawings of everybody who was in neither this game's warm-up nor the last game go. Another opponent brings some two thousand of them, seven megabytes, and in an evening of games they were all still there. The shapes underneath (PICS) stay: with those a colouring is a seventh of the work */
-let GAMES=0; function newGame(){ GAMES++; let n=0; for(const [k,c] of CVS) if(!c.k&&c.g<GAMES-1){ CVS.delete(k); n++; } return n; }   /* the officials stay (k): they are the same in every game, and their signals are asked for ahead only once (v6-pace.js folk) */
-let spot=-1;
+let GAMES=0; function newGame(){ GAMES++; let n=0; for(const [k,c] of CVS) if(c.g<GAMES-1){ CVS.delete(k); n++; } if(n){ DOES.clear(); for(const c of CVS.values()) DOES.add(c.d); } return n; }
+let spot=-1; const took=()=>{ if(typeof PACE!=='undefined') spot=PACE.n; };
 /* a picture not painted yet is asked for, and the nearest one that is there stands in for it; the first one of anybody is painted on the spot */
 function get(o,n,f,v,now){ const key=o.wk+o.pk+'|'+n+f+v, c=CVS.get(key); if(c){ c.g=GAMES; return c; } const fr=frames(n); if(!fr) return null;
-  if(!now){ if(!ASKED.has(key)){ ASKED.add(key); WANT.push([o,n,f,v,key]); } SEEN.delete(key); SEEN.set(key,[o,n,f,v,key]); if(SEEN.size>60) SEEN.delete(SEEN.keys().next().value); for(let i=1;i<fr.F.length;i++){ const a=CVS.get(o.wk+o.pk+'|'+n+((f+i)%fr.F.length)+v); if(a) return a; } if(o.last) return o.last; if(!(typeof PACE!=='undefined'&&PACE.on)||spot===PACE.n) return null; spot=PACE.n; }   /* (12-27) nobody is left out: with the makers waiting for a quiet moment, one who was never seen is painted there and then. One in a frame, the next in the frame after it: a whole bench at once, as the view opens on it with the ball in the air, held that picture up */
+  if(!now){ if(!ASKED.has(key)){ ASKED.add(key); WANT.push([o,n,f,v,key]); } SEEN.delete(key); SEEN.set(key,[o,n,f,v,key,o.wk+o.pk+'|'+n+v]); if(SEEN.size>60) SEEN.delete(SEEN.keys().next().value); for(let i=1;i<fr.F.length;i++){ const a=CVS.get(o.wk+o.pk+'|'+n+((f+i)%fr.F.length)+v); if(a) return a; } if(o.last) return o.last; if(!(typeof PACE!=='undefined'&&PACE.on)||spot===PACE.n) return null; spot=PACE.n; }   /* (12-27) nobody is left out: with the makers waiting for a quiet moment, one who was never seen is painted there and then. One in a frame, the next in the frame after it: a whole bench at once, as the view opens on it with the ball in the air, held that picture up */
   return canvasOf(o,n,f,v); }
 /* k: only the first k drawings of it (one is enough to stand there with) */
 function need(o,n,faces,k){ const fr=frames(n); if(!o||!fr) return; (faces||['down']).forEach(fc=>{ const v=viewOf(fc); for(let f=0;f<Math.min(k||99,fr.n||fr.F.length);f++){ const key=o.wk+o.pk+'|'+n+f+v, c=CVS.get(key); if(c) c.g=GAMES; if(c||ASKED.has(key)) continue; ASKED.add(key); WANT.push([o,n,f,v,key]); } }); }
 /* what fn asks for goes to the front of the line */
 function first(fn){ const a=WANT.splice(0); a.forEach(w=>ASKED.delete(w[4])); fn(); a.forEach(w=>{ if(!ASKED.has(w[4])){ ASKED.add(w[4]); WANT.push(w); } }); }
-/* (12-25) how many are painted now goes by count, never by how long one took: an iPhone's clock only knows whole thousandths, and may say none at all. much 7 (nothing moves, a card is over the field) is two of them, anything less one; and while a play on film runs (much 1.5), one in four of the times it is asked. (12-27) The gate in v6-pace.js asks for them one by one: next(), and whoever stands in the picture now without his own goes first */
+/* (12-25) how many are painted now goes by count, never by how long one took: an iPhone's clock only knows whole thousandths, and may say none at all. much 7 (nothing moves, a card is over the field) is two of them, anything less one; and while a play on film runs (much 1.5), one in four of the times it is asked. (12-27) The gate in v6-pace.js asks for them one by one: next(), and whoever stands in the picture now without his own goes first. (12-28) First of those the ones who still do what they did before, then the ones who only miss a drawing of what they do. seen: only somebody in the picture. And nobody else is painted on the spot in that frame (spot) */
 let ask4=0; const running=()=>{ const S=typeof GAME!=='undefined'&&GAME&&GAME.S; return !!S&&S.phase==='live'; };
 function work(much){ if(much>1&&much<5&&running()&&++ask4%4) return WANT.length; for(let n=much>=5?2:1;WANT.length&&n--;){ const [o,n,f,v,key]=WANT.shift(); canvasOf(o,n,f,v); ASKED.delete(key); } return WANT.length; }
-function next(){ if(SEEN.size){ const L=[...SEEN.values()]; for(let i=L.length;i--;){ const [o,n,f,v,key]=L[i]; SEEN.delete(key); if(CVS.has(key)) continue; canvasOf(o,n,f,v); return true; } } while(WANT.length){ const [o,n,f,v,key]=WANT.shift(), had=CVS.has(key); canvasOf(o,n,f,v); ASKED.delete(key); if(!had) return true; } return false; }
+function next(seen){ if(SEEN.size){ const L=[...SEEN.values()]; for(const old of [true,false]) for(let i=L.length;i--;){ const [o,n,f,v,key,does]=L[i]; if(!SEEN.has(key)||old&&DOES.has(does)) continue; SEEN.delete(key); if(CVS.has(key)) continue; canvasOf(o,n,f,v); took(); return true; } }
+  while(!seen&&WANT.length){ const [o,n,f,v,key]=WANT.shift(), had=CVS.has(key); canvasOf(o,n,f,v); ASKED.delete(key); if(!had){ took(); return true; } } return false; }
 
 /* ═══ A TEAM'S LOGO IN PIXELS ═══ for a flag, the big drum: made small, its edge made hard, a dark line put round it */
 const CREST=new Map();
@@ -410,6 +411,6 @@ function put(ctx,o,n,t,x,y,face,s,lift,now){ if(!o) return; const v=viewOf(face)
   if(o.kind==='flag'&&c.tip) cloth(ctx,o,t+(o.id%5)*.13,X+m*c.tip[0]*s,Y+c.tip[1]*s-lift,s,o.dir||(/ight/.test(face)&&n!=='pole'?-1:1));
   if(o.kind==='chain'&&c.tip){ const q=markOf(o.post||'stick'), z=Math.max(1,s); ctx.save(); ctx.imageSmoothingEnabled=false; ctx.drawImage(q.cv,Math.round(X+m*c.tip[0]*s-q.w*z/2),Math.round(Y+(c.tip[1]+1.6)*s-q.h*z-lift),Math.round(q.w*z),Math.round(q.h*z)); ctx.restore(); }   /* never smaller than its own pixels: a 3 has to stay a 3 */
   return {x:X+m*c.hand[0]*s,y:Y+c.hand[1]*s-lift}; }
-function flush(){ CLOTH.clear(); PICS.clear(); CVS.clear(); PEOPLE.clear(); ALSO.clear(); WANT.length=0; ASKED.clear(); SEEN.clear(); }
+function flush(){ CLOTH.clear(); PICS.clear(); CVS.clear(); PEOPLE.clear(); ALSO.clear(); WANT.length=0; ASKED.clear(); SEEN.clear(); DOES.clear(); }
 return {also,M:{HE,AC,SK},who,put,need,first,work,next,newGame,crest,cloth,flush,frameAt,noel:v=>{ if(v!=null&&v!==NOEL){ NOEL=!!v; PEOPLE.clear(); } return NOEL; },poses:()=>Object.keys(POSE).concat(['run','runFlag']),len:n=>{ const q=frames(n); return q?q.F.length/q.fps+(q.hold?q.hold[1]:0):0; },left:()=>WANT.length,_paint:paint,_frames:frames,_cv:canvasOf,_n:()=>[PICS.size,CVS.size]};
 })();

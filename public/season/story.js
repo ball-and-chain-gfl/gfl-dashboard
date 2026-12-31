@@ -5,6 +5,7 @@
    when the player asks for it. Films stay in memory; a head-to-head game's go on the phone too, if there is room to spare.
    None of it ever goes to the database. */
 const STORY=(()=>{
+  const FACEROW=true;   /* (12-29) faces on the big plays at halftime and at the end */
   const PER=6, CAP_KB=2600, PHONE_KB=170, PHONE_ALL=1.6e6, KEY='gfl-story-';
   const $s=s=>document.querySelector(s), calm=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
   const sm=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); }, op=r=>r==='a'?'b':'a';
@@ -57,6 +58,9 @@ const STORY=(()=>{
   function filmFor(p,swap){ const m=M(), L=GAME.films?GAME.films():[], i=L.length-1; if(i<0||!L[i].part&&!p.off) return; p.fid=m.pvp&&m.pvp.fk?m.pvp.fk+':'+((m.pvp.fzBase||0)+i):'s'+p.n; G.pend.push({fid:p.fid,i,swap:!!swap}); }
 
   /* your play, just booked: r its result, S the field, L the five who ran it, b the win chance before it, was: the spot and whether it was a two-point try */
+  /* FACES (12-29): a play keeps its man (id, se: his season), or the defense that made it (df), for the picture on its row. One that has
+     neither, a kick, or a play of a game saved before this, keeps the team's crest */
+  function whose(p,man,D){ if(!FACEROW) return; if(D) p.df=D.n; else if(man&&man.id!=null&&!String(man.id).startsWith('bk-')&&p.who===short(man.n)){ p.id=man.id; p.se=man.season; } }
   function mine(r,S,L,b,was){ const m=M(), td=r.kind==='td', th=!!S.thrown||r.head==='Thrown away', qb=L[0]||{}, car=S.carrier&&S.carrier.slot!=null?L[S.carrier.slot]:null, rec=S.catcher&&S.catcher.slot!=null?L[S.catcher.slot]:null;
     const man=(th?rec:car)||qb, end=!!(m.pk&&m.pk.t==='end'), D=manIn(r.body)||dName(theirD()), y=td?100-was.yd:r.yards||0, over=yd=>({side:'me',end:true,next:{poss:'cpu',yd}});
     const a=was.conv?after(over(25)):td?after(Object.assign(over(25),{pat:1})):end?after(over(m.pk.yd)):after({side:'me',yd:m.yd}), p={by:0,kind:r.kind,yds:null,off:was.conv};
@@ -64,11 +68,12 @@ const STORY=(()=>{
     else if(td) Object.assign(p,{who:short(man.n),what:th?'TD catch':'TD run',yds:y});
     else if(r.kind==='to') Object.assign(p,{by:1,who:D,what:r.head==='Intercepted'?'Interception':r.head==='Strip sack'?'Strip sack':'Forced fumble'});
     else if(r.kind==='safety') Object.assign(p,{by:1,who:D,what:'Safety'});
+    else if(S.knee) Object.assign(p,{who:short(qb.n),what:'Knee',yds:y,quiet:1});
     else if(end) Object.assign(p,{by:1,who:dName(theirD()),what:'4th down stop'});
     else if(!th&&!car) Object.assign(p,{by:1,who:D,what:'Sack',yds:y});
     else if(r.kind==='inc') Object.assign(p,{by:1,who:D,what:'Incomplete'});
     else Object.assign(p,{who:short(man.n),what:th?'Catch':'Run',yds:y});
-    note(p,b,a); filmFor(p,false);
+    whose(p,S.knee?qb:man,p.by?theirD():null); note(p,b,a); filmFor(p,false); if(S.knee) return p;   /* nobody's doing */
     /* a catch is the passer's and the receiver's between them; everything else is one man's */
     if(th&&rec&&S.caught){ credit(0,qb,p.dw*.45); credit(0,rec,p.dw*.55); } else credit(0,th?qb:car||qb,p.dw); credit(1,theirD(),-p.dw); return p; }
   /* a play from a drive that runs on its own, theirs (side 1) or yours when it is simmed (side 0), or one read back from a
@@ -86,12 +91,13 @@ const STORY=(()=>{
     else if(k==='onside') Object.assign(o,{by:p.rec?side:1-side,who:(p.rec?team:us?CPU:ME).name,what:'Onside kick',quiet:p.rec?0:1});
     else if(k==='fg') Object.assign(o,{who:team.name,what:p.good?'Field goal':'Missed field goal',yds:100-p.from+17});
     else if(k==='punt') Object.assign(o,{who:team.name,what:'Punt',yds:g,quiet:1});
+    else if(p.call==='Knee') Object.assign(o,{who:short((R[0]||{}).n)||team.name,what:'Knee',yds:g,quiet:1});
     else if(down4) Object.assign(o,{by:1-side,who:dName(DT),what:'4th down stop'});
     else if(sack) Object.assign(o,{by:1-side,who:D,what:'Sack',yds:g});
     else if(k==='inc') Object.assign(o,{by:1-side,who:D,what:'Incomplete'});
     else Object.assign(o,{who:nm,what:caught?'Catch':pass?'Pass':'Run',yds:g});
-    note(o,b,a,at); const m=M(); if(p.film){ o.fid='s'+o.n; keep(o.fid,p.film.F||p.film,p.film.swap!==false); trim(); } else if(m.pvp&&p.f!=null&&(at?at.fk:G.fk)) o.fid=(at?at.fk:G.fk)+':'+p.f;
-    if(!o.off||k==='td'){ const v=o.dw*sg; if(p.ret) credit(side,named,v); else { if(caught&&(k==='pass'||k==='td')){ credit(side,R[0],v*.45); credit(side,man,v*.55); } else credit(side,pass?R[0]:man,v*(pass&&v>0&&!p.sub?.6:1)); credit(1-side,DT,-v); } } return o; }
+    whose(o,p.call==='Knee'?R[0]:man,o.by!==side&&k!=='onside'?DT:null); note(o,b,a,at); const m=M(); if(p.film){ o.fid='s'+o.n; keep(o.fid,p.film.F||p.film,p.film.swap!==false); trim(); } else if(m.pvp&&p.f!=null&&(at?at.fk:G.fk)) o.fid=(at?at.fk:G.fk)+':'+p.f;
+    if((!o.off||k==='td')&&p.call!=='Knee'){ const v=o.dw*sg; if(p.ret) credit(side,named,v); else { if(caught&&(k==='pass'||k==='td')){ credit(side,R[0],v*.45); credit(side,man,v*.55); } else credit(side,pass?R[0]:man,v*(pass&&v>0&&!p.sub?.6:1)); credit(1-side,DT,-v); } } return o; }
   /* HEAD TO HEAD is played over hours, on two phones: its story is read back from the drives themselves, only the ones this
      phone has already shown, and your own if it has just ended and is still on its way */
   function reread(){ const m=M(), P=m&&m.pvp; if(!P||!P.doc) return; const R=P.role, H=op(R), Q=QL(), sec=a=>a?Math.min(4*Q,(Math.min(4,a.q)-1)*Q+Q-Math.max(0,a.clock||0)):0, D=(P.doc.drives||[]).slice(0,P.idx).filter(d=>d&&d.plays&&d.after);
@@ -106,7 +112,7 @@ const STORY=(()=>{
     trim(); }
   /* your return, before it is booked: worth what it gained on a touchback or a fair catch */
   function returned(r,o){ const ko=o.kind==='ko', b=after({side:'me',yd:ko?25:o.at}), a=r.td?after({side:'me',end:true,next:{poss:'cpu',yd:25},add:6,pat:1}):after({side:'me',yd:clamp(r.yd||25,1,99)}), man=inFive(r.who,five());
-    const p=note({by:0,kind:r.td?'td':'ret',who:r.who?short(man?man.n:r.who):ME.name,what:(ko?'Kick return':'Punt return')+(r.td?' TD':''),yds:r.td?r.len:r.n||0,off:true,quiet:r.tb||(!r.td&&(r.n||0)<30)?1:0},b,a); filmFor(p,false); credit(0,man,p.dw); }
+    const p=note({by:0,kind:r.td?'td':'ret',who:r.who?short(man?man.n:r.who):ME.name,what:(ko?'Kick return':'Punt return')+(r.td?' TD':''),yds:r.td?r.len:r.n||0,off:true,quiet:r.tb||(!r.td&&(r.n||0)<30)?1:0},b,a); whose(p,man); filmFor(p,false); credit(0,man,p.dw); }
   function kicked(b,s0,dist){ const m=M(), good=m.score[0]>s0; note({by:0,kind:'fg',who:ME.name,what:good?'Field goal':'Missed field goal',yds:dist,off:true},b,after({side:'me',end:true,next:{poss:'cpu',yd:m.pk?m.pk.yd:25}})); }
 
   /* ── THE FILMS ── a play knows its film by name (fid). Kept: six for each side, the plays that moved the win chance most; every
@@ -177,7 +183,7 @@ const STORY=(()=>{
       const c=S.carrier||S.ret&&S.ret.R, k=c&&c.$!=null?c.$:null; if(k!=null&&X[k*3+1]>10){ let d=99; men.forEach((m,j)=>{ if(m&&j!==k&&m.side!==(men[k]||{}).side&&!m.down) d=Math.min(d,Math.hypot(X[j*3]-X[k*3],X[j*3+1]-X[k*3+1])/10); }); shaves.push([d,i]); } });
     const end=done!=null?done:fr.length-1, near=shaves.filter(s=>fr[s[1]].r<fr[end].r-700).sort((a,b)=>a[0]-b[0])[0], at=lost!=null?lost:move!=null?move:got!=null?got:near?near[1]:end; return {at,live:live||0,done:end}; }
   /* the film as a replay shows it: no more than five seconds before the moment, and off soon after the whistle */
-  function reel(F){ const m=moment(F), fr=F.fr, td=/>Touchdown</.test(F.res||''), stop=fr[m.done].r+(td?1700:1000); let k=fr.length-1; while(k>m.done&&fr[k].r>stop) k--;
+  function reel(F){ const m=moment(F), fr=F.fr, all=!(window.LAB&&LAB.scenes===0), td=/>Touchdown</.test(F.res||'')||all&&fr.some(f=>f.s&&f.s.flashT!=null), stop=fr[m.done].r+(td?(all?9000:1700):1000);   /* (12-30) a touchdown to the end of what he does about it: the film stops there by itself */ let k=fr.length-1; while(k>m.done&&fr[k].r>stop) k--;
     const T=[0]; for(let i=1;i<fr.length;i++){ const dr=fr[i].r-fr[i-1].r, dt=fr[i].t-fr[i-1].t; T.push(T[i-1]+(dt>0?Math.min(dt,dr):dr)/1000); }   /* the game's own seconds: a play that was slowed as it was lived is not slowed twice */
     let a=m.live; while(a<m.at&&T[m.at]-T[a]>5) a++; return {F:Object.assign({},F,{fr:fr.slice(0,k+1)}),T,at:m.at,from:a>m.live?a:Math.max(0,m.live-3)}; }
   function eyeFor(q){ const fr=q.F.fr, T=q.T, M0=T[q.at], still=calm(); let i=0, x=null, y=0, v=0, sp=1;
@@ -211,22 +217,27 @@ const STORY=(()=>{
      the clock ran out on it) is nobody's big play: no dot, and a row only when there is nothing better yet */
   const good=p=>p.kind==='fg'||(p.by?p.dw<0:p.dw>0);
   const dots=n=>told().filter(p=>good(p)&&(isBig(p)||Math.abs(p.dw)>=.05)).sort(bigger).slice(0,n).sort((a,b)=>a.n-b.n), top3=sel=>{ const L=told().sort((a,b)=>good(b)-good(a)||bigger(a,b)).slice(0,3); return sel&&!L.includes(sel)?[sel,...L.slice(0,2)]:L; };
-  function row(p,sel,plain){ const can=!plain&&canPlay(p), t=can?'button':'div'; return `<${t} class="sty-r${sel===p?' on':''}" data-n="${p.n}" style="--c:${two()[p.by]}"><span class="cr">${crest(p.by?CPU:ME)}</span><span class="w"><b>${esc(p.who)}</b><i>${esc(whatT(p))}</i></span><em class="${p.dw>=0?'up':'dn'}">${pcT(p.dw)}</em>${can?`<span class="pl">${PL}</span>`:''}</${t}>`; }
+  /* the picture on a play's row: his photo in his team's colour, a defense's logo (the set drawn for a dark ground: three of the others go under on it), the crest for everything else and where the photo does not come.
+     The line under a play watched from a drive's card keeps the crest: no faces between plays */
+  function face(p,plain){ const c=crest(p.by?CPU:ME), img=!FACEROW||plain&&!(WT&&WT.x.line)?'':p.df&&typeof nflImg==='function'?nflImg(p.df,'lg').replace(/\/i\/teamlogos\/nfl\/500\/(\w+)\.png/,'/combiner/i?img=/i/teamlogos/nfl/500-dark/$1.png&w=112&h=112'):p.id!=null&&typeof SHOT==='function'?`<img class="ph" src="${SHOT(p.id)}" alt="">`:''; return img?`<span class="cr sty-fc">${img.replace('<img ','<img onerror="this.parentNode.classList.add(\'no\')" ')}${c}</span>`:`<span class="cr${FACEROW?' sty-fc no':''}">${c}</span>`; }
+  function row(p,sel,plain){ const can=!plain&&canPlay(p), t=can?'button':'div'; return `<${t} class="sty-r${sel===p?' on':''}" data-n="${p.n}" style="--c:${two()[p.by]}">${face(p,plain)}<span class="w"><b>${esc(p.who)}</b><i>${esc(whatT(p))}</i></span><em class="${p.dw>=0?'up':'dn'}">${pcT(p.dw)}</em>${can?`<span class="pl">${PL}</span>`:''}</${t}>`; }
   const byN=e=>{ const x=e.target&&e.target.closest&&e.target.closest('[data-n]'); return x?G.plays.find(p=>p.n===+x.dataset.n):null; };
   /* the line score: the first team named is on top */
-  function board(first){ const m=M(), n=Math.max(4,m.otS||m.ot||G.qs.length>4?5:4), T=[[ME,0],[CPU,1]]; if(first===1) T.reverse(); const cell=(q,i)=>q<G.qs.length||(q===4&&G.qs[4])?(G.qs[q]||[0,0])[i]:'';
-    return `<div class="sty-qs" style="--n:${n}"><div class="h"><span></span>${Array.from({length:n},(_,q)=>`<i>${q===4?'OT':q+1}</i>`).join('')}<i></i></div>${T.map(([t,i])=>`<div><span class="tn"><u style="background:${two()[i]}"></u><b>${esc(t.name)}</b></span>${Array.from({length:n},(_,q)=>`<i>${cell(q,i)}</i>`).join('')}<i class="t">${m.score[i]}</i></div>`).join('')}</div>`; }
+  /* the first quarter that was played: a game of the second half only (M.half, Dynasty) starts at the third */
+  const q0=()=>M()&&M().half?2:0;
+  function board(first){ const m=M(), n=Math.max(4,m.otS||m.ot||G.qs.length>4?5:4), z=q0(), T=[[ME,0],[CPU,1]]; if(first===1) T.reverse(); const cell=(q,i)=>q<G.qs.length||(q===4&&G.qs[4])?(G.qs[q]||[0,0])[i]:'';
+    return `<div class="sty-qs" style="--n:${n-z}"><div class="h"><span></span>${Array.from({length:n},(_,q)=>`<i>${q===4?'OT':q+1}</i>`).slice(z).join('')}<i></i></div>${T.map(([t,i])=>`<div><span class="tn"><u style="background:${two()[i]}"></u><b>${esc(teamN(t))}</b></span>${Array.from({length:n},(_,q)=>`<i>${cell(q,i)}</i>`).slice(z).join('')}<i class="t">${m.score[i]}</i></div>`).join('')}</div>`; }
 
   /* THE GAME LINE: your win chance from the kickoff on, in your colour above the middle and theirs below it, a dot on each big
      play. o: {t1: how far the line may run, list: the plays with dots, sel, now: show the number it stands at, fresh: draw it on} */
   let uid=0;
-  function chart(el,o){ const w=el.clientWidth, h=el.clientHeight; if(!w||!h) return; const [ca,cb]=two(), Q=QL(), pts=G.pts.length?G.pts:[[0,.5]], L=32, Rg=o.now?50:16, T=13, B=o.slim?8:22, t1=Math.max(o.t1,1), X=t=>L+(w-L-Rg)*clamp(t/t1,0,1), Y=v=>T+(h-T-B)*(1-v), mid=Math.round(Y(.5)), id='sty'+(++uid), end=pts[pts.length-1], f=v=>v.toFixed(1);
+  function chart(el,o){ const w=el.clientWidth, h=el.clientHeight; if(!w||!h) return; const [ca,cb]=two(), Q=QL(), pts=G.pts.length?G.pts:[[0,.5]], L=32, Rg=o.now?50:16, T=13, B=o.slim?8:22, t1=Math.max(o.t1,1), z=q0(), T0=z*Q, X=t=>L+(w-L-Rg)*clamp((t-T0)/Math.max(1,t1-T0),0,1), Y=v=>T+(h-T-B)*(1-v), mid=Math.round(Y(.5)), id='sty'+(++uid), end=pts[pts.length-1], f=v=>v.toFixed(1);
     const d=pts.map(([t,v],i)=>(i?'L':'M')+f(X(t))+' '+f(Y(v))).join(''), area=d+`L${f(X(end[0]))} ${mid}L${f(X(pts[0][0]))} ${mid}Z`, nq=Math.max(1,Math.round(Math.min(t1,4*Q)/Q)), ot=t1>4*Q+1;
-    const qs=Array.from({length:nq+(ot?1:0)},(_,k)=>{ const a=X(k*Q), b=k===4?X(t1):X((k+1)*Q); return `${k?`<path class="ql" d="M${Math.round(a)}.5 ${T}V${h-B}"/>`:''}${o.slim?'':`<text class="qt" x="${f((a+b)/2)}" y="${h-7}">${k===4?'OT':k+1}</text>`}`; }).join('');
+    const qs=Array.from({length:nq+(ot?1:0)},(_,k)=>{ const a=X(k*Q), b=k===4?X(t1):X((k+1)*Q); return k<z?'':`${k>z?`<path class="ql" d="M${Math.round(a)}.5 ${T}V${h-B}"/>`:''}${o.slim?'':`<text class="qt" x="${f((a+b)/2)}" y="${h-7}">${k===4?'OT':k+1}</text>`}`; }).join('');
     const now=o.now?`<text class="now" x="${f(X(end[0])+9)}" y="${f(clamp(Y(end[1])+5,T+8,h-B))}" fill="${lit(end[1]>=.5?ca:cb)}">${Math.round((end[1]>=.5?end[1]:1-end[1])*100)}%</text>`:'';
     const dt=(o.list||[]).map(p=>{ const x=f(X(p.t)), y=f(Y(p.w)), on=p===o.sel; return `<g class="d${on?' on':''}">${on?`<circle cx="${x}" cy="${y}" r="10.5" class="rg"/>`:''}<circle cx="${x}" cy="${y}" r="${on?7:6}" fill="${p.by?cb:ca}"/></g>`; }).join('');
     el.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${o.fresh&&!calm()?' class="fr"':''}><defs><clipPath id="${id}a"><rect width="${w}" height="${mid}"/></clipPath><clipPath id="${id}b"><rect y="${mid}" width="${w}" height="${h-mid}"/></clipPath></defs>${qs}<path class="ml" d="M${L} ${mid}.5H${w-Rg}"/>
-      <path class="ar" d="${area}" fill="${ca}" clip-path="url(#${id}a)"/><path class="ar" d="${area}" fill="${cb}" clip-path="url(#${id}b)"/><path class="ln" pathLength="1" d="${d}" stroke="${ca}" clip-path="url(#${id}a)"/><path class="ln" pathLength="1" d="${d}" stroke="${cb}" clip-path="url(#${id}b)"/>${dt}${now}</svg><span class="ca">${crest(ME)}</span><span class="cb">${crest(CPU)}</span>`;
+      <path class="ar" d="${area}" fill="${ca}" clip-path="url(#${id}a)"/><path class="ar" d="${area}" fill="${cb}" clip-path="url(#${id}b)"/><path class="ln" pathLength="1" d="${d}" stroke="${ca}" clip-path="url(#${id}a)"/><path class="ln" pathLength="1" d="${d}" stroke="${cb}" clip-path="url(#${id}b)"/>${dt}${o.low?`<circle class="lw" cx="${f(X(o.low[0]))}" cy="${f(Y(o.low[1]))}" r="6"/>`:''}${now}</svg><span class="ca">${crest(ME)}</span><span class="cb">${crest(CPU)}</span>`;
     el._at=(o.list||[]).map(p=>[X(p.t),Y(p.w),p]); }
   /* the big play nearest the finger, within a thumb's width */
   function near(el,e){ const r=el.getBoundingClientRect(), x=(e.clientX-r.left)*(el.clientWidth/(r.width||1)), y=(e.clientY-r.top)*(el.clientHeight/(r.height||1)); let b=null, bd=34; (el._at||[]).forEach(([a,c,p])=>{ const d=Math.hypot(a-x,(c-y)*.7); if(d<bd){ bd=d; b=p; } }); return b; }
@@ -273,7 +284,7 @@ const STORY=(()=>{
   const place=()=>{ const h=GAME.S.home||{}, art=h.snow?'snow':h.event?'playoff':h.time||'day', t=h.k==='d'?CPU:ME; return typeof sceneImg==='function'?sceneImg(art,typeof teamCol==='function'?teamCol(t):(t.col||[])[0]||'',h.rain,h.snow&&art!=='snow'):''; };
 
   /* the two scores, big, each on a tile in its team's colour; lo: the second one lost */
-  const score=(T,lo)=>`<div class="sc">${T.map(([t,n,i],k)=>`<div class="${k&&lo?'l':''}" style="--c:${two()[i]}"><span class="cr">${crest(t)}</span><em>${n}</em></div>`).join('')}</div>`;
+  const score=(T,lo)=>`<div class="sc">${T.map(([t,n,i],k)=>`<div class="${k&&lo?'l':''}" style="--c:${two()[i]}"><span class="cr">${crest(t)}${t.yr?`<small>${t.yr}</small>`:''}</span><em>${n}</em></div>`).join('')}</div>`;
 
   /* (12-25) their drive stands still on its last picture when it ends a half or the game, and that is a film as well: while it was there no big play could be watched. It is over, so the field goes back */
   const theirsOff=()=>{ if(typeof REEL!=='undefined'&&REEL.on&&!(REEL._busy&&REEL._busy())) safe(()=>REEL.off()); };
@@ -292,15 +303,32 @@ const STORY=(()=>{
       g.classList.add('ban'); ['#ctrl','#drive'].forEach(k=>{ const n=$s(k); if(n) n.classList.add('lock'); }); if(typeof SND!=='undefined'){ const at=GAME.S.home&&GAME.S.home.k==='d'; SND.news(o,at,CPU&&CPU.name); SND.half(at?CPU&&CPU.name:ME&&ME.name); } return true;
     }catch(e){ console.error(e); if(el) el.remove(); g.classList.remove('ban'); G.turn=was; return false; } }
 
+  /* ── THE WAIT ── (12-30) the page where you wait for the other manager is the game so far: the quarters, the line and
+     its three biggest plays, over the bench (art2/wait.webp; without the picture, and in snow, where its green grass is wrong, the field). Read back from the record in hand, so nothing is asked for, and
+     the drive the other manager is playing is not in it. The score is on the board above and the way out in the bar below; nothing on it can be tapped,
+     for nothing plays while the other manager has the move. show: false takes it down */
+  function wait(show){ const m=M(), P=m&&m.pvp, fw=$s('#fw'), was=$s('.sty-wt'), n=P&&P.idx, id=n&&P.id+':'+n; if(was&&show&&was._id===id) return true; if(was) was.remove();
+    if(!show||!fw||!n||P.over||!P.doc||n<(P.doc.drives||[]).length) return false; let el=null;
+    try{ reread(); if(!G.plays.length) return false; const Q=QL(), end=lastPt()[0], t1=end>4*Q+1?end:Math.max(1,Math.ceil(end/Q-1e-3))*Q, adds=[0,1].every(i=>G.qs.reduce((s,q)=>s+q[i],0)===m.score[i]), rows=top3(null).filter(p=>!(Math.abs(p.dw)<.005)).map(p=>row(p,null,true)), snow=typeof GAME!=='undefined'&&!!((GAME.S||{}).home||{}).snow;   /* after a drive or two the third biggest can be nothing at all */
+      el=document.createElement('div'); el.className='sty-sh sty-wt'; el._id=id; el.innerHTML=`<div class="wb">${snow?'':`<img src="art2/wait.webp" alt="" onload="this.closest('.sty-wt').classList.add('pic')" onerror="this.remove()">`}</div>${adds?board(0):''}<div class="sty-ln ln"></div><div class="sty-rs"></div>`; fw.appendChild(el);
+      const ln=el.querySelector('.ln'), rs=el.querySelector('.sty-rs'), wb=el.querySelector('.wb'); let W=0, H=0;
+      /* as many of the three as there is room for under the line; again when the bar below takes a second line or the phone is turned. --top: where the picture hangs: the bench
+         on the panels' upper edge, or behind it with the helmets just under the name when there is no room for all of it (in the picture they begin at .621 of its width, the bench ends at .84) */
+      const fit=()=>{ const w=el.clientWidth, h=el.clientHeight; if(!el.isConnected||!w||!h||w===W&&h===H) return; const first=!W; W=w; H=h; rs.innerHTML=rows.join(''); const low=el.getBoundingClientRect().bottom-8; while(rs.children.length&&rs.getBoundingClientRect().bottom>low+1) rs.lastElementChild.remove(); wb.style.setProperty('--top',Math.round(Math.max(50-w*.621,wb.clientHeight-w*.84))+'px'); chart(ln,{t1,list:dots(7),sel:null,fresh:first}); };
+      fit(); if(typeof ResizeObserver==='function'){ const ro=new ResizeObserver(()=>{ if(el.isConnected) safe(fit); else ro.disconnect(); }); ro.observe(el); } return true;
+    }catch(e){ console.error(e); if(el) el.remove(); return false; } }
+
   /* ── THE FINAL SCREEN ── the winner first, the quarters, the whole line, and the player of the game: whoever added the most win
      chance, from either team. It takes the place of the result line and the two score tiles; everything under them is as it was. */
-  function final(o){ try{ const c=$s('#scr-final .champ'), m=M(); if(!c||!m) return; theirsOff(); const FF=!!o.FF; safe(pull); if(m.pvp) reread(); else tally(m.otS||m.ot?4:3);
-      const [a,b]=m.score, Q=QL(), first=o.dn?1:0, T=[[ME,a,0],[CPU,b,1]]; if(first) T.reverse(); const sum=i=>G.qs.reduce((s,q)=>s+q[i],0), adds=sum(0)===a&&sum(1)===b, has=G.plays.length>0&&(adds||!m.pvp); if(has&&!FF&&!o.EN) G.pts.push([Math.max(4*Q,lastPt()[0]),a>b?1:a<b?0:.5]);
+  /* A COMEBACK (12-29): you won a game in which your chance had been one in five or less. The lowest it ever was, and where on the line */
+  const lowest=()=>G.pts.reduce((m,p)=>!m||p[1]<m[1]?p:m,null), backFrom=()=>typeof window!=='undefined'&&window.LAB&&LAB.comeback!=null?+LAB.comeback:.2;
+  function final(o){ try{ G.cb=0; const c=$s('#scr-final .champ'), m=M(); if(!c||!m) return; theirsOff(); const FF=!!o.FF; safe(pull); if(m.pvp) reread(); else tally(m.otS||m.ot?4:3);
+      const [a,b]=m.score, Q=QL(), first=o.dn?1:0, T=[[ME,a,0],[CPU,b,1]]; if(first) T.reverse(); const sum=i=>G.qs.reduce((s,q)=>s+q[i],0), adds=sum(0)===a&&sum(1)===b, has=G.plays.length>0&&(adds||!m.pvp), lo=has&&!FF&&!o.EN&&o.up&&!(m.pvp&&m.pvp.spec)?lowest():null, low=lo&&lo[1]<=backFrom()?lo:null; if(low) G.cb=Math.max(1,Math.round(low[1]*100)); if(has&&!FF&&!o.EN) G.pts.push([Math.max(4*Q,lastPt()[0]),a>b?1:a<b?0:.5]);
       const t1=Math.max(4*Q,has?lastPt()[0]:0), L=dots(10); let sel=top3()[0]||null;
       ['.tag','h3','.fs'].forEach(k=>{ const n=c.querySelector(':scope>'+k); if(n) n.remove(); }); const box=document.createElement('div'); box.className='sty-fin';
-      box.innerHTML=`<div class="sty-hr" style="--cc:${o.col}">${place()}${o.EN?'<div class="tp"><small>Ended early</small></div>':''}<h3>${o.res}</h3>${score(T,o.up||o.dn)}</div>${has?(adds?board(first):'')+'<div class="sty-ln ln"></div><div class="sty-rs"></div>':''}<div class="sty-star"></div>`;
+      box.innerHTML=`<div class="sty-hr" style="--cc:${o.col}">${place()}${o.EN?'<div class="tp"><small>Ended early</small></div>':''}<h3>${o.res}</h3>${score(T,o.up||o.dn)}</div>${has?(adds?board(first):'')+(low?`<div class="sty-cb"><b>Comeback</b><i>${G.cb}%</i></div>`:'')+'<div class="sty-ln ln"></div><div class="sty-rs"></div>':''}<div class="sty-star"></div>`;
       c.insertBefore(box,c.firstChild?c.firstChild.nextSibling:null); if(typeof paintArt==='function') paintArt();
-      if(has){ const ln=box.querySelector('.ln'), rs=box.querySelector('.sty-rs'), line=(n,p,o2)=>chart(n,Object.assign({t1,list:p&&!L.includes(p)?[...L,p]:L,sel:p},o2)), paint=fr=>{ line(ln,sel,{fresh:fr}); rs.innerHTML=sel?row(sel,null):''; }; let y=0;
+      if(has){ const ln=box.querySelector('.ln'), rs=box.querySelector('.sty-rs'), line=(n,p,o2)=>chart(n,Object.assign({t1,list:p&&!L.includes(p)?[...L,p]:L,sel:p,low},o2)), paint=fr=>{ line(ln,sel,{fresh:fr}); rs.innerHTML=sel?row(sel,null):''; }; let y=0;
         const sf=$s('#scr-final'), sg=$s('#scr-game'), x={line:(n,p)=>line(n,p,{slim:true}),out:()=>{ y=c.scrollTop; sf.classList.remove('on'); sg.classList.add('on'); },back:()=>{ sg.classList.remove('on'); sf.classList.add('on'); paint(); c.scrollTop=y; }}, go=p=>{ if(!p) return; sel=p; paint(); if(canPlay(p)) watch(p,x); };
         paint(true); ln.addEventListener('click',e=>go(near(ln,e))); rs.addEventListener('click',e=>go(byN(e))); }
       if(m.pvp){ clearTimeout(stT); try{ localStorage.removeItem(KEY+m.pvp.id); }catch(e){} }
@@ -328,6 +356,13 @@ const STORY=(()=>{
     }catch(e){ console.error(e); clear(); if(W0===me){ W0=null; if(GAME.filmPlaying()) GAME.filmAbort(); GAME.restore(z); } return false; } }
 
   /* ── ITS LOOK ── all of it under sty-, put on the page once */
+  /* the faces on the rows (12-29), and a final on a short phone that shows its player of the game and his first numbers without a scroll: everything over him a little lower */
+  const FACES=`  .sty-r:has(.sty-fc){min-height:48px;padding-left:4px;box-shadow:none;} .sty-r .sty-fc{flex:none;position:relative;width:40px;height:40px;box-sizing:border-box;padding:3px;background:var(--c);clip-path:var(--notch2);} .sty-r .sty-fc::before{content:'';position:absolute;inset:3px;background:#2A303B;}
+  .sty-r .sty-fc img,.sty-r .sty-fc .ini{position:relative;display:none;} .sty-r .sty-fc .ph{display:block;width:34px;height:34px;object-fit:cover;object-position:50% 0;} .sty-r .sty-fc .lg{display:block;width:28px;height:28px;margin:3px;}
+  .sty-r .sty-fc.no .ph,.sty-r .sty-fc.no .lg{display:none;} .sty-r .sty-fc.no img:not(.ph):not(.lg),.sty-r .sty-fc.no .ini{display:block;margin:4px;}
+  @media (max-height:699px){ .sty-fin .sty-ln{height:116px;} .sty-fin:has(.sty-cb){gap:6px;} .sty-fin:has(.sty-cb) .sty-ln{height:96px;min-height:0;} .sty-fin:has(.sty-cb) .sty-hr{min-height:0;} .sty-fin:has(.sty-cb) .sc>div{height:66px;} .sty-fin .sty-qs{padding:3px 12px 4px;} .sty-fin .sty-qs>div{min-height:24px;}
+    .sty-fin .sty-hr{min-height:150px;} #scr-final .sty-fin h3{padding-top:15px;} .sty-fin .tp+h3{padding-top:0!important;} .sty-cb i{font-size:32px;} .sty-star>.tag{margin:4px 0 6px;} .sty-star .pg{grid-template-columns:minmax(0,148px) minmax(0,1fr);} }
+`;
   const CSS=`
   .clipw{display:flex;align-items:center;gap:6px;}
   .sty-rb,.sty-x{position:relative;width:36px;height:36px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--p2,#1D2128);color:var(--text);cursor:pointer;}
@@ -349,6 +384,7 @@ const STORY=(()=>{
   .sty-qs{display:grid;gap:1px;margin:0 12px;background:var(--p1);clip-path:var(--notch2);padding:5px 12px 6px;flex:none;} .sty-qs>div{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),25px) 40px;align-items:center;min-height:26px;}
   .sty-qs>div.h{min-height:16px;} .sty-qs i{font:600 14px/1 var(--sans);font-variant-numeric:tabular-nums;text-align:center;color:var(--text2);} .sty-qs .h i{font:600 10.5px/1 var(--sans);color:var(--text3);} .sty-qs i.t{font:800 17px/1 var(--sans);color:var(--text);text-align:right;}
   .sty-qs .tn{display:flex;align-items:center;gap:8px;min-width:0;} .sty-qs .tn u{flex:none;width:10px;height:10px;} .sty-qs .tn b{font:700 13px/1.1 var(--sans);min-width:0;text-align:left;max-height:29px;overflow:hidden;text-wrap:balance;}
+  .sty-cb{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 12px -2px;} .sty-cb b{font:800 18px/1 var(--sans);color:var(--text);} .sty-cb i{font:400 40px/1 var(--px);color:#F0CE26;} .sty-ln .lw{fill:#F0CE26;stroke:#0E1013;stroke-width:1.5;}
   /* the way on from a final stays under the thumb while the box score scrolls */
   #scr-final .champ .fin-go{position:sticky;bottom:-22px;z-index:4;align-self:stretch;display:flex;gap:8px;margin:4px -16px -22px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));background:#0E1013;box-shadow:0 -10px 18px rgba(0,0,0,.45);} #scr-final .champ .fin-go .btn{flex:1 1 0;min-width:0;min-height:52px;margin:0;padding:0 8px;align-self:auto;}
   /* the week's other games, as they stand: the visitors over the home side, whoever is behind a shade quieter */
@@ -378,11 +414,18 @@ const STORY=(()=>{
   .sty-star{text-align:left;} .sty-star:empty{display:none;} .sty-star>.tag{margin:8px 0 8px;} .sty-star .pg{display:grid;grid-template-columns:minmax(0,164px) minmax(0,1fr);gap:6px;} .sty-star .tc{height:100%;} .sty-star .nb{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:3px;}
   .sty-star .nb>div{background:var(--p1);padding:8px 10px;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;} .sty-star .nb b{font:800 21px/1 var(--sans);font-variant-numeric:tabular-nums;} .sty-star .nb i{font:600 11px/1.15 var(--sans);font-style:normal;color:var(--text2);} .sty-star .nb>div:last-child:nth-child(even){grid-column:1/-1;} .sty-star .nb .wc{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-content:center;} .sty-star .wc b{font:400 28px/1 var(--px);color:var(--green);} .sty-star .wc .cr{grid-row:1/3;align-self:center;} .sty-star .wc .cr img,.sty-star .wc .cr .ini{width:34px;height:34px;object-fit:contain;display:block;font:800 14px/34px var(--sans);text-align:center;}
   @media (prefers-reduced-motion:no-preference){ .fr .ln{stroke-dasharray:1;animation:styLn .9s .1s ease-out both;} .fr .ar{animation:styIn .5s .5s both;} .fr .d,.fr .now{animation:styIn .25s .85s both;} .sty-sh{animation:stySh .22s cubic-bezier(.2,.8,.3,1);} @keyframes styLn{from{stroke-dashoffset:1;}} @keyframes styIn{from{opacity:0;}} @keyframes stySh{from{transform:translateY(24px);}} }
-  @media (prefers-reduced-motion:no-preference){ .sty-rp>i{animation:styBar .18s ease-out both;} @keyframes styBar{from{transform:scaleY(0);}} .sty-rp>i:first-child{transform-origin:top;} .sty-rp>i:nth-child(2){transform-origin:bottom;} }
+${FACEROW?FACES:''}  @media (prefers-reduced-motion:no-preference){ .sty-rp>i{animation:styBar .18s ease-out both;} @keyframes styBar{from{transform:scaleY(0);}} .sty-rp>i:first-child{transform-origin:top;} .sty-rp>i:nth-child(2){transform-origin:bottom;} }
   `;
+
+  /* THE PICTURE THAT IS SHARED (12-30) has the same line and the same quarters on it: the points, where they begin and end, the two colours, and
+     the quarters in columns, your side on top, an overtime in a fifth. No quarters when they don't add up to the score (a head to head game from
+     before 12-17 lacks its extra points); the final page then leaves the line out with them, the picture keeps it and only gives it its end. */
+  function lineNow(){ const m=M(); if(!m||!G.plays.length||G.pts.length<2) return null; const Q=QL(), [a,b]=m.score, sum=i=>G.qs.reduce((s,q)=>s+q[i],0), adds=sum(0)===a&&sum(1)===b, k0=q0(), n=Math.max(4,m.otS||m.ot||G.qs.length>4?5:4), D=m.pvp&&m.pvp.doc||{}, L=lastPt(), pts=G.pts.map(p=>[p[0],p[1]]), t1=Math.max(4*Q,L[0]);
+    if(m.pvp&&!adds&&!D.ff&&!D.end) pts.push([t1,a>b?1:a<b?0:.5]);
+    return {pts,t0:k0*Q,t1,q:Q,cols:two(),qs:adds?Array.from({length:(D.ff||D.end?Math.max(k0+1,G.qs.length):n)-k0},(_,i)=>G.qs[i+k0]?G.qs[i+k0].slice():['','']):null}; }
 
   /* (12-24) the game so far without its films, for the season's save, and back again */
   const keepG=()=>JSON.parse(JSON.stringify({pts:G.pts,plays:G.plays.map(p=>Object.assign({},p,{fid:undefined})),qs:G.qs,credit:G.credit,n:G.n,ot:G.ot,di:G.di})), backG=o=>{ if(!o) return; Object.assign(G,JSON.parse(JSON.stringify(o))); G.drv=M().drv; };
 
-  return { hook, keep:keepG, back:backG, ot, big:bigGame, film, btn, again, rest, half, final, field, tapDrive, runout, get game(){ return G; }, _t:{after,otW,note,mine,auto,trim,pull,flush,tally,two,short,manIn,inFive,filmOf,canPlay,free,moment,reel,roll,reread,watch,chart,dots,top3,stash,unstash,drop} };
+  return { hook, keep:keepG, back:backG, ot, big:bigGame, film, btn, again, rest, half, wait, final, field, tapDrive, runout, get game(){ return G; }, get comeback(){ return G.cb||0; }, get line(){ return safe(lineNow)||null; }, _t:{after,otW,note,mine,auto,trim,pull,flush,tally,two,short,face,manIn,inFive,filmOf,canPlay,free,moment,reel,roll,reread,watch,chart,dots,top3,stash,unstash,drop} };
 })();

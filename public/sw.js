@@ -7,7 +7,7 @@
 // TEAM LOGOS (/api/espn?type=logo): cache-first, from a cache that survives
 // a version bump, refreshed behind the scenes once a week.
 // LIVE DATA (the rest of /api/*) and cross-origin: straight to the network.
-const CACHE = 'gfl-v1162';
+const CACHE = 'gfl-v1163';
 // The archive lives in its own cache, deliberately NOT carrying the version.
 // Every bump of CACHE wipes every other cache on activate, and the shell is
 // bumped on every user-facing change — so a season file that has not altered
@@ -176,8 +176,13 @@ self.addEventListener('fetch', (e) => {
   // comes down in full, exactly as before.
   const bustable = /\.(?:html|js|css|webmanifest|json)$/.test(url.pathname)
     || url.pathname === '/' || request.mode === 'navigate';
+  /* A SCRIPT ASKED FOR BY WHAT IS IN IT (?v=, the Seasons page's) never changes under
+     that name. The copy kept is the right one; asking again would hand a page out of
+     the cache the next version's file, and it would run half old and half new. */
+  const named = url.searchParams.has('v') && url.pathname.endsWith('.js');
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    if (named) { const kept = await cache.match(request); if (kept) return kept; }
     const net = (async () => {
       let res;
       if (bustable) {
@@ -191,7 +196,7 @@ self.addEventListener('fetch', (e) => {
     })();
     const cached = await cache.match(request);
     if (!cached) {
-      try { return await net; } catch (err) { return cache.match('/'); }
+      try { return await net; } catch (err) { return (named && await cache.match(request, { ignoreSearch: true })) || cache.match('/'); }   /* a script that can't be had: the same file's older copy, not a page */
     }
     const settled = await Promise.race([
       net.catch(() => null),

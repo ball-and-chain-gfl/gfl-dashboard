@@ -34,8 +34,27 @@ function dressFor(home,away){ let h=kitFor(home[0],home[1],false), a=kitFor(away
    The dashboard hands every team's saved kit in with the league list (its fifth field): {p,q} the team's two colours, and
    home and away uniforms of {helmet,jersey,pants,trim}. A team with one wears it in every game, whoever is watching; a team
    without dresses from its logo as before. */
+/* (12-30) twelve of them made an address of over 13,000 characters, more than a server has to take, so the dashboard writes a kit of six colours short (kitArg in public/app.js): ~, a stripe or none at home and away, then six digits a colour: the team's two, and helmet, jersey,
+   pants, arms, socks, shoes and stripe at home and away. As JSON it is read as before */
+const kitIn=k=>{ if(typeof k!=='string') return k; if(k[0]!=='~') return JSON.parse(k); if(!/^~[01]{2}([0-9a-f]{6}){16}$/i.test(k)) return null; const c=i=>'#'+k.slice(3+i*6,9+i*6), u=(i,s)=>({stripeOn:s==='1',helmet:c(i),jersey:c(i+1),pants:c(i+2),arms:c(i+3),socks:c(i+4),shoes:c(i+5),stripe:c(i+6)}); return {p:c(0),q:c(1),home:u(2,k[1]),away:u(9,k[2])}; };
 const KIT_CUSTOM=(()=>{ const o={}; try{ const L=JSON.parse(new URLSearchParams(location.search).get('league')||'null');
-  (Array.isArray(L)?L:[]).forEach(e=>{ if(e&&e[4]) try{ o[String(e[0])]=typeof e[4]==='string'?JSON.parse(e[4]):e[4]; }catch(x){} }); }catch(e){} return o; })();
+  (Array.isArray(L)?L:[]).forEach(e=>{ if(e&&e[4]) try{ o[String(e[0])]=kitIn(e[4]); }catch(x){} }); }catch(e){} return o; })();
+/* WHAT ELSE A MANAGER PICKED IN THE LOCKER ROOM (12-30), the league list's sixth field: {stad:'brick',cel:{u,d,l,r,h}}. stad: the kind of stadium his home games are in, for everybody who plays or watches there. It is a look and nothing else.
+   cel: what his scorer does for a swipe up, down, left or right (as seen on the phone) and for a hold; a command without one does what it always did. An older {s} was one pick for both sides (celFor). LAB.stad and LAB.cel (the play lab) go before both */
+const STADS=['bowl','canopy','brick','skyline','town'];
+const CLUB=(()=>{ const o={}; try{ const L=JSON.parse(new URLSearchParams(location.search).get('league')||'null');
+  (Array.isArray(L)?L:[]).forEach(e=>{ if(e&&e[5]) try{ const c=typeof e[5]==='string'?JSON.parse(e[5]):e[5]; if(c&&typeof c==='object') o[String(e[0])]=c; }catch(x){} }); }catch(e){} return o; })();
+function stadOf(tid){ const l=typeof window!=='undefined'&&window.LAB&&window.LAB.stad, c=tid==null?null:CLUB[String(tid)]; return STADS.includes(l)?l:c&&STADS.includes(c.stad)?c.stad:'bowl'; }
+function celOf(tid){ const l=typeof window!=='undefined'&&window.LAB&&window.LAB.cel, c=tid==null?null:CLUB[String(tid)]; return l&&typeof l==='object'?l:c&&c.cel&&typeof c.cel==='object'?c.cel:{}; }
+/* THE CELEBRATIONS A COMMAND CAN HAVE (12-30, the owner: "let the player assign different celebration to the different commands"), the only list there is of them: the locker room of the dashboard (kitSprites in public/app.js) reads it from here,
+   the scorer (section 9 of v6-party.js) and the How to play page too. [name in cel, what it is called, the side it is seen from, its drawing]. 'dance' is any of the seven dances, another one each time. Not in it: the pylon dive (he is over the line
+   already) and the lift (it takes a lineman beside him): those come by themselves only */
+const CELES=[['tDunk','Dunk','back','tDunk'],['tWall','The Wall','back','tWall'],['tKnees','Knee Slide','qfront','tKnees'],['tRow','The Row','side','tRow'],['spike','Spike','qfront','jSpike'],['griddy','Griddy','qfront','griddy'],['highFive','High Five','side','highFive'],
+  ['tShow','Strut','front','tShow'],['celebrate','Fists Up','front','jCheer'],['sky','To the Sky','front','jSky'],['bow','Take a Bow','side','jBow'],['spinFlex','Spin and Flex','front','spinFlex'],['bowArrow','Bow and Arrow','side','bowArrow'],['mgun','Blaster','front','mgun'],
+  ['sprinkler','Sprinkler','front','sprinkler'],['scuba','Scuba','qfront','scuba'],['tHammy','Fake Limp','qfront','tHammy'],['fFeed','Feed Me','front','fFeed'],['jDance','Side to Side','front','jDance'],['tQuiet','Set It Down','qfront','tSet'],['dance','Any Dance','front','griddy']],
+  CELD={u:'tWall',d:'tKnees',l:'dance',r:'dance',h:'tRow'}, STADN={bowl:'Bowl',canopy:'Canopy',brick:'Old Brick',skyline:'Skyline',town:'Hometown'};
+/* what team tid has on command w (u, d, l, r, h): what he picked, or what it always was; and its name. (12-31, the owner: "swipe sideways should be split into swipe right and swipe left options for the celebrations") What he had picked for sideways (s) counts for a side with no pick of its own */
+const celFor=(tid,w)=>{ const o=celOf(tid); return [o[w],w==='l'||w==='r'?o.s:null].find(k=>CELES.some(c=>c[0]===k))||CELD[w]; }, celName=k=>(CELES.find(c=>c[0]===k)||['',''])[1];
 const isHexC=c=>/^#[0-9a-f]{6}$/i.test(String(c||''));
 const isUni=u=>!!u&&['helmet','jersey','pants'].every(k=>isHexC(u[k]))&&(isHexC(u.arms)||isHexC(u.trim));
 /* HOME DARK, AWAY LIGHT (user 12-03): a home jersey no lighter than JERSEY_HOME_MAX, an away one no darker than JERSEY_AWAY_MIN,
@@ -48,6 +67,12 @@ function kitCols(tid){ const k=kitOf(tid); return k&&isHexC(k.p)&&isHexC(k.q)?[k
 function uniKit(u,look){ const ar=isHexC(u.arms)?u.arms:u.trim, so=isHexC(u.socks)?u.socks:u.jersey, sh=isHexC(u.shoes)?u.shoes:'#0f0f12', j=jerseyFit(u.jersey,look);
   const st=!!u.stripeOn&&isHexC(u.stripe);
   return {look,jersey:tri(j),pants:tri(u.pants),helmet:tri(u.helmet),stripe:st?u.stripe:u.helmet,plain:st?0:1,acc:ar,pstripe:ar,sock:tri(so),band:'#f4f6f8',glove:[mixC(ar,'#000000',.3),ar],mask:'#c9ced5',num:ar,shoe:[sh,mixC(sh,'#ffffff',.28)]}; }
+/* AN NFL TEAM'S OWN HELMET AND PANTS (12-30, NFLK in v6-dyn.js), laid over the kit its two colours gave it. n: helmet, stripe or 0, mask, then pants and their stripe with a coloured jersey and with a white one. Jersey, socks and numbers stay.
+   The stand, the flags, the win bar and the paint on the grass look for the team's colour in this same kit, and take six digits and nothing after them: a colour that is new here has a blank behind it, which no painter minds (canvas, slices, parseInt over all
+   of it) and those leave out, so all of them keep the colours the team had. trim is what they had from the pants */
+function nflKit(k,n){ const w=k.look==='away', was=k.pants[1], P=n[w?5:3], near=(a,b,d)=>distC(a,b)<(d||30), own=(c,o)=>{ if(near(c,o)) return tri(o); const t=tri(c); t[1]+=' '; return t; }, st=n[1]&&!near(n[1],k.stripe)?n[1]+' ':k.stripe;
+  const grey=hx(n[0]), silver=Math.max(...grey)-Math.min(...grey)<40&&lumC(n[0])>.5&&near(n[0],k.stripe,75);   /* a silver helmet of a team whose second colour is silver: one colour, and it may be seen */
+  return Object.assign({},k,{helmet:silver?tri(k.stripe):own(n[0],k.helmet[1]),stripe:st,plain:n[1]?0:1,mask:near(n[2],n[0])&&lumC(n[2])<.6?mixC(n[2],'#ffffff',.3):n[2],pants:own(P,was),pstripe:n[w?6:4],num:!w&&!near(P,was)&&st===was?k.num+' ':k.num,trim:tri(was)}); }
 /* the two sides for a game, by team id: chosen colours over the logo's, chosen uniforms over the made ones */
 function dressTeams(home,away,hTid,aTid){ const hc=kitCols(hTid)||home, ac=kitCols(aTid)||away; let [h,a]=dressFor(hc,ac);
   const kh=kitOf(hTid), ka=kitOf(aTid); if(kh&&isUni(kh.home)) h=uniKit(kh.home,'home'); if(ka&&isUni(ka.away)) a=uniKit(ka.away,'away'); return [h,a]; }
@@ -261,8 +286,8 @@ function project(P,g,tilt){
    his sideways spread (his right side, the near one, toward the camera); the turn shortens forward and sideways alike, and
    the camera's tilt lifts what is further up the field. The two left-hand turns are these two mirrored. */
 const Q45=Math.SQRT1_2, LATQ={leg:[6,7,7.5,7.5],arm:[15,17,14]};
-const VIEW_OF={up:'back',upL:'back',down:'front',upRight:'qback',upLeft:'qback',downRight:'qfront',downLeft:'qfront'};
-const viewOf=f=>VIEW_OF[f]||'side', mirrored=f=>f==='left'||f==='upL'||f==='upLeft'||f==='downLeft';
+const VIEW_OF={up:'back',upL:'back',down:'front',downL:'front',upRight:'qback',upLeft:'qback',downRight:'qfront',downLeft:'qfront'};
+const viewOf=f=>VIEW_OF[f]||'side', mirrored=f=>f==='left'||f==='upL'||f==='downL'||f==='upLeft'||f==='downLeft';
 function turn45(P,g){ /* g 1: facing up the field and right; -1: down the field and right */
   const at=(p,l)=>[Q45*(p[0]-g*l),p[1]-Q45*(g*p[0]+l)*DK];
   const legs=P.legs.map((L,i)=>L.map((p,j)=>at(p,(i?1:-1)*LATQ.leg[j]))), arms=P.arms.map((A,i)=>A.map((p,j)=>at(p,(i?1:-1)*LATQ.arm[j])));
@@ -684,6 +709,8 @@ const SCENES={
       [.34,12,1.5,-.3,-1.4,-1.4,-2,2.3,2.2,2.2,2.1,-1,0,0,0,0,0,0,0],
       [.66,9,1.55,-.4,-1.6,-1.5,-2.1,2.3,2.1,2.2,2,-2,0,0,0,0,0,0,0]]}},
 };
+/* (12-29) slung down: drawn in v6-moves.js. This is where it leaves the two of them (the passer on the very spot), and what an old picture of it would be */
+SCENES.sling={...SCENES.wrap,B:{...SCENES.wrap.B,k:SCENES.wrap.B.k.map(k=>k.map((v,i)=>i===11?0:v))}};
 const ease=x=>x*x*(3-2*x);
 function sceneAt(kfs,t){ let i=0; while(i<kfs.length-2&&t>=kfs[i+1][0]) i++; const a=kfs[i], b=kfs[Math.min(kfs.length-1,i+1)];
   const k=b[0]>a[0]?ease(clamp01((t-a[0])/(b[0]-a[0]))):0; return a.map((v,j)=>j===0?t:v+(b[j]-v)*k); }

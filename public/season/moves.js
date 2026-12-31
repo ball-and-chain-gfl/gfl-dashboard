@@ -106,10 +106,10 @@ function picOf(key,F,view){ let e=PICS.get(key); if(e) return e;
   const T=trunk({l:F.lean,r:F.roll,w:F.tw,h:-F.hip[1]}); pts.push(pj(T.sR),pj(T.sL),pj(T.T(-4,9,0)),pj(T.T(4.6,9,0)));
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const p of pts){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); y0=Math.min(y0,p[1]); y1=Math.max(y1,p[1]); }
   const X=Math.ceil(7-x0), Y=Math.ceil(7-y0), size={X,Y,W:X+Math.ceil(x1+7),H:Y+Math.ceil(y1+6)};
-  e={pic:B3.drawView(F,view,{size}),x0,x1,y0,y1,X,Y,W:size.W,H:size.H}; PICS.set(key,e); return e; }
+  e=W.sameDrawing?W.sameDrawing(F,view,{m:1},()=>({pic:B3.drawView(F,view,{size}),x0,x1,y0,y1,X,Y,W:size.W,H:size.H,key})):{pic:B3.drawView(F,view,{size}),x0,x1,y0,y1,X,Y,W:size.W,H:size.H,key}; PICS.set(key,e); return e; }   /* (12-30) the size comes from the body and the view, so the same body the same way is the same picture (v6-painted.js); key: the name it was first made under, its colouring goes by that */
 function imgOf(key,e,k,si){ const c=KIT[k], kk=c||PICS; let by=IMGS.get(kk);
   if(!by){ shelf(IMGS,300); by=new Map(); IMGS.set(kk,by); }
-  const ik=key+'|'+si; let im=by.get(ik); if(!im){ im=P.color(e.pic,c,SKIN[si]); by.set(ik,im); if(by.size>KEEP) by.delete(by.keys().next().value); } else if(by.size>KEEP*.75){ by.delete(ik); by.set(ik,im); } return im; }   /* (12-27) full: the one nobody has looked at for longest goes. It used to be all of them, in the middle of a play */
+  const ik=(e.key||key)+'|'+si; let im=by.get(ik); if(!im){ im=P.color(e.pic,c,SKIN[si]); by.set(ik,im); if(by.size>KEEP) by.delete(by.keys().next().value); } else if(by.size>KEEP*.75){ by.delete(ik); by.set(ik,im); } return im; }   /* (12-27) full: the one nobody has looked at for longest goes. It used to be all of them, in the middle of a play */
 const flushOld=W.paintedFlush; W.paintedFlush=()=>{ if(flushOld) flushOld(); IMGS.clear(); };
 
 const VAR={};
@@ -120,7 +120,7 @@ const smooth=(t,a,b)=>ez(cl((t-a)/Math.max(1e-6,b-a),0,1));
 /* where the engine's own scene (its name, its way) leaves the runner, in sprite px on the screen */
 function engEnd(kind,sdir,role){ const sc=SCENES[kind], v=sdir==='up'||sdir==='down', ds=sceneDir(sdir), e=sceneAt(sc[role].k,sc.len)[11]; return v?[role==='A'?(sc.wide||9):0,-ds*e*DK]:[ds*e,0]; }
 /* a man's spot on the screen at a moment, from the scene's own spot, before the last correction */
-function spot(V,E,r,t){ const fl=E.fl?1:0, d=E.dr!=null?E.dr:fl?(4-E.d8+8)%8:E.d8, sl=V.flat?0:slantOf(d)*smooth(t,V.turn?V.turn[0]:.12,V.turn?V.turn[1]:.5), [x,z]=V.fr.pos(r)(t);
+function spot(V,E,r,t){ const fl=E.fl?1:0, d=E.dr!=null?E.dr:fl?(4-E.d8+8)%8:E.d8, sl=V.flat?0:slantOf(d)*smooth(t,V.turn?V.turn[0]:.12,V.turn?V.turn[1]:.5), [x,z]=V.still?[0,0]:V.fr.pos(r)(t);
   let ox=0, oz=0; if(r==='A'&&E.ox!=null){ const k=1-cl(t/(V.ease||.17),0,1); ox=E.ox*k*k; oz=E.oz*k*k; }
   else if(r==='C'&&E.cx!=null){ const k=1-cl(t/.3,0,1); ox=E.cx*k*k; oz=E.cz*k*k; }
   const th=(d+sl)*Q8, c=Math.cos(th), s=Math.sin(th), X=x+ox, Z=z+oz; return {sx:(X*c-Z*s)*(fl?-1:1),sy:(X*s+Z*c)*DK,d,sl,fl}; }
@@ -138,16 +138,17 @@ let EASY=null, EMAN=null; W.paintEasy=on=>{ EASY=on?0:null; };
 const turnAt=(V,E,i,u)=>{ const d=E.dr!=null?E.dr:E.fl?(4-E.d8+8)%8:E.d8; return turnIdx({d,sl:V.flat?0:slantOf(d)*smooth(V.fr.frames[i].t+.0005,V.turn?V.turn[0]:.12,V.turn?V.turn[1]:.5)},u); };
 const nameOf=(V,r,i,a,nb)=>V.name+'|'+r+'|'+i+'|'+a.n+'|'+Math.round(a.res*50)+(nb?'|n':'');
 function bodyOf(key,q,a,nb){ const [view,m]=RING[a.n]; let F=q.f; if(Math.abs(a.res)>.04&&view!=='side') F={...F,yaw:a.res}; if(nb) F={...F,ball:undefined}; if(m<0) F=mir(F); return picOf(key,F,view); }
-function drawVar(ctx,V,E,t,x,y,s,who,noBall){ build(V); const i=V.fr.at(Math.min(t,V.len)), fr=V.fr.frames[i], co=corr(V,E,t), it=[];
+function drawVar(ctx,V,E,t,x,y,s,who,noBall,big){ build(V); const i=V.fr.at(Math.min(t,V.len)), fr=V.fr.frames[i], co=corr(V,E,t), it=[];
   for(const r of V.fr.roles){ if(!who[r]) continue; const g=spot(V,E,r,t), q=fr[r], a=turnAt(V,E,i,q.u), [view,m]=RING[a.n], nb=q.f.ball&&noBall, key=nameOf(V,r,i,a,nb), im=EMAN&&IMGS.get(KIT[who[r].k]);
-    if(EMAN&&EASY>=3&&!(PICS.has(key)&&im&&im.has(key+'|'+who[r].si))){ const w=EMAN.kp; if(!w||w.k!==who[r].k) return 'wait'; it.push({...w,bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s}); continue; }
+    if(EMAN&&EASY>=3&&!(PICS.has(key)&&im&&im.has(PICS.get(key).key+'|'+who[r].si))){ const w=EMAN.kp; if(!w||w.k!==who[r].k) return 'wait'; it.push({...w,bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s}); continue; }
     const t0=EMAN?performance.now():0; const e=PICS.get(key)||bodyOf(key,q,a,nb);
     it.push({r,e,key,mx:m*(g.fl?-1:1),bx:x+(g.sx+co[0])*s,gy:y+(g.sy+co[1])*s,h:q.h,view,k:who[r].k,si:who[r].si}); if(EMAN){ EMAN.kp=it[it.length-1]; imgOf(key,e,who[r].k,who[r].si); EASY+=performance.now()-t0; } }
   { let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const {e,mx,bx,gy} of it){ const a=bx+Math.min(mx*e.x0,mx*e.x1)*s, b=bx+Math.max(mx*e.x0,mx*e.x1)*s; x0=Math.min(x0,a); x1=Math.max(x1,b); y0=Math.min(y0,gy+e.y0*s); y1=Math.max(y1,gy+e.y1*s); } W.drawScene.box=it.length?{x0:x0-4*s,x1:x1+4*s,y0:y0-5*s,y1}:null; }
   /* who is in front: on their feet the man nearer to us; in the pile, whoever the scene lays on top */
   const top=V.top?V.top.filter(q=>t>=q[0]).pop():null, rank={}; (top?top[1]:'BCA').split('').forEach((r,j)=>rank[r]=j);
   const near=!top||!top[2]; it.sort((a,b)=>near&&Math.abs(a.gy-b.gy)>2.4*s?a.gy-b.gy:rank[a.r]-rank[b.r]);
-  /* the shadows go under both of them */
+  /* the shadows go under both of them; (12-30) first the large ones of the light (big: a scene; a man alone has had his from the engine) */
+  if(big&&typeof GAME!=='undefined'&&GAME&&GAME.ground&&GAME.ground.under) for(const {bx,gy,h} of it) GAME.ground.under(ctx,bx,gy,h,s);
   for(const {e,mx,bx,gy,h,view} of it){ const lo=Math.min(mx*e.x0,mx*e.x1)*s, hi=Math.max(mx*e.x0,mx*e.x1)*s, low=h<9; ctx.fillStyle='rgba(0,0,0,.4)';
     if(low&&view!=='side'){ ctx.globalAlpha=.6; ctx.beginPath(); ctx.ellipse(bx+(lo+hi)/2,gy+(e.y0+e.y1)/2*s+3*s,(hi-lo)*.4+s,Math.max(2*s,(e.y1-e.y0)*.3*s),0,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
     else { const w=low?1:.72, c=(lo+hi)/2, hw=(hi-lo)/2*w+2*s; ctx.fillRect(Math.round(bx+c-hw),Math.round(gy-s),Math.round(hw*2),Math.round(2*s)); } }
@@ -155,7 +156,7 @@ function drawVar(ctx,V,E,t,x,y,s,who,noBall){ build(V); const i=V.fr.at(Math.min
   return null; }
 const sceneOld=W.drawScene;
 W.drawScene=function(ctx,kind,t,x,y,dir,s,who){ const E=who&&who.sc, V=E&&E.v&&VAR[E.v]; if(!V||!M.on) return sceneOld(ctx,kind,t,x,y,dir,s,who);
-  return drawVar(ctx,V,E,t,x,y,s,{B:who.B,A:who.A,C:who.C},who.nb); };
+  return drawVar(ctx,V,E,t,x,y,s,{B:who.B,A:who.A,C:who.C},who.nb,1); };
 
 /* ═══ THE TACKLES ═══
    B is the man with the ball, A the tackler, C a second one. x runs the way the scene goes. */
@@ -340,6 +341,29 @@ def('sackLegs',{len:1.12,top:[[0,'BA'],[.5,'BA',1]],
     {t:.54,x:-3.4,z:.6,h:4,l:1.52,L:[-15.6,1.2,-3],R:[-15.4,1.6,3],a:{at:'kR',o:[.6,-.6,1.6]},b:{at:'kL',o:[.6,-.6,-1.6]},hd:[.4,-1]},
     {t:1.12,x:-3,z:.6,h:3.8,l:1.52,L:[-16,1,-3],R:[-15.8,1,3],a:{at:'kR',o:[.6,-.6,1.6]},b:{at:'kL',o:[.6,-.6,-1.6]},hd:[.5,-1.2]}]}});
 
+/* (12-29) SLUNG DOWN: the rusher gets a hand on his shoulder and a fist in the jersey at his waist, digs in as he goes by, swings him right round him and lets go. The passer comes off his feet, level with the grass but never over himself, and lands on his hip and shoulder with the ball held in; the other man has gone a step past and stands */
+def('sling',{len:1.12,flat:1,
+  B:{ball:1,k:[QB0(),
+    {t:.1,x:.4,z:0,h:17,l:-.04,w:1.6,u:0,R:'p',L:'p',b:'cover',hd:[-.5,.5]},
+    {t:.2,x:-2,z:-.4,h:16.4,l:-.2,w:-1.4,u:.4,R:['p',1.6],L:'p',b:'cover',hd:[.4,.6]},
+    {t:.27,x:-3,z:-.2,h:16.2,l:-.26,r:.04,w:-1.6,u:.6,R:[1.4,1.6,3.2],L:'p',b:'cover',hd:[.6,.6]},
+    {t:.36,x:-4.4,z:.8,h:15.8,l:-.46,r:.1,w:-1,u:1.6,R:[6.4,1.4,3.6],L:[5,2.2,-3],b:'cover',hd:[.7,.7]},
+    {t:.46,x:-5,z:1.6,h:15,l:-.86,r:.14,w:0,u:2.5,R:[10.6,4.4,3.4],L:[9,3.6,-3],b:'cover',hd:[.6,.8]},
+    {t:.6,x:-6,z:.8,h:12.8,l:-1.36,r:.18,u:3.5,R:[13.6,12.4,3.2],L:[14.4,10.4,-3],b:'cover',hd:[.4,.8]},
+    {t:.72,hit:1,x:-9.4,z:1,h:4.8,l:-1.42,r:.4,u:3.8,R:[11.6,8.4,3.6],L:[13.4,5.4,-2.6],b:'cover',hd:[-.2,.8]},
+    {t:.84,x:-12.6,z:1.4,h:3.9,l:-1.5,r:.5,u:3.9,R:[12.4,5.4,4],L:[14.6,2.6,-2.4],b:'cover',hd:[-.4,.2]},
+    {t:1.12,x:-13.4,z:1.4,h:3.6,l:-1.5,r:.5,u:3.9,R:[10.6,3.4,4.4],L:[15.4,1.1,-2.4],b:'cover',hd:[-.3,.1]}]},
+  A:{k:[CLOSE({x:-14,z:-1,h:15.4,l:.5,a:[6.4,1,-1],b:[6.2,3,1]}),
+    {t:.1,x:-8.6,z:-1.8,h:14.8,l:.42,u:0,L:'p',R:[4.6,1.4,3],a:{on:[-1.6,10,3.4]},b:{on:[-.6,3.4,-4.6]},hd:[.2,.1]},
+    {t:.2,x:-8.4,z:-5,h:12.4,l:.16,u:.5,L:[5.4,1,-3.4],R:'p',a:{on:[-1.8,10,3]},b:{on:[-.4,3.4,-4.8]},hd:[.2,.1]},
+    {t:.27,x:-8.2,z:-6.6,h:12.2,l:.06,u:.9,L:'p',R:'p',a:{on:[-1.8,10,2.6]},b:{on:[-.4,3.4,-4.8]},hd:[.2,.1]},
+    {t:.36,x:-6,z:-9.4,h:12.6,l:-.04,w:-1.4,u:1.7,L:['p',2],R:[4.4,1,4.6],a:{on:[-1.8,10,2]},b:{on:[-.4,3.4,-4.8]}},
+    {t:.46,x:-.4,z:-10.4,h:13.2,l:0,w:-1.8,u:2.6,L:[2,1.2,-5],R:'p',a:{on:[-1.8,10,1.4]},b:{on:[-.4,3.6,-4.8]}},
+    {t:.6,x:7.4,z:-7,h:14,l:.3,w:-3.4,u:3.4,L:'p',R:[5.4,1.4,4],a:[10.6,.6,-3],b:[9.4,2.4,1],hd:[.4,0]},
+    {t:.74,x:11.4,z:-4.4,h:15.2,l:.34,w:-4,u:3.6,L:[4.6,2,-4],R:'p',a:[6.4,5,-6.4],b:[4.4,6.6,-2]},
+    {t:.92,x:13.4,z:-3.4,h:16.6,l:.16,w:-1,u:3.7,L:[2.4,1,-3.6],R:'p',a:[2.4,8,1],b:[1.8,8.2,-2.4],hd:[.4,.4]},
+    {t:1.12,x:13.4,z:-3.4,h:17,l:.12,w:0,u:3.7,L:'p',R:'p',a:[1.8,8.4,2.4],b:[1.6,8.4,-2.6],hd:[.5,.6]}]}});
+
 /* ═══ THE TRUCKS ═══ (the runner is off again the moment they end) */
 const RUNON=o=>({h:17.2,l:.36,r:0,w:-1.2,u:0,b:[-3.6,6.6,-2.6],...o});
 /* the pads meet and both men stop dead; then the bigger one wins, and the other goes over backward */
@@ -498,6 +522,105 @@ loop('set',.6,[{t:0,x:0,z:0,u:0,h:13.6,l:.3,r:0,w:0,R:[2.4,1,4.6],L:[-3.4,1,-4.4
   {t:.3,h:13.6,l:.3,R:[-.4,1,4.8],L:'p',a:[5.4,1.6,-1.4],b:[5.2,.8,1.4]},
   {t:.45,h:14,l:.26,R:'p',L:[-1.6,2.4,-4.8],a:[5.2,1.4,-1.2],b:[5,.6,1.2]}]);
 
+/* ═══ SHORT PIECES OF ONE MAN ═══ (12-29) the handoff and the fake, the sideline, the hand on the grass, the men who come late to a pile.
+   The game writes on the man what is shown: xk its name, xt0 since when, xd the way he faces in it (eighths), xf in a mirror. Nothing here moves anybody: he is drawn where the game has him (still), and
+   his feet go back under him at about the pace he has. Whatever else happens to him (a scene, a tackle, a tap) comes first, and where the pictures are not there yet he is drawn as ever.
+   ways: the ways it is made for, unmirrored. legs: pose after pose over his ten running legs, as the catches are. hold: the last picture stands until the game says otherwise */
+const RUNL=W.RUN3?W.RUN3.run():null, xSets={}, xone=(name,set,ways,o)=>{ one(name,{flat:1,still:1,ways,set,...o}); (xSets[set]=xSets[set]||[]).push(name); };
+function onLegs(name,set,ways,S,ball){ if(!RUNL) return; const fr=[]; S.forEach((s,j)=>RUNL.forEach((F0,i)=>{ const h=-F0.hip[1], b={l:s.l,r:0,w:(F0.tw||0)*(s.tw==null?.3:s.tw),h}, T=trunk(b), arm=(p,sd)=>{ const Sh=sd>0?T.sR:T.sL, [el,ha]=bones(Sh,[Sh[0]+p[0],Sh[1]+p[1],Sh[2]+p[2]],UPR,FOR,p[3]||[-.5,.8,sd*.55]); return {elbow:el,hand:ha,sleeve:.5}; };
+    const hd=s.hd||[0,0,0], f={...F0,hip:[F0.hip[0],-h],lean:s.l,roll:0,tw:b.w,armR:arm(s.a,1),armL:arm(s.b,-1),head:[T.head[0]+hd[0],T.head[1]+hd[1],T.head[2]+hd[2]]}; delete f.ball;
+    if(ball){ const p=f.armR.hand, q=f.armL.hand, c=[0,1,2].map(k=>(p[k]+q[k])/2); f.ball={a:[c[0]-1.6,c[1]+.4,c[2]-1.4],b:[c[0]+3.4,c[1]-.8,c[2]+1.4],hh:1.95,hand:'R',flank:0}; }
+    fr.push({i:fr.length,t:fr.length*.01,B:{f,x:0,z:0,u:0,h}}); }));
+  xone(name,set,ways,{len:fr.length*.01,legs:1,B:{ball:ball?1:0,k:[]},fr:{frames:fr,pos:()=>()=>[0,0],at:t=>cl(Math.floor(t*100+.01),0,fr.length-1),roles:['B']}}); }
+/* THE HANDOFF. The passer: the ball at his belt, out to the runner at arm's length, a little low, and there it stays until he comes by. Then the hands are empty and one goes to his hip, or he takes it back to that hip himself */
+const QG={h:14.8,l:.24,R:[-3.8,1,3.2],L:[5.2,1,-3.4]};
+xone('xOut','ho','07',{len:.2,hold:1,B:{ball:1,k:[{t:0,x:0,z:0,u:0,h:16.9,l:.1,r:0,w:0,R:[-2.6,1,3],L:[2,1,-3],a:[4.4,6.8,-4.6],b:[4.6,6.6,4.4],bl:1,hd:[.2,0]},
+  {t:.06,h:16,l:.16,L:[4,2,-3.6],R:'p',a:[7.6,5,-5],b:[7.8,4.8,5],bl:1},
+  {t:.12,...QG,R:'p',a:[10.6,3.8,-5.2],b:[10.6,3.6,5.2],bl:1,hd:[.4,.2]},{t:.2,...QG,R:'p',L:'p',a:[10.8,3.8,-5.2],b:[10.8,3.6,5.2],bl:1,hd:[.4,.2]}]}});
+xone('xGive','ho','07',{len:.44,B:{ball:0,k:[{t:0,x:0,z:0,u:0,r:0,w:0,...QG,a:[10.6,3.6,-3.4],b:[10.4,3.4,3.4],hd:[.4,.2]},
+  {t:.07,h:15,l:.2,w:-1.4,R:'p',L:'p',a:[3.4,6.6,1.4],b:[7.4,5.4,2]},
+  {t:.15,h:15.2,l:.18,w:-2.4,R:'p',L:'p',a:[-3.2,8.2,1.6,[-1,.2,.6]],b:[3.4,8.2,-.6],hd:[.5,.1]},{t:.44,h:15.6,l:.16,w:-2.2,R:'p',L:'p',a:[-3,8.4,1.6,[-1,.2,.6]],b:[2.8,8.4,-1],hd:[.5,.1]}]}});
+xone('xKeep','ho','07',{len:.24,B:{ball:1,k:[{t:0,x:0,z:0,u:0,r:0,w:0,...QG,a:[10.6,3.8,-5.2],b:[10.6,3.6,5.2],bl:1,hd:[.4,.2]},
+  {t:.06,h:15.2,l:.18,w:-1.8,R:'p',L:'p',a:[4,6.6,-1],b:[6.4,5.8,2.4],bl:1},
+  {t:.12,h:15.8,l:.12,w:-3,R:'p',L:'p',a:[-2,8.4,1.8,[-1,.2,.6]],b:[3.2,8,-.4],bl:1,hd:[.4,0]},{t:.24,h:16.9,l:.06,w:-1,R:[-2.6,1,3],L:'p',a:[2.6,6.6,-2.4],b:[4.4,6,3.4],bl:1,hd:[0,0]}]}});
+onLegs('xDrop','ho','2',[{l:.3,a:[9.8,4.2,-5],b:[9.8,4,5],hd:[.4,0]}],1);
+/* the runner over his own legs: the elbow on the passer's side up at his chin and the other arm at his belt; then both shut and he is folded over them, whether there is a ball in there or not */
+onLegs('xPocket','ho','04567',[{l:.27,a:[6.4,1.2,-6.4,[.5,-.6,1]],b:[5.2,6.8,5.6],hd:[.2,.1]}]);
+onLegs('xFold','ho','04567',[{l:.52,a:[4.6,4.4,-6.4],b:[5,6,5.4],hd:[.5,.3]}]);
+/* THE SIDELINE. The man who shoves him: both hands into his ribs, then he stops himself at the paint. ways: toward the stand */
+xone('xShove','side','017',{len:.42,fps:24,B:{k:[{t:0,x:0,z:0,u:0,h:15.6,l:.34,r:0,w:0,R:[-6,2.6,2.8],L:[5.6,1,-2.8],a:[1,3.4,1.6,[-1,.3,.7]],b:[1,3.4,-1.6,[-1,.3,-.7]],hd:[.2,0]},
+  {t:.06,x:3,h:15,l:.38,L:'p',R:[1,3,3],a:[7.4,.6,-2],b:[7.4,.8,2]},
+  {t:.12,x:6,h:14.4,l:.5,L:'p',R:[7.4,1,3],a:[11.2,-.4,-2.4],b:[11.2,-.2,2.4],hd:[-.3,.2]},{t:.2,x:8.6,h:14.4,l:.48,L:['p',2.4],R:'p',a:[11.2,.2,-2.4],b:[11.2,.4,2.4],hd:[-.3,.2]},
+  {t:.27,x:10.4,h:14,l:.16,R:'p',L:[7.6,1.4,-3],a:[7.4,1.6,2],b:[7.4,1.8,-2]},
+  {t:.33,x:11.6,h:13.6,l:-.14,R:['p',1.4],L:'p',a:[4.4,3.6,5],b:[4.4,3.8,-5],hd:[.4,.2]},
+  {t:.42,x:12,h:16.4,l:.04,R:[1,1,3.2],L:[2,1,-3.2],a:[1.8,8.4,2],b:[1.8,8.4,-2],hd:[.2,0]}]}});
+/* HE IS HIT AS HE THROWS (12-30): two hands in his chest as he comes down out of the throw. Back on his heels, a foot goes behind him and takes it, and he stands where he stood. ways: the way he looks, at the man who hit him */
+xone('xBack','hit','7',{len:.42,fps:17,B:{k:[{t:0,x:0,z:0,u:0,h:16.4,l:.02,r:0,w:2.4,R:[-1.4,1.6,3],L:[4.4,1,-3],a:[7,2.4,-1.6],b:[4.4,5.4,-2.6],hd:[.5,.5]},
+  {t:.06,x:-1.8,h:15.8,l:-.3,w:1.2,L:'p',R:[-5.4,3.6,3.2],a:[8.4,-1.6,2.2],b:[7.4,.6,-3.4],hd:[1,.7]},
+  {t:.13,x:-4.2,h:14.2,l:-.46,w:0,L:['p',1],R:[-8.4,1,3.4],a:[6.4,-4.4,5],b:[6,-3.6,-5.4],hd:[1.1,.8]},
+  {t:.2,x:-5.6,h:13.6,l:-.4,w:-1,R:'p',L:[5.4,2.6,-3.2],a:[4.4,-1.4,8],b:[4.4,-.8,-8],hd:[.8,.5]},
+  {t:.28,x:-6,h:14.6,l:-.14,w:-.6,R:'p',L:[1.6,2.4,-3.2],a:[4.4,4.4,5.4],b:[4.4,4.6,-5.4],hd:[.4,.3]},
+  {t:.36,x:-5.4,h:16,l:.1,w:0,R:'p',L:[-1.4,1,-3.2],a:[3.4,6.8,3],b:[3.4,7,-3],hd:[.2,.1]},
+  {t:.42,x:-5,h:16.8,l:.08,R:[-1.6,1,3],L:[1.2,1,-3],a:[2,8.2,2],b:[2,8.2,-2],hd:[0,0]}]}});
+/* the man who is shoved: tipped over toward the stand, a foot across, a hop, then he digs in and stands. s: the stand is on his right (1) or his left (-1); the ball stays where he carries it */
+const pushed=s=>{ const I=s>0?'L':'R', O=s>0?'R':'L'; return [RUN0({l:.3,h:17}),
+  {t:.08,x:4.6,z:s*1,h:16.8,l:.22,r:s*.27,[O]:'p',[I]:[1.4,4.4,-s*1.4],b:[2,-2.4,-6.4]},
+  {t:.16,x:8.4,z:s*2.6,h:16.4,l:.2,r:s*.5,[O]:['p',2],[I]:[5.6,1,s*4.6],b:[3.4,-3,-6]},
+  {t:.24,x:11.6,z:s*4.4,h:17.2,l:.18,r:s*.58,[I]:['p',3.4],[O]:[4.4,1.6,s*8.4],b:'cover',hd:[.2,.2]},
+  {t:.34,x:14.8,z:s*5.8,h:13.4,l:-.04,r:s*.24,[O]:'p',[I]:[8.8,1,s*1.4],b:'cover'},
+  {t:.42,x:16.4,z:s*6.4,h:13.8,l:-.2,r:s*.06,[I]:'p',[O]:[7.4,1.2,s*4],b:[4.4,2.4,-4],hd:[.5,.3]},
+  {t:.49,x:17,z:s*6.6,h:15.8,l:-.04,r:0,[O]:'p',[I]:[1,2.4,-s*2.6],b:[2.4,6.4,-2.6]},
+  {t:.56,x:17.4,z:s*6.6,h:17,l:.06,r:0,w:0,R:[1.4,1,2.6],L:[-1,1,-2.8],b:[1.8,8.2,-1.8],hd:[0,0]}]; };
+xone('xPushR','side','367',{len:.56,fps:24,B:{ball:1,k:pushed(1)}}); xone('xPushL','side','156',{len:.56,fps:24,B:{ball:1,k:pushed(-1)}});
+/* running straight at the stand he is tipped over forward */
+xone('xPushF','side','04',{len:.56,fps:24,B:{ball:1,k:[RUN0({l:.34,h:17}),
+  {t:.08,x:5,h:16.4,l:.56,w:-1.4,R:'p',L:[1.4,4.4,-2.4],b:[3.4,-2,-6.4],hd:[-.4,.2]},
+  {t:.16,x:9.6,h:15.2,l:.68,w:-2,R:['p',2.4],L:[7.6,1,-2.6],b:[7,-.6,-5],hd:[-.2,-.2]},
+  {t:.24,x:13.6,h:14.8,l:.6,w:1,L:'p',R:[6.4,3.4,2.6],b:'cover'},
+  {t:.33,x:17,h:12.8,l:.12,w:1.6,L:['p',2],R:[9.6,1.2,2.6],b:'cover',hd:[.2,.2]},
+  {t:.42,x:18.8,h:13.6,l:-.18,w:.4,R:'p',L:[6.4,1,-3],b:[4.4,2.4,-4],hd:[.5,.3]},
+  {t:.49,x:19.2,h:15.8,l:-.04,w:0,R:[1,2.4,2.6],L:'p',b:[2.4,6.4,-2.6]},
+  {t:.56,x:19.6,h:17,l:.06,R:[1.4,1,2.6],L:[-1,1,-2.8],b:[1.8,8.2,-1.8],hd:[0,0]}]}});
+/* nobody near: he eases up over the line, two short steps with the shoulders back */
+xone('xEase','side','0134567',{len:.46,fps:20,B:{ball:1,k:[RUN0({l:.21,h:17,w:.6}),
+  {t:.1,x:5,h:16.4,l:.04,w:-.6,R:'p',L:[4.6,1.6,-2.4],b:[2.4,5.4,-3.4]},
+  {t:.2,x:9,h:15.8,l:-.1,w:.4,L:'p',R:[4.8,1.4,2.4],b:[3.4,6,-4],hd:[.3,.1]},
+  {t:.31,x:12.4,h:16,l:-.06,w:-.4,R:'p',L:[4.2,1.2,-2.4],b:[4.6,6.8,-4.4],hd:[.3,.1]},
+  {t:.46,x:15.4,h:16.8,l:.08,w:.4,L:'p',R:[3.4,1.4,2.4],b:[2.6,7.2,-2.6],hd:[0,0]}]}});
+/* HE KEEPS HIS FEET: over too far, his free hand on the grass, a long step under him, and he runs on */
+xone('xHand','feet','013457',{len:.44,B:{ball:1,k:[RUN0({l:.4}),
+  {t:.05,x:3,h:15.8,l:.6,r:-.08,w:-1,R:'p',L:[-5.4,4.4,-2.4],b:[2.4,-2,-8.4]},
+  {t:.1,x:6.2,h:12.6,l:.94,r:-.22,w:-2,R:['p',1.8],L:[2.4,3.4,-3],b:[8.4,3.6,-3.4],hd:[.4,-.6]},
+  {t:.16,x:10,h:9.8,l:1.24,r:-.34,w:-2.4,L:[5.4,1,-3.4],R:[-13.6,2.4,2.4],b:{gr:[13,.9,-3.6]},hd:[.6,-1.4]},
+  {t:.21,x:13.2,h:10.4,l:1.2,r:-.32,w:-2,L:'p',R:[-7.4,5.4,2.6],b:{gr:[9.8,.9,-3.6]},hd:[.6,-1.6]},
+  {t:.27,x:17,h:12.6,l:.94,r:-.12,w:.6,L:['p',2],R:[12.4,1.4,2.6],b:[4.4,6.4,-3.4],hd:[.5,-1]},
+  {t:.33,x:20.8,h:14.4,l:.68,r:0,w:1.4,R:'p',L:[1,4,-2.4],b:[-1.6,6.8,-3.6],hd:[.3,-.4]},
+  {t:.38,x:24,h:16,l:.5,w:-.4,R:['p',2.4],L:[7,1,-2.4],b:[1.6,5.6,-3]},
+  {t:.44,x:27.6,h:17,l:.36,w:-1.2,L:'p',R:[-1,5,2.4],b:[-2.4,6.4,-2.6],hd:[0,0]}]}});
+xone('xTrip','feet','013457',{len:.23,B:{ball:1,k:[RUN0({l:.42}),
+  {t:.05,x:3,h:16,l:.6,w:-1.4,R:'p',L:[-1.4,4,-2.4],b:[3,-1.4,-8]},
+  {t:.11,x:6.6,h:14,l:.7,w:-2,R:['p',2.6],L:[10,1.2,-2.4],b:[6.4,-1,-6.4],hd:[.3,-.4]},
+  {t:.17,x:10.4,h:15.4,l:.54,w:.4,L:'p',R:[1.4,4.4,2.4],b:[2,4,-4.4]},
+  {t:.23,x:14,h:16.9,l:.38,w:1.2,L:['p',2],R:[6.8,1,2.4],b:[3.4,4.4,-2],hd:[0,0]}]}});
+/* THE LATE MEN. He pulls up at the edge of it: a heel in, arms out in front of him, and a small step back */
+xone('xPull','late','01267',{len:.44,fps:24,B:{k:[{t:0,x:0,z:0,u:0,h:16.6,l:.3,r:0,w:1,R:[-6.6,3.6,2.4],L:[5.8,1,-2.4],a:[4.4,3.4,1],b:[-3.6,6.4,-2.6]},
+  {t:.06,x:2.6,h:16,l:.04,w:0,L:'p',R:[3.4,3,2.8],a:[3.4,3.4,3],b:[2.4,3.8,-3.4]},
+  {t:.13,x:4.6,h:13.8,l:-.14,L:'p',R:[9.4,1.4,3],a:[7,1.6,4.4],b:[6.6,1.8,-4.6],hd:[.3,.2]},
+  {t:.19,x:5.6,h:13.6,l:-.24,R:'p',L:[5.6,1,-3.4],a:[9.4,2.4,4.6],b:[9.4,2.6,-4.6],hd:[.6,.3]},{t:.29,x:6.2,h:13.8,l:-.22,R:'p',L:'p',a:[9.2,2.8,4.6],b:[9.2,3,-4.6],hd:[.7,.4]},
+  {t:.36,x:6.2,h:15.4,l:.04,R:['p',2],L:'p',a:[5,6,3.4],b:[5,6.2,-3.4],hd:[.7,1]},
+  {t:.44,x:5.6,h:16.7,l:.08,R:[-1.4,1,3],L:[1.4,1,-3],a:[1.8,8.4,1.8],b:[1.8,8.4,-1.8],hd:[.5,.6]}]}});
+/* are all the pictures of a set there? once they are, they stay */
+const xThere={}, SOLO=new Set(['xEase','xHand','xTrip','xPull','xBack']); function xReady(C,E){ if(SOLO.has(C.name)&&E) return oneReady(C,E); const s=C.set; if(xThere[s]===true) return true; const now=typeof performance!=='undefined'?performance.now():0; if(xThere[s]&&now-xThere[s]<400) return false;
+  for(const n of xSets[s]){ const V=ONE[n]; build(V); for(const w of V.ways) for(let i=0;i<V.fr.frames.length;i++){ if(!PICS.has(nameOf(V,'B',i,turnAt(V,{d8:+w,fl:0},i,V.fr.frames[i].B.u),false))){ xThere[s]=now||1; return false; } } } xThere[s]=true; return true; }
+
+/* (12-30) one that is about him alone, and nobody else shows his half of it, only needs its own few pictures the way he faces in it: the stumble to the right is there long before the one to the left */
+function oneReady(V,E){ const w=V.name+(E.d8|0)+(E.fl?'m':''); if(xThere[w]===true) return true; const now=typeof performance!=='undefined'?performance.now():0; if(xThere[w]&&now-xThere[w]<400) return false; build(V);
+  for(let i=0;i<V.fr.frames.length;i++) if(!PICS.has(nameOf(V,'B',i,turnAt(V,E,i,V.fr.frames[i].B.u),false))){ xThere[w]=now||1; return false; } return xThere[w]=true; }
+
+/* and a scene of two, whether all of it is there in the ways it is asked for: slung down stays as it always was until then */
+function vReady(n,ways){ const k='v '+n; if(xThere[k]===true) return true; const V=VAR[n], now=typeof performance!=='undefined'?performance.now():0; if(!V||xThere[k]&&now-xThere[k]<400) return false; build(V);
+  for(const w of ways) for(let i=0;i<V.fr.frames.length;i++) for(const r of ['A','B']){ if(!PICS.has(nameOf(V,r,i,turnAt(V,{d8:+w,fl:0},i,V.fr.frames[i][r].u),false))){ xThere[k]=now||1; return false; } } return xThere[k]=true; }
+
 /* ═══ GETTING UP ═══ out of the very drawing a scene left him in, turning to where he will face. style 0 straight up,
    1 slow (a big hit: he lies there, gets to a knee, then his feet), 2 he pounds the turf first, 3 up on a knee he points
    the way he is going, then stands */
@@ -550,6 +673,7 @@ const M=W.MOVES={on:true,VAR,ONE,build,drawVar,spot,faceEnd,upClip,poseOf,
       if(e.kind==='shoe'){ if(k<.8){ n='sackLegs'; d=near?sd:away; } }
       else if(e.kind==='wrap'){ if(k<.8){ n='sackWrap'; d=to; } }
       else if(e.kind==='hit'){ if(k<.6){ n='boom'; d=to; } }
+      else if(e.kind==='sling'){ n='sling'; d=near?sd:away; d=d===6?(dx<=0?7:5):d===2?(dx<=0?0:4):d===1?0:d===3?4:d; }   /* (12-29) always: the word on the screen says so */
       else if(e.kind==='tackle'&&v<=1.2){ if(bk<70?k<.8:k<.35){ n='sackWrap'; d=near?(sd+4)%8:to; } else if(bk>=70&&k<.85){ n='sackBlind'; d=near?sd:away; } }
       else if(e.kind==='tackle'){ if(ab>110&&k<.7) n='sackBlind'; else if(ab<=110&&k<.6) n=lr('side',left); } }
     else if(e.kind==='hit'){ if(k<.62){ n='boom'; d=near?sd:to; } }
@@ -569,7 +693,7 @@ const M=W.MOVES={on:true,VAR,ONE,build,drawVar,spot,faceEnd,upClip,poseOf,
   /* the scene is over: the tackler is put where it leaves him, and how each of them gets up is settled */
   place(e,h){ if(!e.v||!VAR[e.v]) return; const V=VAR[e.v], sz=h.SC/h.K; build(V); const at=r=>{ const g=spot(V,e,r,V.len), c=corr(V,e,V.len); return [e.ax+(g.sx+c[0])*sz,e.ay-(g.sy+c[1])*sz]; };
     [e.a.x,e.a.y]=at('A'); if(e.c2&&V.C) [e.c2.x,e.c2.y]=at('C'); const S=h.S, k=mix(e.ax,e.ay,e.t0,e.b.num,3), y=Math.round(e.b.y), aw=S.aw&&S.aw.c===e.b?S.aw:null, off=e.b.side==='o'&&!S.ret;
-    e.us=aw&&aw.help?0:e.kind==='hit'?(k<.75?1:0):off&&S.down>=3&&y<S.togo&&!(S.result&&S.result.kind==='td')?(k<.6?2:0):off&&y>=S.togo&&S.togo>0&&!(aw&&(aw.first||aw.dance))?(k<.6?3:0):0; },
+    e.us=aw&&aw.help||e.end!=null?0:e.kind==='hit'?(k<.75?1:0):off&&S.down>=3&&y<S.togo&&!(S.result&&S.result.kind==='td')?(k<.6?2:0):off&&y>=S.togo&&S.togo>0&&!(aw&&(aw.first||aw.dance))?(k<.6?3:0):0; },
   /* a man beaten by one of mine lies where the drawing leaves him; his real spot, and when he gets up, are the game's */
   left(q,h){ if(!q.v||!VAR[q.v]) return; const V=VAR[q.v], b=q.b, sz=h.SC/h.K, g=spot(V,q,'A',V.len), c=corr(V,q,V.len), e=engEnd(q.name,q.sdir,'A'); b.mox=(g.sx+c[0]-e[0])*sz; b.moy=-(g.sy+c[1]-e[1])*sz; b.mvl=q.v; b.mvd=q.d8; b.mvf=q.fl; b.mvt=h.t; b.mvk=0; b.state=V.A.end==='down'?'down':'downB'; },
   /* a miss: one of four, or the plain dive. toward: the way he goes */
@@ -581,6 +705,7 @@ const S_t=h=>h.t||0;
 
 /* ═══ WHO IS DRAWN BY THIS FILE, OUTSIDE A SCENE ═══ the one place that says so: a man left lying by one of these scenes, a
    man who has just missed, a man flat on his back off a block, and men locked up in one. Everybody else goes on as before */
+const XON=new Set(['run','stance','kneel']);
 const MEN=new WeakMap(), LIE=new Set(['down','downB','dive']), UPOKS=new Set(['run','stance','block','kneel']); let pend=null, held=false;
 const FI={right:0,downRight:1,down:2,downLeft:3,left:4,upLeft:5,up:6,upRight:7};
 const turnTo=(from,to)=>((((to-from)%8)+12)%8)-4;
@@ -588,8 +713,10 @@ const turnTo=(from,to)=>((((to-from)%8)+12)%8)-4;
 function rise(m,V,r,dr,fl,to,style,t){ const T=fl?(4-to+8)%8:to; let du=turnTo(dr,T); if(Math.abs(du)>3.9) du=3.9; m.up={C:upClip(V,r,style,du),E:{dr,fl},t0:null,off:1}; }
 function mine(p,st,fr,face,t,lift,holder,fx){ let m=MEN.get(p); if(!m||t<m.seen-.02||t-m.seen>.5){ m={seen:t}; MEN.set(p,m); } m.seen=t; m.k=null;
   const put=(C,E,u,st2)=>{ pend={C,E,t:u,nb:!holder,m}; held=!!(C.B.ball&&holder); return [st2,st2==='down'?1:0,face,lift]; };
+  /* (12-29) a short piece the game has put on him, as long as he is on his feet and in nothing else. The ball in it is the one that is in play, whoever the game says has it by now */
+  if(p.xk&&XON.has(st)&&!(fx&&(p===fx.a||p===fx.b||p===fx.c2))){ const C=ONE[p.xk], u=t-p.xt0; if(C&&C.still&&u>-.001&&(C.legs||C.hold?u<1.6:u<C.len)&&xReady(C,{d8:p.xd|0,fl:p.xf?1:0})){ held=!!holder; m.up=m.lie=m.act=null; pend={C,E:{d8:p.xd|0,fl:p.xf?1:0},t:C.legs?((((p.ph||0)%8)+8)%8/8*10|0)*.01+.005:u,nb:false,m}; return ['stance',0,face,lift]; } }
   if(fx&&fx.scene&&fx.v&&VAR[fx.v]&&m.fx!==fx){ const r=p===fx.a?'A':p===fx.b?'B':p===fx.c2&&VAR[fx.v].C?'C':null;
-    if(r){ m.fx=fx; m.act=null; (p._pv||(p._pv={seen:-9})).sc=fx; const V=VAR[fx.v]; build(V); const g=spot(V,fx,r,V.len), f=V.fr.frames[V.fr.frames.length-1][r]; rise(m,V,r,g.d+g.sl+f.u+poseOf(V,r).dl,g.fl,r==='B'?6:2,r==='B'?(fx.us||0):0,t); } }
+    if(r){ m.fx=fx; m.act=null; (p._pv||(p._pv={seen:-9})).sc=fx; const V=VAR[fx.v]; build(V); const g=spot(V,fx,r,V.len), f=V.fr.frames[V.fr.frames.length-1][r]; rise(m,V,r,g.d+g.sl+f.u+poseOf(V,r).dl,g.fl,r==='B'?6:2,r==='B'?(fx.us||0):0,t); if(r==='A'?fx.upA!=null:r==='B'&&fx.end!=null) m.up.fast=1; } }
   if(p.mvt!=null&&m.mvt!==p.mvt&&LIE.has(st)){ m.mvt=p.mvt; m.up=null; m.act=null;
     if(p.mvl&&VAR[p.mvl]){ const V=VAR[p.mvl], E={d8:p.mvd,fl:p.mvf}; build(V); const g=spot(V,E,'A',V.len), f=V.fr.frames[V.fr.frames.length-1].A; m.lie={V,r:'A',dr:g.d+g.sl+f.u+poseOf(V,'A').dl,fl:g.fl}; }
     else if(p.mvk>0&&t-p.mvt<.5){ const C=ONE[p.mvk===5?'cake':'m'+p.mvk], E={d8:p.mvd,fl:p.mvf}; m.act={C,E,t0:p.mvt}; build(C); const g=spot(C,E,'B',C.len), f=C.fr.frames[C.fr.frames.length-1].B; m.lie={V:C,r:'B',dr:g.d+g.sl+f.u+poseOf(C,'B').dl,fl:g.fl,x:1}; } }
@@ -632,11 +759,14 @@ function warmAll(){ if(!NULLC||typeof PACE!=='undefined'&&PACE.on) return; const
   for(const n of ['set','push','give','hands','anchor']) WARM.push(()=>warmV(ONE[n],6,0,{B:o})); for(const n of ['push','give','hands','anchor','swim']) WARM.push(()=>warmV(ONE[n],2,0,{B:d}));
   for(const [n,ds] of [['drag',[6,7]],['side',[6,7]],['sideL',[6]],['fwd',[6,7]],['front',[6,7]],['boom',[6,7]],['ankle',[6,7]],['gang',[6]],['sackWrap',[6]],['truckStop',[6]],['truckThru',[6]],['stiffJab',[6]],['stiffThrow',[6]],['stiffFlat',[6]]]) for(const q of ds) WARM.push(()=>warmV(VAR[n],q,0,{A:d,B:o,C:d}));
   if(run) warm(); }
-M.warm=warmAll;
+/* (12-30) from when on a man of this scene (r; without one: all of them) moves no more, in seconds: he may be let go of then */
+const STILL={}; M.stillAt=(n,r)=>{ const k=n+r; if(STILL[k]!=null) return STILL[k]; const V=VAR[n]; if(!V) return 1.3; build(V); if(!r) return STILL[k]=Math.max(...V.fr.roles.map(q=>M.stillAt(n,q))); const F=V.fr.frames, P=q=>{ const f=q.f; return [f.hip,f.head,f.armR.hand,f.armL.hand,f.legR.ankle,f.legL.ankle]; }, Z=P(F[F.length-1][r]), at=V.fr.pos(r), z=at(V.len); let i=F.length-1;
+  while(i>0&&P(F[i-1][r]).every((p,j)=>hyp(hyp(p[0]-Z[j][0],p[1]-Z[j][1]),(p[2]||0)-(Z[j][2]||0))<2)&&(p=>hyp(p[0]-z[0],p[1]-z[1])<1.2)(at(F[i-1].t))) i--; return STILL[k]=Math.min(V.len,F[i].t+.03); };
+M.warm=warmAll; M.has1=(n,d8,fl)=>!!ONE[n]&&xReady(ONE[n],{d8,fl});
 /* (12-27) for the gate (v6-pace.js): one man of one frame of a scene, made ahead. 0 there already, 1 only coloured, 2 drawn. k and si: in whose shirt and skin as well; without them only the drawing.
    This does not ask where the scene will leave anybody. The list above did, without saying which scene, so four fifths of it failed and nobody was told: every tackle was drawn in the frame of contact */
-M.count=()=>PICS.size; M.frames=V=>{ build(V); return V.fr.frames.length; }; M.roles=V=>{ build(V); return V.fr.roles; };
-M.make=(V,r,i,E,k,si)=>{ build(V); const q=V.fr.frames[i][r]; if(!q) return 0; const a=turnAt(V,E,i,q.u), key=nameOf(V,r,i,a,false); let e=PICS.get(key), did=0; if(!e){ e=bodyOf(key,q,a,false); did=2; } if(k&&KIT[k]){ const by=IMGS.get(KIT[k]); if(!(by&&by.has(key+'|'+si))){ imgOf(key,e,k,si); did=did||1; } } return did; };
+M.ready=vReady; M.count=()=>PICS.size; M.frames=V=>{ build(V); return V.fr.frames.length; }; M.roles=V=>{ build(V); return V.fr.roles; };
+M.make=(V,r,i,E,k,si)=>{ build(V); const q=V.fr.frames[i]&&V.fr.frames[i][r]; if(!q) return 0; const a=turnAt(V,E,i,q.u), key=nameOf(V,r,i,a,false); let e=PICS.get(key), did=0; if(!e){ const n=W.sameDrawing&&W.sameDrawing.n; e=bodyOf(key,q,a,false); did=W.sameDrawing&&W.sameDrawing.n===n?0:2; } if(k&&KIT[k]){ const by=IMGS.get(KIT[k]); if(!(by&&by.has(e.key+'|'+si))){ imgOf(key,e,k,si); did=did||1; } } return did; };
 /* how the two of them get up out of it: the same turn as rise() takes, he to his feet facing the way he plays */
 M.ups=(V,E)=>{ build(V); return ['B','A'].filter(r=>V.fr.roles.includes(r)).map(r=>{ const g=spot(V,E,r,V.len), f=V.fr.frames[V.fr.frames.length-1][r], dr=g.d+g.sl+f.u+poseOf(V,r).dl, to=r==='B'?6:2, T=g.fl?(4-to+8)%8:to; let du=turnTo(dr,T); if(Math.abs(du)>3.9) du=3.9; return {C:upClip(V,r,0,du),E:{dr,fl:g.fl}}; }); };
 })();

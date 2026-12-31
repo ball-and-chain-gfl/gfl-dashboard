@@ -10711,11 +10711,11 @@ function renderSeason(){
   setTimeout(()=>{ _seasonOpenPvp=false; _seasonOpenTour=false; },0);
   /* the game is handed your team as it is now (its name and logo here), so a rename or a new picture shows up in new seasons */
   const tid=(_me&&_me.teamId)||'', cur=_teams.find(t=>String(t.id)===String(tid)), lg=cur&&_logoMap[cur.id];
-  const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>[String(t.id),t.name||'',_logoMap[t.id]||'',t.abbrev||'',(k=>k?JSON.stringify({p:k.p,q:k.q,home:k.home,away:k.away}):'')(kitOfTeam(t.id))]));
+  const league=JSON.stringify((_teams||[]).filter(t=>t&&t.id!=null).map(t=>{ const c=clubArg(t.id), e=[String(t.id),t.name||'',_logoMap[t.id]||'',t.abbrev||'',kitArg(kitOfTeam(t.id))]; if(c) e.push(c); return e; }));   /* the sixth: his stadium and his celebrations (12-30), only for a team that picked some */
   /* (12-11) the game opens on its home (unless it's opening an invite or a tournament), so the frame starts where the home
      wants it, and the game knows from its first paint how tall the nav is: nothing moves once it's drawn */
   const nb=(n=>n?Math.max(0,Math.round(n.getBoundingClientRect().bottom)):0)(document.getElementById('floatnav')); _seasonHome=!_seasonOpenPvp&&!_seasonOpenTour;
-  el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write" src="/season/index.html?team=${encodeURIComponent(tid)}${nb?'&top='+(nb+6):''}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
+  el.innerHTML=`<iframe class="season-frame" allow="web-share; clipboard-write; screen-wake-lock" src="/season/index.html?team=${encodeURIComponent(tid)}${nb?'&top='+(nb+6):''}${cur&&cur.name?'&name='+encodeURIComponent(cur.name):''}${lg?'&logo='+encodeURIComponent(lg):''}${_seasonOpenPvp?'&pvp=1':''}${_seasonOpenTour?'&tour=1':''}&league=${encodeURIComponent(league)}" title="GFL Seasons"></iframe>`;
 }
 /* ── SEASON WRAPPED (12-16) ────────────────────────────────────────────────────
    The regular season as a deck of cards, public/wrapped/, over the top of whatever page you are on. Its numbers are
@@ -12010,8 +12010,8 @@ function kitDefault(t){ const p=kitHex(_logoColorCache[t.id]||teamColor(t.id))||
   return {p,q,home:{helmet:p,stripeOn:false,stripe:q,jersey:kitJersey(p,'home'),pants:'#e8ebef',arms:q,socks:kitJersey(p,'home'),shoes:'#111318'},away:{helmet:p,stripeOn:false,stripe:q==='#ffffff'?'#ffffff':p,jersey:'#eef0f3',pants:p,arms:p,socks:p,shoes:'#111318'}}; }
 /* the game's sprite file, loaded once */
 let KIT_SPR=null;
-function kitSprites(){ if(!KIT_SPR) KIT_SPR=fetch('/season/sprites.js').then(r=>{ if(!r.ok) throw 0; return r.text(); })
-  .then(src=>new Function(src+'\n;return {KIT,renderSprite,uniKit};')()).catch(()=>{ KIT_SPR=null; return null; }); return KIT_SPR; }
+function kitSprites(){ if(!KIT_SPR) KIT_SPR=fetch('/season/sprites.js',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.text(); })
+  .then(src=>new Function(src+'\n;return {KIT,renderSprite,uniKit,CELES,CELD,STADS,STADN};')()).catch(()=>{ KIT_SPR=null; return null; }); return KIT_SPR; }
 /* a uniform on a canvas: the game's own player, front on standing or side on running, no numbers */
 function kitDraw(S,cv,u,w){ if(!kitUniOk(u)) return; let im;
     try{ S.KIT.o=S.uniKit(u,w); const side=cv.dataset.view==='side'; im=S.renderSprite('o',side?'side':'front',side?'run':'stand',side?3:0,null,2); }catch(e){ return; }
@@ -12091,6 +12091,103 @@ async function kitSave(){ if(!_kitEd||!_me||String(_me.teamId||'')!==String(_kit
   /* GFL Seasons reads the kits when it opens: a frame that isn't mid-game is closed, so the next visit opens in the new colours */
   if(!_seasonGame){ const f=document.querySelector('.season-frame'); if(f) f.remove(); }
   _kitEd.open=null; renderMyProfile(); const m=document.getElementById('kit-msg'); if(m) m.textContent='Saved'; }
+/* ── THE STADIUM AND THE CELEBRATIONS (12-30, Bryan: "let the player assign different celebration to the different commands ... different
+   stadium types for managers to choose from") ───
+   Two more blocks under the uniforms, open to every manager in his own room. Both are kept on the profile as `club`, a small JSON string:
+   {stad,cel:{u,d,l,r,h},at}, only what is not as it always was. A field of its own, so picking a stadium never fixes a uniform on a team that
+   dresses from its logo, and Reset to logo colors leaves both alone. It is saved as soon as something is picked, all that is picked within
+   a second as one write, and put back if the write fails. GFL Seasons is handed it with the league list, beside the kit.
+
+   What there is to choose from, and what it is called, comes out of the game's own file (STADS and CELES in v6-sprites.js), so there is no
+   second list here. The player who shows a celebration is the game's too, in his uniform: its painted men, run in a frame of their own that
+   nobody sees, and only fetched when a row is opened. */
+let _club=null;                                    // {tid,now,was,open,busy,msg} while the room is in use
+let _clubS=null, _clubT=0, KIT_MEN=null, _clubRun=null, _clubSent=null;   // _clubSent {tid,j}: the last one that was saved from here
+/* (12-31) swiping sideways used to be one command, s: what was saved for it is what each side has that has no pick of its own, and the next write leaves s out */
+const clubSides=j=>{ const c=j.cel; if(c&&typeof c==='object'&&'s' in c){ if(c.s) for(const w of ['l','r']) if(!c[w]) c[w]=c.s; delete c.s; } return j; };
+const clubStr=c=>c&&c.club?(()=>{ try{ const j=JSON.parse(c.club); return j&&typeof j==='object'?clubSides(j):null; }catch(e){ return null; } })():null;
+/* a team's saved choices: the newest on any of its managers' profiles, as with the kit. And what was saved from here a moment ago: a list
+   that was on its way during the write does not have it yet, and without this the next pick would have written over it */
+function clubOfTeam(tid){ let best=_clubSent&&String(_clubSent.tid)===String(tid)?_clubSent.j:null; (_cpRows||[]).forEach(p=>{ if(!p||String(p.teamId||'')!==String(tid)) return; const j=clubStr(p); if(j&&(!best||(j.at||0)>(best.at||0))) best=j; }); return best; }
+/* what the game is handed for a team: nothing at all when all of it is as it always was */
+function clubArg(tid){ const C=_club, c=C&&String(C.tid)===String(tid)&&(C.dirty||C.busy)?C.now:clubOfTeam(tid), o={};   /* what he picked a moment ago and is still on its way counts already */
+  if(!c) return ''; if(typeof c.stad==='string'&&c.stad) o.stad=c.stad; if(c.cel&&typeof c.cel==='object'&&Object.keys(c.cel).length) o.cel=c.cel; return Object.keys(o).length?o:''; }
+/* a kit in the address of the game: sixteen colours of six digits instead of the JSON they are kept as. Twelve teams with a kit made an address of 13,000 characters that way, and a server need not take more than 8,000. ~, a stripe or not at home and
+   away, the two colours, then each uniform (kitIn in v6-sprites.js reads it back). An older kit with fewer colours goes as it always did */
+const kitArg=k=>!k?'':kitUniOk(k.home)&&kitUniOk(k.away)?'~'+[k.home,k.away].map(u=>u.stripeOn&&/^#[0-9a-f]{6}$/i.test(u.stripe||'')?1:0).join('')+[k.p,/^#[0-9a-f]{6}$/i.test(k.q||'')?k.q:'#ffffff',...[k.home,k.away].flatMap(u=>[...KIT_PARTS.map(([p])=>u[p]),/^#[0-9a-f]{6}$/i.test(u.stripe||'')?u.stripe:u.helmet])].map(c=>c.slice(1).toLowerCase()).join(''):JSON.stringify({p:k.p,q:k.q,home:k.home,away:k.away});
+const CLUB_CMD=[['u','Swipe up','M12 21V4M5 11l7-7 7 7'],['d','Swipe down','M12 3v17M5 13l7 7 7-7'],['l','Swipe left','M21 12H4M11 5l-7 7 7 7'],['r','Swipe right','M3 12h17M13 5l7 7-7 7'],['h','Hold','']];
+const clubIcon=(w,d)=>w==='h'?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>':`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg>`;
+const clubName=k=>(_clubS.CELES.find(c=>c[0]===k)||['',''])[1], clubOn=w=>{ const k=(_club.now.cel||{})[w]; return _clubS.CELES.some(c=>c[0]===k)?k:_clubS.CELD[w]; }, clubStad=()=>_clubS.STADS.includes(_club.now.stad)?_club.now.stad:_clubS.STADS[0];
+function clubHTML(t){ if(!_club||_club.tid!==t.id) _club={tid:t.id,now:null,was:null,open:null,busy:0,msg:{}};
+  if(!_club.dirty&&!_club.busy){ const c=clubOfTeam(t.id)||{}; _club.now={stad:c.stad,cel:Object.assign({},c.cel)}; _club.was=JSON.stringify(_club.now); }
+  if(!_clubS) kitSprites().then(S=>{ if(S&&S.CELES&&S.STADS){ _clubS=S; clubPaint(); } });
+  return `<div id="club-ed">${clubInner()}</div>`; }
+function clubInner(){ if(!_clubS||!_club) return ''; const S=_clubS, st=clubStad(), op=_club.open, note=`<div class="kt-msg" id="club-msg-cel">${_club.msg.cel||''}</div>`;   /* with a row open it stands under the player: at the end of the block it was off a phone's screen, and a pick that could not be saved went back without a word */
+  return `<div class="kt-ed"><div class="kt-h">Stadium</div>
+      <div class="cl-stads">${S.STADS.map(k=>`<button type="button" class="cl-st${k===st?' on':''}" data-f="st-${k}" aria-pressed="${k===st}" onclick="clubSet('stad','${k}')"><img src="/season/stad/${k}.webp" alt="" width="480" height="270" loading="lazy" decoding="async"><span>${S.STADN[k]||''}</span></button>`).join('')}</div>
+      <div class="kt-msg" id="club-msg-stad">${_club.msg.stad||''}</div></div>
+    <div class="kt-ed"><div class="kt-h">Celebrations</div>
+      <div class="cl-rows">${CLUB_CMD.map(([w,label,d])=>{ const k=clubOn(w); return `<div class="cl-row${op===w?' open':''}"><button type="button" class="cl-cmd" data-f="cmd-${w}" aria-expanded="${op===w}" onclick="clubOpen('${w}')"><i>${clubIcon(w,d)}</i><span>${label}</span><b>${clubName(k)}</b></button>${op===w?`<div class="cl-pick"><canvas class="cl-stage" id="cl-stage" role="img" aria-label="${clubName(k)}"></canvas>${note}
+          <div class="cl-ch">${S.CELES.map(c=>`<button type="button" class="${c[0]===k?'on':''}" data-f="ch-${c[0]}" aria-pressed="${c[0]===k}" onclick="clubSet('${w}','${c[0]}')">${c[1]}</button>`).join('')}</div></div>`:''}</div>`; }).join('')}</div>
+      ${op?'':note}</div>`; }
+/* only these two blocks are drawn again, and what he has just tapped stays where it is under his finger */
+function clubPaint(){ const el=document.getElementById('club-ed'); if(!el) return; const a=document.activeElement, f=a&&el.contains(a)?a.dataset.f:null, at=()=>{ const q=f&&el.querySelector('[data-f="'+f+'"]'); return q?q:null; }, y0=f?at().getBoundingClientRect().top:0;
+  el.innerHTML=clubInner(); const q=at(); if(q){ q.focus({preventScroll:true}); const d=q.getBoundingClientRect().top-y0; if(Math.abs(d)>1) window.scrollBy(0,d); } clubStage(); }
+function clubMsg(b,t){ if(_club) _club.msg={[b]:t}; for(const k of ['stad','cel']){ const m=document.getElementById('club-msg-'+k); if(m) m.textContent=k===b?t:''; } }
+function clubOpen(w){ if(!_club) return; _club.open=_club.open===w?null:w; clubPaint(); const r=document.querySelector('.cl-row.open'); if(r&&r.getBoundingClientRect().bottom>innerHeight) r.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}); }   /* the player and what there is to pick, both in sight */
+function clubSet(w,k){ if(!_club||!_clubS||!_club.now) return; const S=_clubS; clubFrame(); if(w==='stad'){ if(k===clubStad()) return; if(k===S.STADS[0]) delete _club.now.stad; else _club.now.stad=k; }
+  else { if(k===clubOn(w)) return; const c=_club.now.cel=Object.assign({},_club.now.cel); if(k===S.CELD[w]) delete c[w]; else c[w]=k; }
+  _club.dirty=true; _club.what=w==='stad'?'stad':'cel'; _club.ed=(_club.ed||new Set()).add(w); clubMsg(_club.what,''); clubPaint(); clearTimeout(_clubT); _clubT=setTimeout(clubSave,900); }
+async function clubSave(){ const C=_club; if(!C||!C.dirty||!_me||String(_me.teamId||'')!==String(C.tid)) return; if(C.busy) return; C.busy=1; clubMsg(C.what,'Saving…'); const ed=C.ed, mine=JSON.parse(JSON.stringify(C.now)); C.dirty=false; C.ed=null; let ok=false;
+  try{ /* what is on the profile already must not be lost if he is quicker than the league's list: that one is on its way whenever the page opens, so it is waited for, and nothing is read for this */
+    let row=null; for(let i=0;i<32;i++){ row=(_cpRows||[]).find(p=>p&&p.id===_me.k1); if(row&&_profAt) break; await new Promise(r=>setTimeout(r,250)); }
+    if(row){ const b=clubOfTeam(C.tid)||{}, n=Object.assign({},b,{cel:Object.assign({},b.cel),at:Date.now()}); ed.forEach(w=>{ const o=w==='stad'?n:n.cel, from=w==='stad'?mine:(mine.cel||{}); if(from[w]) o[w]=from[w]; else delete o[w]; }); const s=JSON.stringify(n);
+      const res=await gflPatchProfile(_me.k1,{club:s}); ok=!!(res&&res.ok); if(ok){ row.club=s; _clubSent={tid:C.tid,j:n}; cpRowsStore(_cpRows); } } }catch(e){}
+  C.busy=0; if(_club!==C){ return; } const saved=clubOfTeam(C.tid)||{};
+  if(!ok){ clearTimeout(_clubT); C.dirty=false; C.ed=null; } if(!C.dirty){ C.now={stad:saved.stad,cel:Object.assign({},saved.cel)}; C.msg={[C.what]:ok?'Saved':'Couldn’t save just now'}; clubPaint(); } else { clearTimeout(_clubT); _clubT=setTimeout(clubSave,900); }
+  if(!ok&&_activeTab!=='season') clubFrame(); }
+/* GFL Seasons reads it when it opens: a frame that isn't mid-game is closed the moment he picks, as after a uniform. Not when the write is through: by then he may be looking at a new one */
+function clubFrame(){ if(_seasonGame) return; const f=document.querySelector('.season-frame'); if(f) f.remove(); }
+/* the game's painted men in a frame of their own that nobody sees: four of its files, nothing of the game itself, and only once a row is opened. Without DecompressionStream they do not fetch the big file of ready-made drawings:
+   a celebration takes some forty of them, painted as they are needed */
+function clubMen(){ if(!KIT_MEN) KIT_MEN=Promise.all(['sprites','painted','stance','party'].map(n=>fetch('/season/'+n+'.js',{cache:'no-cache'}).then(r=>{ if(!r.ok) throw 0; return r.text(); }))).then(src=>{
+    const f=document.createElement('iframe'); f.hidden=true; f.tabIndex=-1; f.setAttribute('aria-hidden','true'); document.body.appendChild(f); const w=f.contentWindow, d=f.contentDocument; w.DecompressionStream=undefined;
+    [...src,'window.CLUBMEN={KIT,uniKit,sprite:(v,s,i,si)=>renderSprite("o",v,s,i,null,si),SEQ:FLUID3.SEQ,HF:STATES3.highFive.frames(),hand:(fr,v)=>BODY3.points(fr,v,{}).handR,ball:drawBall,GX,GY,hang:PARTY.hangOf,dances:PARTY.dances};'].forEach(t=>{ const s=d.createElement('script'); s.textContent=t; d.body.appendChild(s); });
+    if(!w.CLUBMEN) throw 0; return w.CLUBMEN; }).catch(()=>{ KIT_MEN=null; return null; }); return KIT_MEN; }
+/* THE PLAYER WHO SHOWS IT, in the home uniform as it stands above: a run first where the game has one, the celebration, a breath, and again. All of it in whole pixels of the drawing on a small canvas, two or three of the screen's to one.
+   With reduced motion he holds one moment of it; out of sight he stands still */
+function clubStage(){ if(_clubRun){ _clubRun(); _clubRun=null; } const cv=document.getElementById('cl-stage'); if(!cv||!_club||!_club.open||!_clubS||!_kitEd) return; const key=clubOn(_club.open), z=innerWidth>=760?3:2, W=Math.min(190,Math.floor((cv.parentElement.clientWidth-24)/z)), H=96, F=84;
+  cv.width=W; cv.height=H; cv.style.width=W*z+'px'; const x=cv.getContext('2d'); x.imageSmoothingEnabled=false; let raf=0, off=false, seen=true, io=null; _clubRun=()=>{ off=true; cancelAnimationFrame(raf); if(io) io.disconnect(); };
+  clubMen().then(M=>{ if(!M||off||!cv.isConnected) return; const calm=matchMedia('(prefers-reduced-motion: reduce)').matches, X=W>>1, PIC=new Map(), P=_kitEd.draft.p, Q=_kitEd.draft.q; let uni='', n=0, t0=0;
+    const pic=(v,s,i,si)=>{ const u=JSON.stringify(_kitEd.draft.home); if(u!==uni){ uni=u; PIC.clear(); M.KIT.o=M.uniKit(_kitEd.draft.home,'home'); } const k=v+s+i+'|'+si; let c=PIC.get(k); if(!c){ c=M.sprite(v,s,i,si); PIC.set(k,c); } return c; };
+    const man=(v,s,i,px,py,o)=>{ const im=pic(v,s,i,o&&o.si!=null?o.si:2), up=Math.round(o&&o.up||0), a=Math.round(px), b=Math.round(py), w=Math.max(8,18-(up>>2)); x.fillStyle='rgba(0,0,0,.3)'; x.fillRect(a-(w>>1),b-1,w,2); x.fillRect(a-(w>>1)+2,b-2,w-4,4); if(o&&o.fl){ x.save(); x.translate(a,0); x.scale(-1,1); x.drawImage(im,-M.GX,b-M.GY-up); x.restore(); } else x.drawImage(im,a-M.GX,b-M.GY-up); };
+    const hop=(k,u,h)=>{ const g=M.hang(k); if(!g) return 0; const [a,b,c,d]=g; return u<a||u>d?0:u<b?h*Math.sin((u-a)/(b-a)*Math.PI/2):u<c?h:h*(1-((u-c)/(d-c))**2); };
+    /* the front of the stand, padded in the team's color, and his people in it, built like the game's own: cap or hair, a face, a shirt, a dark edge; they throw their arms up when he comes */
+    const stand=u=>{ x.fillStyle='#0d0f13'; x.fillRect(0,0,W,F-24); const yes=u>.3&&u<2.6;
+      for(let r=4;r>=0;r--){ for(let i=-1;i<W/9+1;i++){ const q=i*7+r*5+99, arms=yes&&q%4!==0, a=i*9+(r%2?4:0)+1, b=F-27-r*11-((i*5+r+9)%3)-(arms?1+(Math.floor(u*4)+q)%2:0), shirt=[P,P,Q,P,'#8b9099',P,Q,P,'#30353e',P,'#c9ced6'][q%11], skin=['#e0ac83','#8a5a3b','#c98f66'][(i*2+r+9)%3];
+          x.fillStyle='#0d0f13'; x.fillRect(a-1,b-1,9,14); x.fillRect(a+1,b-7,6,7); x.fillStyle=shirt; x.fillRect(a,b,7,12); x.fillStyle='rgba(0,0,0,.22)'; x.fillRect(a,b+2,1,10); x.fillRect(a+6,b+2,1,10); x.fillStyle=skin; x.fillRect(a+2,b-4,4,4); x.fillStyle=['#2a1b14',P,'#5a3a22','#14100e',Q,'#b98a4a'][(i*5+r*3+30)%6]; x.fillRect(a+2,b-6,4,2);
+          if(arms){ x.fillStyle=shirt; x.fillRect(a-1,b-2,2,4); x.fillRect(a+6,b-2,2,4); x.fillStyle=skin; x.fillRect(a-1,b-6,2,4); x.fillRect(a+6,b-6,2,4); } }
+        if(r){ x.fillStyle='rgba(13,15,19,.2)'; x.fillRect(0,0,W,F-24); } }
+      x.fillStyle=P; x.fillRect(0,F-26,W,24); x.fillStyle='rgba(0,0,0,.28)'; x.fillRect(0,F-6,W,4); for(let i=(X%26);i<W;i+=26) x.fillRect(i,F-24,1,22); x.fillStyle=Q; x.fillRect(0,F-26,W,2); };
+    const posts=()=>{ const y=F-52; x.fillStyle='#8f7416'; x.fillRect(X-1,y,3,46); x.fillRect(X-32,y+2,64,1); x.fillStyle='#e9c22e'; x.fillRect(X-1,y,2,46); x.fillRect(X-32,y,64,2); x.fillRect(X-32,0,2,y); x.fillRect(X+30,0,2,y); };
+    /* what he does, second by second; gives back how long it takes */
+    const parts=k=>{ const c=_clubS.CELES.find(q=>q[0]===k)||_clubS.CELES[0]; return k==='tQuiet'?[c,['','','qfront','tWave']]:[c]; };
+    const dance=k=>{ if(k!=='dance') return k; const d=M.dances[n%M.dances.length]; return d==='dance'?'jDance':d; };
+    const show=t=>{ const k=dance(key), L=parts(k), run=k==='tWall'||k==='tDunk'?.55:k==='tKnees'?.5:0, pre=run||.35; x.clearRect(0,0,W,H);
+      if(k==='highFive'){ const T=[.5,1.15,1.9], N=M.HF.length, u=(t-T[0])/(T[1]-T[0]), a=Math.min(1,Math.max(0,t/T[0])), g=26-17*a, st=t<T[0]?['run',Math.floor(t*17)%10]:t<T[1]?['highFive',Math.min(N-1,Math.floor(u*N))]:['highFive',N-1]; man('side',st[0],st[1],X-g,F,{}); man('side',st[0],st[1],X+g,F,{fl:1,si:0}); return T[2]; }
+      let u=t-pre, i=0, D=0; const len=L.map(c=>M.SEQ[c[3]].s.len), all=len.reduce((a,b)=>a+b,0); if(k==='tWall') stand(u); if(k==='tDunk') posts();
+      if(u<0){ const f=-u/run; if(k==='tKnees') man('side','run',Math.floor(t*17)%10,X-18-34*f,F,{}); else if(run) man('back','run',Math.floor(t*17)%10,X-(k==='tDunk'?6:0),F+10*f,{}); else { const a=M.SEQ[L[0][3]].s.at(0); if(k==='tRow') [2,1].forEach(m=>man('side',L[0][3],a,X+18-24*m,F,{si:m*2-1})); man(L[0][2],L[0][3],a,k==='tRow'?X+18:X,k==='tShow'?F-12:F,{}); } return pre+all+.6; }
+      u=Math.min(u,all-.001); while(i<L.length-1&&u-D>=len[i]) D+=len[i++]; const c=L[i], v=Math.min(u-D,len[i]-.001), s=M.SEQ[c[3]].s, fr=s.at(v), B=(k==='tQuiet'&&i===0&&v<.62)||(k==='spike'&&v<.62)||(k==='tDunk'&&v<.56)||k==='tShow', up=k==='tWall'?hop('tWall',v,13):k==='tDunk'?hop('tDunk',v,15):0;
+      const px=k==='tKnees'?X-18+22*(1-(1-Math.min(1,v/.9))**2):k==='tDunk'?X-6:k==='tRow'?X+18:X, py=k==='tShow'?F-12+12*Math.min(1,v/1.4):F, h=M.hand(s.frames[Math.min(s.frames.length-1,fr)],c[2]);
+      if(k==='tRow') [2,1].forEach(m=>man('side',c[3],fr,X+18-24*m,F,{si:m*2-1}));
+      const gone=(t0,a,b,y0,y1)=>{ const q=v-t0+(i?len[0]:0); if(q<0) return; const T=.34, e=q<T?y0+(y1-y0)*(q/T)**2:y1-Math.max(0,Math.sin(Math.min(1,(q-T)/.3)*Math.PI)*8), f=Math.min(1,q/(T+.3)); M.ball(x,Math.round(a+b*f),Math.round(e),0,1,q<T+.3?q*14:0,true); };
+      if(k==='tDunk'&&v>=.56) gone(.56,px+6,10,F-50,F-6);
+      man(c[2],c[3],fr,px,py,{up});
+      if(B) M.ball(x,Math.round(px+h[0]),Math.round(py-up+h[1]),0,1,2,true); else if(k==='spike') gone(.62,px+12,12,F-26,F+2); else if(k==='tQuiet') M.ball(x,Math.round(px+9),F+2,0,1,0,true);
+      return pre+all+.6; };
+    if(calm){ const c=_clubS.CELES.find(q=>q[0]===dance(key)); show((key==='highFive'?.9:key==='tWall'||key==='tDunk'?.55+.5:.35+M.SEQ[c[3]].s.len*.45)); return; }
+    const tick=now=>{ if(off) return; if(!cv.isConnected){ _clubRun&&_clubRun(); return; } raf=seen?requestAnimationFrame(tick):0; if(!t0) t0=now; const t=(now-t0)/1000; if(t>show(t)){ t0=now; n++; } };
+    if(window.IntersectionObserver){ io=new IntersectionObserver(e=>{ const s=e[e.length-1].isIntersecting; if(s&&!seen&&!off){ seen=true; t0=0; raf=requestAnimationFrame(tick); } seen=s; }); io.observe(cv); } raf=requestAnimationFrame(tick); }); }
 function renderMyProfile(){
   const el=document.getElementById('profile-page-body'); if(!el) return;
   if(!_me){ el.innerHTML=`<div class="mp-out">
@@ -12158,11 +12255,12 @@ function renderMyProfile(){
         <span class="mp-egg-e">🥚</span>
         <span class="mp-eggnow-t">${e.text}</span>
       </span>`;})()}
-    </div>`}${t&&_me?(visiting?kitViewHTML(t):kitEditorHTML(t)):''}`;
+    </div>`}${t&&_me?(visiting?kitViewHTML(t):kitEditorHTML(t)+clubHTML(t)):''}`;
   /* The logo colour is sampled from the image, so on a cold load — arriving
      straight here without opening a team profile first — the cache is empty and
      the room falls back to grey. Warm it once and repaint. */
   if(document.getElementById('kit-ed')) kitWire();
+  clubStage();
   if(document.querySelector('canvas.kt-vspr')) kitPaintView();
   if(visiting) lrPlantSync(); else plantSync();   // whose last watering to pull
   if(t && !_logoColorCache[t.id]){

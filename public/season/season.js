@@ -12,19 +12,32 @@ let LG=null;
 const OSLOTS=['QB','RB','WR','WR','TE'];
 const pois=l=>{ let L=Math.exp(-l), k=0, p=1; do{ k++; p*=Math.random(); }while(p>L); return k-1; };
 const slim=p=>({id:p.id,n:p.n,pos:p.pos,season:p.season,r:p.r,a:p.a,sk:p.sk,tm:p.tm,...(p.tag?{tag:p.tag}:{})});   /* his kind of player goes with him (12-11) */
+/* (12-24) PLAYER PICKS AND THE SEASON'S DEFENSES: every number of both is here and nowhere else.
+   A pick: in the week after each game listed in `after`, every team, the computers too, win or lose, gets one man out of `cards`, each at another position (`spots`: how often a position comes up).
+   The week's defense gets tougher: a row of `dst` for the opening, the middle and the late weeks and the playoffs; `from` is the week the middle and the late ones start. The same odds for you and for the computers.
+   A row of odds is Legend, Gold, Silver, Bronze. All of it only in a season started with it (LG.pk): one from before has no picks and keeps its even odds.
+   ONE pick a season, about half way (Bryan: "if you get more good players so do the other teams, needs to be balanced"). Two to four of them, with richer cards, nearly doubled the person's titles (19 to 36 in 100): his own play
+   gains four times as much from a better five as the computers' formula does. With one: about 3 titles in 100 more, 2 to 3 more wins in 100 games after it, points level (4,800 to 6,000 seasons a side in each length, two readers).
+   The tougher week from the pick on is what keeps the points level; in the three later rows it is the same on purpose */
+const PICKS={cards:3,odds:[2,8,90,0],spots:{QB:1,RB:1,WR:2,TE:1},
+  after:{short:[3],standard:[3],long:[5],gfl:[5]},from:{short:[4,6],standard:[4,8],long:[6,10],gfl:[6,12]},
+  dst:[[25,25,25,25],[45,20,20,15],[45,20,20,15],[45,20,20,15]]};
+const drawOf=(w,R=Math.random)=>{ let x=R()*100; const i=w.findIndex(p=>(x-=p)<0); return ODDS[i<0?2:i][0]; };
+const dstRow=l=>{ const f=PICKS.from[l.preset]||PICKS.from.standard; return l.phase==='po'?3:l.cur+1>=f[1]?2:l.cur+1>=f[0]?1:0; }, dstTier=(l,rnd)=>l&&l.pk?drawOf(PICKS.dst[dstRow(l)],rnd||Math.random):roll('D/ST',rnd);
+const weekRoll=(pos,rnd)=>weekly(pos)?dstTier(LG,rnd):roll(pos,rnd);   /* what the wheel lands on, and what goes by on it */
 /* (12-24) A GAME ONCE KICKED OFF IS PLAYED OUT, AND A PACK ONCE SPUN IS TAKEN. LG.mid is this week's game as it stands (v6-match.js, soloCk), LG.dpk this week's
    defense pack as it was dealt: leaving comes back to both, so neither can be had again. Both belong to one week and go with it */
 const midKey=()=>LG.sid+'|'+LG.cur, midOf=()=>LG&&LG.mid&&LG.mid.key===midKey()&&LG.phase!=='done'&&!gamePlayed()?LG.mid:null;
-const weekly=pos=>pos==='D/ST'&&!!LG&&!QUICK&&!SETUP&&!RESPIN&&!(typeof PVP_BUILD!=='undefined'&&PVP_BUILD), packKept=pos=>weekly(pos)&&LG.dpk&&LG.dpk.key===midKey()?LG.dpk.opts:null;
+const weekly=pos=>pos==='D/ST'&&!!LG&&!QUICK&&!SETUP&&!RESPIN&&!(typeof PVP_BUILD!=='undefined'&&PVP_BUILD), packKept=pos=>weekly(pos)&&LG.dpk&&LG.dpk.key===midKey()?LG.dpk.opts:typeof pvpKept==='function'?pvpKept(pos):null;   /* or a team being built for head to head (v6-pvp.js, as the two below) */
 /* the week's pack comes out of the season and the week, not out of chance at that moment: every phone and tab deals the same tier and the same four */
 const packRnd=(pos,k)=>weekly(pos)&&LG.sid?seedRng(k+':'+midKey()):null;
-function packDealt(pos,tier){ if(!weekly(pos)||packKept(pos)) return; LG.dpk={key:midKey(),tier,opts:four(pos,tier)}; save(); }
-function packTaken(pos,d){ if(!weekly(pos)) return; LG.dstRound=LG.cur; LG.teams[0].dst=d; save(); }
+function packDealt(pos,tier){ if(!weekly(pos)&&typeof pvpDealt==='function') return pvpDealt(pos,tier); if(!weekly(pos)||packKept(pos)) return; LG.dpk={key:midKey(),tier,opts:four(pos,tier)}; save(); }
+function packTaken(pos,d){ if(!weekly(pos)&&typeof pvpTook==='function') return pvpTook(); if(!weekly(pos)) return; LG.dstRound=LG.cur; LG.teams[0].dst=d; save(); }
 const save=()=>{ if(!LG) return; if(!LG.sid){ LG.sid=Date.now().toString(36)+Math.random().toString(36).slice(2,6); LG.started=LG.started||Math.max(Date.now(),((SC_SEEN&&SC_SEEN.started)||0)+1,scCleared()+1); } LG.rev=(LG.rev||0)+1;
   scStore(); seasonCloudPut(); };
 const scKey=()=>typeof ACCT!=='undefined'&&ACCT&&typeof pvpPut==='function'?((typeof PVP_NS!=='undefined'&&PVP_NS==='pvptest')?'seasontest_':'season_')+ACCT:null;
 const SC_UP='gfl-season-up', SC_CLEAR='gfl-season-cleared';
-const scMark=l=>l.sid+'|'+l.cur+'|'+l.phase+'|'+(l.champ??'')+(l.mid?'|on '+l.mid.poss+(l.mid.pk&&l.mid.pk.t==='end'?'.':''):'');   /* (12-24) and in a game every time a drive of his ends and the ball changes hands, so another phone goes on from there and cannot start it over */
+const scMark=l=>l.sid+'|'+l.cur+'|'+l.phase+'|'+(l.champ??'')+(l.mid?'|on '+l.mid.poss+(l.mid.pk&&l.mid.pk.t==='end'?'.':''):'')+(l.offer&&l.offer[0]?'|p'+l.offer.length+(l.offer[0].t??''):'');   /* (12-24) and in a game every time a drive of his ends and the ball changes hands, so another phone goes on from there and cannot start it over; and when a pick is tapped or done, so none can choose again */
 let SC_PULLED=false, SC_BUSY=false, SC_AGAIN='';
 /* (12-24, Bryan: "you can leave a season game you're losing and play it again. - fix that") ONE SEASON, HOWEVER MANY PHONES AND TABS. The copy further on is the
    season: of the same one the later week, then the one whose game is in the book, then the one with more saves; of two seasons the one started last. It is looked for when the page comes back to the front and when a game is started
@@ -45,14 +58,14 @@ function scStore(){ const put=()=>{ try{ localStorage.setItem(SEASON_KEY,JSON.st
 const scLook=()=>{ if(LG&&!QUICK_ONLY&&Date.now()-SC_AT>5000) seasonCloudPull(); };
 /* the copy just taken goes on from where he is: off an old game, an old pack or an old page, and to the season as it stands. A quick game or head to head is left
    alone; both read the season again on their way out */
-function scTaken(){ const on=($('.scr.on')||{}).id||'', m=MATCH.M; if(QUICK||SETUP||(typeof PVP_BUILD!=='undefined'&&PVP_BUILD)||(m&&m.pvp&&/^scr-(game|final)$/.test(on))) return;
+function scTaken(){ const on=($('.scr.on')||{}).id||'', m=MATCH.M; if(QUICK||SETUP||(m&&m.dyn)||(typeof DYN!=='undefined'&&DYN.deck)||(typeof PVP_BUILD!=='undefined'&&PVP_BUILD)||(m&&m.pvp&&/^scr-(game|final)$/.test(on))) return;
   if(m&&on==='scr-game') m.away=true; SC_LATE=false; RESPIN=null; DR.gen=(DR.gen||0)+1; clearInterval(DR.rain); const ok=resume(); if(!/^scr-(game|final|draft|hub)$/.test(on)) return;
   if(typeof askOff==='function') askOff(); document.querySelectorAll('.hx-tray').forEach(x=>x.remove()); $('#ctrl').classList.remove('lock'); offField(); if(!ok) return setupScreen();
   hub(on==='scr-hub'?HUBTAB:'next'); if(on==='scr-game'&&typeof toastS==='function') toastS('Played on somewhere else'); }
 addEventListener('storage',e=>{ if(e.key!==SEASON_KEY||!e.newValue||!LG) return; let l=null; try{ l=JSON.parse(e.newValue); }catch(x){} if(!scAhead(l,LG)) return; SC_HELD=null; if(scBooked(l)&&l.phase!=='done') SC_LATE=true; else scTaken(); });   /* another tab. A game just booked there: he is still looking at its final, so the week is not finished from here until he comes to this tab */
 const scCome=()=>{ if(!SC_LATE) return; SC_LATE=false; if(LG&&scAhead(scLocal(),LG)) scTaken(); }; ['focus','pointerdown'].forEach(k=>addEventListener(k,scCome,true));
 /* leaving the page sends anything not yet up (a lineup change, a waiver bid) */
-addEventListener('visibilitychange',()=>{ if(!LG) return; if(document.visibilityState!=='hidden'){ scCome(); if(Date.now()-SC_AT>30000) scLook(); return; } MATCH.keep(); let u=0; try{ u=Number(localStorage.getItem('gfl-season-uprev'))||0; }catch(e){} if((LG.rev||0)>u) seasonCloudPut(true); });
+addEventListener('visibilitychange',()=>{ if(MATCH&&MATCH.M&&MATCH.M.dyn&&document.visibilityState==='hidden') MATCH.keep(); if(!LG) return; if(document.visibilityState!=='hidden'){ scCome(); if(Date.now()-SC_AT>30000) scLook(); return; } if(!(MATCH.M&&MATCH.M.dyn)) MATCH.keep(); let u=0; try{ u=Number(localStorage.getItem('gfl-season-uprev'))||0; }catch(e){} if((LG.rev||0)>u) seasonCloudPut(true); });
 async function seasonCloudPut(force){ const key=scKey(); if(!key||!LG) return; if(SC_BUSY){ SC_AGAIN=force?'all':SC_AGAIN||'mark'; return; }
   let up=''; try{ up=localStorage.getItem(SC_UP)||''; }catch(e){} if(!force&&up===scMark(LG)) return; { const l=scLocal(); if(l&&(l.sid!==LG.sid||l.rev!==LG.rev)) return; }   /* what is in hand is not the season any more (another tab, or a newer one that came in during a quick game) */
   /* the write only lands on the copy last seen here; if somebody else has written since (or nothing was read yet), it is read first, and the one further on stays */
@@ -78,6 +91,10 @@ const youIdx=()=>0;
 function leaguePool(){ const key=n=>String(n).toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim().replace(/^(the|team)\s+/,'').replace(/\s+/g,'').replace(/s$/,'');
   const by={}; TEAMS.forEach(t=>{ const k=key(t.name); if(!k) return; if(!by[k]||(t.first||0)>(by[k].first||0)) by[k]=t; });
   const me=key(ME.name); return Object.entries(by).filter(([k])=>k!==me).map(([,t])=>t); }
+/* THE GFL ITSELF (12-31, the owner: "THE GFL should be all the current 12 teams, i see some past ones"): the other eleven managers' teams as they are called today (pvpTeams: the dashboard's own list, or else each team's latest name). The smaller
+   leagues still draw from every team there has been */
+function leagueNow(){ const me=String(ME.name).toLowerCase(); return pvpTeams().filter(x=>String(x.name).toLowerCase()!==me).map(x=>{ const t=TEAMS.find(t=>String(t.teamId)===String(x.tid)&&t.name===x.name); return {name:x.name,logo:(t&&t.logo)||x.logo||null,teamId:t?t.teamId:+x.tid||x.tid,first:t&&t.first}; }); }
+const leagueOf=P=>{ const L=P.id==='gfl'?leagueNow():[]; return L.length>=P.teams-1?L:leaguePool(); };
 
 /* A TEAM'S COLOURS, from its logo: the colour it shows most (a bold colour over greys, black or white, and never the
    background around the logo), and the next most that's clearly different. No logo: two colours from its name. */
@@ -102,7 +119,7 @@ function logoColors(t){ return new Promise(res=>{ const fb=()=>res(nameColors(t.
    each), and a defense the same way each week. No player-season is on two teams. */
 function pickPlayer(pos,used){ const t=roll(), ok=p=>p.pos===pos&&!used.has(p.id+'-'+p.season); let g=POOL.filter(p=>ok(p)&&TIER(p)===t); if(!g.length) g=POOL.filter(ok);
   const p=g[Math.floor(Math.random()*g.length)]; used.add(p.id+'-'+p.season); return slim(p); }
-function pickDST(){ const t=roll('D/ST'), g=DEFS.filter(d=>TIER(d.r,1)===t), d=g[Math.floor(Math.random()*g.length)]; return {id:'d'+d.id+'-'+d.season,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}; }
+function pickDST(tier){ const t=tier||roll('D/ST'), g=DEFS.filter(d=>TIER(d.r,1)===t), d=g[Math.floor(Math.random()*g.length)]; return {id:'d'+d.id+'-'+d.season,n:d.n,pos:'D/ST',season:d.season,r:d.r,a:d.a}; }
 /* a team's offense is the five who'll actually play */
 const BENCH_CAP=6;
 function pickTier(pos,used,tier){ const ok=p=>p.pos===pos&&!used.has(p.id+'-'+p.season); let g=POOL.filter(p=>ok(p)&&TIER(p)===tier); if(!g.length) g=POOL.filter(ok);
@@ -164,7 +181,7 @@ const WODDS=[['legend',6],['gold',22],['silver',36],['bronze',36]];
 function pickWire(pos,used){ let x=Math.random()*100, t='bronze'; for(const [k,p] of WODDS){ if((x-=p)<0){ t=k; break; } }
   const ok=p=>p.pos===pos&&!used.has(keyOf(p)); let g=POOL.filter(p=>ok(p)&&TIER(p)===t); if(!g.length) g=POOL.filter(ok);
   const p=g[Math.floor(Math.random()*g.length)]; used.add(keyOf(p)); return slim(p); }
-function newWire(){ if(LG.phase==='done'||(LG.rounds[LG.cur]&&LG.rounds[LG.cur].kind!=='reg')){ LG.wire=[]; return; } const used=new Set(LG.teams.flatMap(t=>[...t.roster,...(t.bench||[])].map(keyOf))), P=['QB','RB','RB','WR','WR','WR','TE'];
+function newWire(more){ if(LG.phase==='done'||(LG.rounds[LG.cur]&&LG.rounds[LG.cur].kind!=='reg')){ LG.wire=[]; return; } const used=new Set([...(more||[]),...[...LG.teams.flatMap(t=>[...t.roster,...(t.bench||[])]),...offered()].map(keyOf)]), P=['QB','RB','RB','WR','WR','WR','TE'];
   LG.wire=Array.from({length:6},()=>pickWire(P[Math.floor(Math.random()*P.length)],used)).sort((a,b)=>b.r-a.r); LG.bids={}; LG.wireDone=-1; }
 const wireOpen=()=>!!(LG&&LG.wire&&LG.wire.length&&LG.wireDone!==LG.cur&&LG.phase!=='done'&&LG.rounds[LG.cur]&&LG.rounds[LG.cur].kind==='reg');
 const myBids=()=>Object.values(LG.bids||{}).filter(v=>v>0);
@@ -185,6 +202,37 @@ function runWaivers(){ if(!wireOpen()) return []; LG.wireDone=LG.cur; const T=LG
     if(w.i===0) LG.newIds=[...(LG.newIds||[]),keyOf(p)]; return Object.assign(row,{t:w.i,bid:w.b,second:ok[1]?ok[1].b:0}); });
   LG.wire=[]; LG.bids={}; cpuLineups(); save(); return LG.wireLog.filter(x=>x.mine||x.t===0); }
 
+/* ═══ PLAYER PICKS (12-24) ═══
+   Dealt when the week comes and saved with it, so leaving or closing the app never deals others. LG.offer is what waits for you,
+   the oldest first: {wk, c:[the three], t: the one you tapped, while a full bench still has to make room for him}. One you have
+   not taken yet waits as long as the regular season lasts. The computers take theirs at once; LG.pickLog is who got whom, for the League page */
+const offerOf=()=>LG&&LG.pk&&LG.phase==='reg'&&LG.offer&&LG.offer[0]||null, offered=()=>((LG&&LG.offer)||[]).flatMap(o=>o.c);
+function offerCards(used,R=Math.random){ const left={...PICKS.spots}, out=[]; for(let P;(P=Object.keys(left)).length&&out.length<PICKS.cards;){ let x=R()*P.reduce((a,p)=>a+left[p],0); const pos=P.find(p=>(x-=left[p])<0)||P[0]; delete left[pos];
+    const free=t=>POOL.filter(p=>p.pos===pos&&TIER(p)===t&&!used.has(keyOf(p))), g=[drawOf(PICKS.odds,R),'silver','gold','legend'].map(free).find(L=>L.length); if(!g) continue; const p=g[Math.floor(R()*g.length)]; used.add(keyOf(p)); out.push(slim(p)); }
+  return out; }
+/* what a squad is worth: its best five, hurt or not, and the next man up at each position (two receivers start, so theirs counts twice); a man out for the season is not in it, and an empty place is a backup */
+function squadOf(t){ const [q,r,w,e]=['QB','RB','WR','TE'].map(pos=>[...t.roster,...(t.bench||[])].filter(p=>p.pos===pos&&!(p.inj&&p.inj.g>=99)).map(p=>p.r).sort((a,b)=>b-a)), f=x=>x==null?68:x, n=x=>Math.max(68,f(x));
+  return {five:f(q[0])+f(r[0])+f(w[0])+f(w[1])+f(e[0]),next:n(q[1])+n(r[1])+2*n(w[2])+n(e[1])}; }
+/* a computer's pick: the most for its five, then for the next man up. It passes on men who help neither, and on one who would be the first its full bench lets go: a man out for the season goes, else the lowest rated.
+   One who was lost for the season in the game just played is still in the five: the best man for his place takes it, and he goes */
+function cpuPick(t,cards){ const a=squadOf(t), B=t.bench=t.bench||[]; let p=null, top=0; cards.forEach(c=>{ const b=squadOf({roster:t.roster,bench:[...B,c]}), v=(b.five-a.five)*100+b.next-a.next; if(v>top){ top=v; p=c; } }); if(!p) return null;
+  if(B.length>=BENCH_CAP){ const lost=q=>q.inj&&q.inj.g>=99, all=[p,...B], k=t.roster.findIndex(q=>lost(q)&&all.some(b=>b.pos===q.pos)); let j=B.findIndex(lost);
+    if(j<0&&k>=0){ const s=all.filter(b=>b.pos===t.roster[k].pos).sort((x,y)=>!!x.inj-!!y.inj||y.r-x.r)[0]; t.roster[k]=s; if(s!==p) B[B.indexOf(s)]=p; return p; }
+    if(j<0){ j=B.reduce((m,q,k)=>q.r<B[m].r?k:m,0); if(B[j].r>p.r) return null; } B.splice(j,1); }
+  B.push(p); return p; }
+const pickNews=(i,p)=>(LG.pickLog=LG.pickLog||[]).push({t:i,p:{n:p.n,r:p.r,pos:p.pos,season:p.season,id:p.id}});
+/* a new week: nobody on a team or in an offer still waiting is offered, and nobody twice; what comes back is everybody who was, for the waiver list to leave out.
+   The draw comes from the season and the week, not from chance: the week can be moved on by two phones (one of them still on its final screen), and both have to deal the same three */
+function dealPicks(){ if(!LG.pk||LG.phase!=='reg'||!(PICKS.after[LG.preset]||[]).includes(LG.cur)) return; LG.pickLog=[]; const R=seedRng(midKey()+'|picks');
+  const used=new Set([...LG.teams.flatMap(t=>[...t.roster,...(t.bench||[])]),...offered()].map(keyOf)), order=LG.teams.map((_,i)=>[R(),i]).sort((a,b)=>a[0]-b[0]).map(x=>[x[1],offerCards(used,R)]);
+  order.forEach(([i,c])=>{ if(!c.length) return; if(!i){ (LG.offer=LG.offer||[]).push({wk:LG.cur,c}); return; } const p=cpuPick(LG.teams[i],c); if(p) pickNews(i,p); }); return used; }
+/* the season comes back from a save: a phone with an older game on it knows nothing of a pick that waits, and may have put one of the three on a team or on its waiver list. He is taken; the others stay */
+function offerFree(){ if(!LG.offer) return; const own=new Set([...LG.teams.flatMap(t=>[...t.roster,...(t.bench||[])]),...LG.wire].map(keyOf)); LG.offer=LG.offer.filter(o=>{ const him=o.c[o.t]; o.c=o.c.filter(p=>!own.has(keyOf(p))); o.t=o.c.indexOf(him); if(o.t<0) delete o.t; return o.c.length; }); }
+/* your tap: he is yours there and then. With a full bench he waits, tapped, for pickEnd: j is the man who leaves for him, -1 passes, nothing gives him the free place */
+function pickTap(k){ const o=offerOf(); if(!o||o.t!=null||!o.c[k]) return; o.t=k; if((LG.teams[0].bench||[]).length<BENCH_CAP) pickEnd(); else save(); }
+function pickEnd(j){ const o=offerOf(); if(!o||o.t==null) return; const p=o.c[o.t], B=LG.teams[0].bench=LG.teams[0].bench||[]; if(j!==-1){ if(j==null){ if(B.length>=BENCH_CAP) return; B.push(p); } else { if(!B[j]) return; B.splice(j,1,p); } LG.newIds=[...(LG.newIds||[]),keyOf(p)]; pickNews(0,p); }
+  LG.offer.shift(); save(); }
+
 const blank=()=>({g:0,w:0,l:0,t:0,pf:0,pa:0,py:0,ry:0,ya:0,take:0,give:0,sk:0});
 
 /* everyone plays everyone once (the circle method), home and away alternating. (12-30, LAB.fairHome=0: as it was) by the pair alone, and by the week only for the one team that never moves: a team moves
@@ -196,19 +244,19 @@ function roundRobin(ids){ const a=ids.slice(), fair=!(typeof window!=='undefined
 /* THE SEASON PACK. Every team starts from the same spread: one legend, one gold, one silver and two bronze, dealt to the
    five spots at random. Yours come out of one pack, face down; tap each to turn it over. The defense is spun each week. */
 const SPREAD_T=['legend','gold','silver','bronze','bronze'], dealSpread=()=>SPREAD_T.slice().sort(()=>Math.random()-.5);
-function seasonPack(tz0){ DR.i=-1; DR.got=[]; DR.gen=(DR.gen||0)+1; const gen=DR.gen, tz=tz0||dealSpread(); OSLOTS.forEach((pos,k)=>{ DR.got[k]=four(pos,tz[k])[0]; }); DR.deal=DR.got.slice(0,5); DR.got=[];   /* dealt now, shown as each is turned over */
+function seasonPack(tz0){ DR.i=-1; DR.got=[]; DR.gen=(DR.gen||0)+1; const gen=DR.gen, tz=tz0||dealSpread(); OSLOTS.forEach((pos,k)=>{ DR.got[k]=four(pos,tz[k])[0]; }); DR.deal=DR.got.slice(0,5); DR.got=[]; if(typeof pvpFive==='function') pvpFive(DR.deal);   /* dealt now, shown as each is turned over */
   screen('draft'); slotsHTML(); const five=DR.deal, pvp=typeof PVP_BUILD!=='undefined'&&PVP_BUILD;
   /* (12-23) the pack is plain foil: only the light that comes out of it, in the colour of the best of the five, says anything */
   PKS.open({t:'neutral',lab:pvp?'Your team':'Season',glow:PKS.best(five),title:pvp?'Your pack':'Your season pack',backs:five.map(()=>''),z:PKS.deckZ(),then:()=>seasonDeal(gen)}); }
 /* the five, one at a time; when the last is turned over they take the field (his numbers light as he is turned: v6-screens.js) */
 function seasonDeal(gen){ const five=DR.deal; PKS.turn({cards:five,done:()=>{ if(gen!==DR.gen) return; DR.i=typeof PVP_BUILD!=='undefined'&&PVP_BUILD?5:SLOTS.length; stageRoster(); }}); }
 async function newLeague(preset){
-  const P=PRESETS.find(p=>p.id===preset)||PRESETS[1], opp=leaguePool().sort(()=>Math.random()-.5).slice(0,P.teams-1);
+  const P=PRESETS.find(p=>p.id===preset)||PRESETS[1], opp=leagueOf(P).sort(()=>Math.random()-.5).slice(0,P.teams-1);
   const used=new Set((DR.got||[]).slice(0,5).filter(Boolean).map(p=>p.id+'-'+p.season)), teams=[ME,...opp].map((t,i)=>({name:t.name,logo:t.logo||null,teamId:t.teamId,first:t.first,
-    roster:i===0?DR.got.slice(0,5).map(slim):(tz=>OSLOTS.map((pos,k)=>pickTier(pos,used,tz[k])))(dealSpread()),dst:i===0?DR.got[5]:pickDST(),col:null,st:blank(),faab:100,bench:['QB','RB','WR','TE'].map(pos=>pickTier(pos,used,'bronze'))}));
+    roster:i===0?DR.got.slice(0,5).map(slim):(tz=>OSLOTS.map((pos,k)=>pickTier(pos,used,tz[k])))(dealSpread()),dst:i===0?DR.got[5]:pickDST(dstTier({pk:1,preset:P.id,cur:0})),col:null,st:blank(),faab:100,bench:['QB','RB','WR','TE'].map(pos=>pickTier(pos,used,'bronze'))}));
   const cols=await Promise.all(teams.map((t,i)=>{ const k=typeof kitCols==='function'&&kitCols(i===0?pvpTid():t.teamId); return k?Promise.resolve(k):logoColors(t); })); teams.forEach((t,i)=>t.col=cols[i]);   /* a team's chosen colours first (12-03) */
   const order=teams.map((_,i)=>i).sort(()=>Math.random()-.5);
-  LG={v:1,wi:1,preset:P.id,name:P.name,po:P.po,teams,rounds:roundRobin(order).map((g,i)=>({kind:'reg',label:'Week '+(i+1),games:g.map(x=>({...x,s:null}))})),cur:0,dstRound:0,byes:['long','gfl'].includes(P.id)?makeByes(teams.length-1):null,
+  LG={v:1,wi:1,pk:1,preset:P.id,name:P.name,po:P.po,teams,rounds:roundRobin(order).map((g,i)=>({kind:'reg',label:'Week '+(i+1),games:g.map(x=>({...x,s:null}))})),cur:0,dstRound:0,byes:['long','gfl'].includes(P.id)?makeByes(teams.length-1):null,
     ps:[0,1,2,3,4].map(()=>({g:0,att:0,comp:0,py:0,ptd:0,int:0,sk:0,car:0,ry:0,rushtd:0,tgt:0,rec:0,recy:0,rtd:0,fum:0})),dst:[],alive:null,champ:null,phase:'reg',wire:[]};
   save(); }
 
@@ -268,9 +316,9 @@ function playoffRound(){ const a=LG.alive, kind=a.length===6?'Wild card':a.lengt
 function advance(){ const R=LG.rounds[LG.cur];
   if(R.kind==='po'){ const won=R.games.map(g=>g.s[0]>g.s[1]?g.h:g.a), seed=i=>LG.seeds.indexOf(i); LG.alive=[...(R.bye||[]),...won].sort((x,y)=>seed(x)-seed(y)); }
   if(R.kind==='reg'&&LG.cur===LG.rounds.length-1){ LG.seeds=standings().map(x=>x.i); LG.alive=LG.seeds.slice(0,LG.po); LG.phase='po'; }
-  if(LG.phase==='po'&&LG.alive.length===1){ LG.champ=LG.alive[0]; LG.phase='done'; recordTrophy(); save(); return; }
+  if(LG.phase==='po'&&LG.alive.length===1){ LG.champ=LG.alive[0]; LG.phase='done'; delete LG.offer; recordTrophy(); save(); return; }
   if(LG.phase==='po'&&LG.cur===LG.rounds.length-1) playoffRound();
-  if(wireOpen()) runWaivers(); delete LG.mid; delete LG.dpk; LG.cur++; LG.teams.forEach((t,i)=>{ if(i) t.dst=pickDST(); }); recover(); cpuLineups(); newWire(); save(); }
+  if(wireOpen()) runWaivers(); delete LG.mid; delete LG.dpk; LG.cur++; LG.teams.forEach((t,i)=>{ if(i) t.dst=pickDST(dstTier(LG)); }); recover(); newWire(dealPicks()); cpuLineups(); save(); }
 /* ONE RE-SPIN A WEEK, for everyone. Yours you take yourself from the hub; each other team takes its own here: it spins a
    new player at its weakest spot and keeps whichever of the two is better. The moves are listed with the week's results. */
 function cpuRespins(){ const used=new Set(LG.teams.flatMap(t=>[...t.roster,...(t.bench||[])].map(p=>p.id+'-'+p.season))); LG.moves=[];
@@ -299,8 +347,8 @@ function openSubs(){ HX.subs(); }
 /* Subs is up (12-24): the game clock and the men walking back to the line wait until it is closed */
 function subsUp(){ return !!document.querySelector('#scr-game>.hx-tray:not(.out)'); }
 /* THE WAY OUT, from every pack screen and every game */
-function draftWhere(){ if(typeof pvpActive==='function'&&pvpActive()) return 'Head to head · your team'; if(RESPIN) return 'Add a player'; if(QUICK) return 'Quick game · your team'; if(SETUP) return 'New season · your team'; if(LG) return esc(LG.rounds[LG.cur].label)+' · your defense'; return 'Packs'; }
-function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpCancelBuild(); DR.gen=(DR.gen||0)+1; clearInterval(DR.rain);
+function draftWhere(){ if(DYN.deck) return DYN.where(); if(typeof pvpActive==='function'&&pvpActive()) return (PVP_BUILD&&PVP_BUILD.rules.tour?'Tournament':'Head to head')+' · your team'; if(RESPIN) return 'Add a player'; if(QUICK) return 'Quick game · your team'; if(SETUP) return 'New season · your team'; if(LG) return esc(LG.rounds[LG.cur].label)+(DR.i>6?' · your pick':' · your defense'); return 'Packs'; }
+function leaveDraft(){ if(DYN.deck) return DYN.leave(); if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpCancelBuild(); DR.gen=(DR.gen||0)+1; clearInterval(DR.rain);
   if(RESPIN){ DR.got[RESPIN.i]=RESPIN.save; RESPIN=null; DR.i=6; return hub('next'); }
   if(QUICK) return quickDone();
   if(SETUP){ SETUP=null; DR.i=0; DR.got=[]; return leaguePicker(); }
@@ -320,21 +368,25 @@ function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement(
   const lv=$('#gm-leave'); if(lv) lv.onclick=()=>{ if(P.mine) return gameMenu('leave'); close(); pvpLeaveNow(); };
   const ff=$('#gm-ff'); if(ff) ff.onclick=()=>gameMenu('ff');
   const yes=$('#gm-yes'); if(yes) yes.onclick=()=>{ if(step==='leave'){ close(); return pvpLeaveNow(); } yes.disabled=true; yes.textContent='Forfeiting'; MATCH.forfeit().finally(close); }; }
-function leaveGame(){ if(LG&&!QUICK&&!(MATCH.M&&MATCH.M.pvp)&&MATCH.waits()) return leaveNow();   /* (12-24) a season game that has not kicked off yet: nothing to lose, so nothing is asked */
+function leaveGame(){ { const d=MATCH.M&&MATCH.M.dyn; if(d&&!d.on()) return leaveNow(); }   /* a Dynasty game nothing has been snapped in */ if(LG&&!QUICK&&!(MATCH.M&&MATCH.M.pvp)&&MATCH.waits()) return leaveNow();   /* (12-24) a season game that has not kicked off yet: nothing to lose, so nothing is asked */
   if(MATCH.M&&MATCH.M.pvp){ if(MATCH.M.pvp.spec) return pvpLeaveNow(); return gameMenu(); }
-  ask({title:QUICK?'Leave this quick game?':MATCH.busy()?'Leave mid-play? It counts against you':'Leave this game?',img:askVs(ME,CPU),yes:'Leave',no:'Keep playing',danger:true},leaveNow); }
-function offField(){ SIM.stop(); GAME.show(false); const b=$('#ban'), h=$('#hurtn'); if(b) b.className='banner'; if(h) h.className='hurtn'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); ['#ctrl','#drive'].forEach(k=>{ const e=$(k); if(e) e.classList.remove('lock'); }); }   /* (12-30) the buttons a card had locked as well: left with a card up, the next game that went on at the line had dead ones. And the card of an injury */
+  const D=MATCH.M&&MATCH.M.dyn; ask(Object.assign({title:QUICK&&!D?'Leave this quick game?':MATCH.busy()?'Leave mid-play? It counts against you':'Leave this game?',img:askVs(ME,CPU),yes:'Leave',no:'Keep playing',danger:true},D?D.ask():null),leaveNow); }
+function offField(){ SIM.stop(); GAME.show(false); const b=$('#ban'), h=$('#hurtn'); if(b) b.className='banner'; if(h) h.className='hurtn'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); ['#ctrl','#drive'].forEach(k=>{ const e=$(k); if(e) e.classList.remove('lock'); }); }   /* (12-30) the buttons a card had locked as well: left with a card up, the next game that went on at the line had dead ones */
 function leaveNow(){
   MATCH.keep(true); offField();
+  if(MATCH.M&&MATCH.M.dyn) return MATCH.M.dyn.leave();   /* (12-23) Dynasty: it counts from the first snap */
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }
 /* finish the round without you: every game left gets simulated */
 function simRound(){ const R=LG.rounds[LG.cur]; R.games.forEach(g=>{ if(!g.s) simGame(g,R.kind==='po'); }); advance(); }
 
+/* (12-30) THE HOUSE FILLS WITH THE SEASON: how much of the home side stays away. Nobody in the first two weeks, in the playoffs, or as long as the home team has lost no more than one game more than it has won; a twentieth for every loss beyond that, a fifth at most (0-5).
+   The seats thin out from the top (copy in v6-crowd.js), and whoever leaves early in a game that is lost leaves from there. No word says it */
+function houseOut(R,g){ if(window.LAB&&LAB.crHouse!=null&&!LAB.crHouse||R.kind!=='reg'||LG.rounds.indexOf(R)<2) return 0; const s=LG.teams[g.h].st; return Math.max(0,Math.min(4,s.l-s.w-1))*.05; }
 /* YOUR GAME. Kits: the home side in its home look, the visitors in theirs, unless they'd look alike. */
 function kickoff(){ scLook();
   const R=LG.rounds[LG.cur], g=myGame(R), home=g.h===0, them=LG.teams[home?g.a:g.h], me=LG.teams[0], mid=midOf();
   me.dst=DR.got[5]; const myT=pvpTid(), [hk,ak]=dressTeams(home?me.col:them.col,home?them.col:me.col,home?myT:them.teamId,home?them.teamId:myT); setKits(home?hk:ak,home?ak:hk);
-  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',mid,lineup:mid?mid.s.lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,arrive:arriveFor(R,g),event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
+  CPU=them; screen('game'); MATCH.start({lg:true,team:them,dst:them.dst,off:offR(them),home,label:R.label,mustWin:R.kind==='po',mid,lineup:mid?mid.s.lineup:gameLineup(me),time:sceneFor(R,g).time,snow:sceneFor(R,g).snow,rain:sceneFor(R,g).rain,arrive:arriveFor(R,g),yr:yearFor(R),cold:coldFor(R,g),gone:houseOut(R,g),event:R.kind==='po'?{label:R.label==='The final'?'CHAMPIONSHIP':R.label.toUpperCase(),big:R.label==='The final'}:null}); }
 /* the final whistle: your line goes in the book, then the rest of the round */
 function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) return; const home=g.h===0, st=M.st, fum=M.ps.reduce((s,p)=>s+p.fum,0);
   const mine={pts:M.score[0],py:st.py,ry:st.ry,give:st.int+fum,sk:st.sk}, theirs={pts:M.score[1],py:M.opp.py||0,ry:M.opp.ry||0,give:M.dst.int+M.dst.fum,sk:M.dst.sk};
@@ -348,7 +400,7 @@ function seasonFinal(M){ const R=LG.rounds[LG.cur], g=myGame(R); if(!g||g.s) ret
   addD(0,DR.got[5],{sk:M.dst.sk,ints:M.dst.int,fum:M.dst.fum,pts:M.score[1],py:O.py||0,ry:O.ry||0}); addD(oi,them.dst,{sk:st.sk,ints:st.int,fum,pts:M.score[0],py:st.py,ry:st.ry});
   delete LG.mid; LG.dst.push({round:R.label,n:DR.got[5].n,season:DR.got[5].season,r:DR.got[5].r,sk:M.dst.sk,take:M.dst.int+M.dst.fum,pa:M.score[1],ya:M.opp.yds});
   save(); }
-function seasonContinue(){ simRound(); hub('next'); }
+function seasonContinue(){ const R=LG.rounds[LG.cur]; simRound(); hub('next'); HX.scores(R); }   /* (12-30) the week's other games come in over the season's page (v6-hub.js) */
 /* (12-24) his game this week is in the book and the week has not moved on: he closed the app on the final screen. The rest of the round is played when he
    comes back; he used to be asked to play the same game again, for nothing */
 function gamePlayed(){ if(!LG||LG.phase==='done') return false; const R=LG.rounds&&LG.rounds[LG.cur], g=R&&myGame(R); return !!(g&&g.s); }
@@ -453,15 +505,26 @@ function shLines(p,s){ if(p.pos==='QB') return [`${s.py||0} yds · ${s.ptd||0} T
   if(p.pos==='RB') return [`${s.ry||0} yds · ${s.rushtd||0} TD`,`${s.car||0} carries${s.rec?' · '+s.rec+' catches for '+s.recy:''}`];
   return [`${s.recy||0} yds · ${s.rtd||0} TD`,`${s.rec||0} catches${s.tgt?' on '+s.tgt+' targets':''}`]; }
 
+/* THE GAME IN ONE LINE (12-30, LAB.gameLine=0: as it was): in the free strip under the tiles the points of each quarter, your side on top, and
+   your chance from the kickoff to the end, in your colour above the middle and in theirs below it, as on the final page. low: the comeback's lowest point */
+const gameLineOn=()=>!(typeof window!=='undefined'&&window.LAB&&LAB.gameLine!=null&&!+LAB.gameLine);
+function shLine(x,L,low){ const Y=1182, H=72, [ca,cb]=L.cols; shNotch(x,64,Y,SHW-128,H,8,'#1A1E25'); let X0=92;
+  if(L.qs){ x.font='700 28px Inter'; const w=Math.max(50,16+Math.max(...L.qs.flat().map(v=>x.measureText(String(v)).width))); [ca,cb].forEach((c,i)=>{ const y=Y+H/2+(i?15:-15); x.fillStyle=c; x.fillRect(X0,y-8,16,16); L.qs.forEach((q,k)=>shText(x,q[i],X0+22+w/2+k*w,y+10,'700 28px Inter','#FDFEFC',{al:'center'})); }); X0+=22+L.qs.length*w+18; }
+  const X1=SHW-92, T=Y+8, B=Y+H-8, mid=(T+B)/2, px=t=>X0+(X1-X0)*Math.max(0,Math.min(1,(t-L.t0)/Math.max(1,L.t1-L.t0))), py=v=>T+(B-T)*(1-v), P=L.pts.map(([t,v])=>[px(t),py(v)]);
+  x.fillStyle='rgba(253,254,252,.16)'; for(let t=L.t0+L.q;t<Math.min(L.t1,4*L.q+1);t+=L.q) if(px(t)<X1-2) x.fillRect(Math.round(px(t))-1,T,2,B-T); x.fillRect(X0,mid-1,X1-X0,2);
+  [[ca,T-10,mid],[cb,mid,B+10]].forEach(([c,a,b])=>{ x.save(); x.beginPath(); x.rect(X0-8,a,X1-X0+16,b-a); x.clip(); const go=()=>{ x.beginPath(); P.forEach(([u,v],i)=>i?x.lineTo(u,v):x.moveTo(u,v)); };
+    go(); x.lineTo(P[P.length-1][0],mid); x.lineTo(P[0][0],mid); x.closePath(); x.globalAlpha=.3; x.fillStyle=c; x.fill(); x.globalAlpha=1; go(); x.strokeStyle=c; x.lineWidth=5; x.lineJoin='round'; x.lineCap='round'; x.stroke(); x.restore(); });
+  if(low){ const p=P.reduce((m,q)=>!m||q[1]>m[1]?q:m,null); x.beginPath(); x.arc(p[0],p[1],9,0,7); x.fillStyle='#0E1013'; x.fill(); x.beginPath(); x.arc(p[0],p[1],6.5,0,7); x.fillStyle='#F0CE26'; x.fill(); } }
 async function cardGame(d){ await shFonts(); const [c,x]=shCanvas(); const [lm,lt,pi]=await Promise.all([shImg(d.me.logo),shImg(d.them.logo),shImg(d.pog?SHOT(d.pog.p.id):null)]);
-  shBase(x,d.label+' · Final'+(d.ot?' · OT':''),d.col);
+  shBase(x,d.label+(/ final$/i.test(d.label)?'':' · Final')+(d.ot?' · OT':''),d.col);
   shText(x,d.res==='W'?'YOU WIN':d.res==='L'?'YOU LOSE':'A TIE',64,204,'400 88px Silkscreen',d.res==='W'?'#F0CE26':d.res==='L'?'#FF5C7E':'#FDFEFC');
+  if(d.cb){ shText(x,'Comeback',SHW-64,136,'700 24px Inter','#FDFEFC',{al:'right'}); shText(x,d.cb+'%',SHW-64,204,'400 72px Silkscreen','#F0CE26',{al:'right'}); }   /* (12-29) won from the lowest his chance had been */
   const Y=250, W=(SHW-128-12)/2;
   [[d.me,lm,d.res!=='L'],[d.them,lt,d.res!=='W']].forEach(([t,img,hi],i)=>{ const X=64+i*(W+12); shNotch(x,X,Y,W,330,10,'#1A1E25'); shCrest(x,img,t.name,X+32,Y+32,150);
     shText(x,String(t.sc),X+W-36,Y+176,'400 128px Silkscreen',hi?'#FDFEFC':'rgba(253,254,252,.38)',{al:'right'});
     shFit(x,t.name,X+32,Y+264,'800',38,'Inter',hi?'#FDFEFC':'rgba(253,254,252,.55)',W-64); shText(x,t.sub||'',X+32,Y+304,'600 23px Inter','rgba(253,254,252,.5)',{up:true,ls:2,max:W-64}); });
   if(d.pog) shStar(x,'Player of the game',d.pog.p,pi,d.pog.lines,612);
-  shTiles(x,d.tiles,1020); shText(x,d.foot||'',64,SHH-60,'600 24px Inter','rgba(253,254,252,.45)',{up:true,ls:2,max:SHW-128}); return c; }
+  shTiles(x,d.tiles,1020); if(d.line) shLine(x,d.line,d.cb); shText(x,d.foot||'',64,SHH-60,'600 24px Inter','rgba(253,254,252,.45)',{up:true,ls:2,max:SHW-128}); return c; }
 
 async function cardTeam(d){ await shFonts(); const [c,x]=shCanvas(); const imgs=await Promise.all([shImg(d.logo),...d.five.map(p=>shImg(SHOT(p.id))),shImg(d.dst?nflLogo(d.dst.n):null)]);
   shBase(x,d.label,d.col); shCrest(x,imgs[0],d.name,64,122,140); shFit(x,d.name,232,196,'800',60,'Inter','#FDFEFC',SHW-64-232);
@@ -491,10 +554,10 @@ async function cardSeason(d){ await shFonts(); const [c,x]=shCanvas(); const [lg
 /* what goes on each picture */
 function gameShareData(M){ const L=(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)), ps=M.ps, [a,b]=M.score; let bi=0; L.forEach((p,i)=>{ if(ps[i]&&shScore(ps[i])>shScore(ps[bi])) bi=i; });
   const pvp=!!M.pvp, season=!pvp&&typeof LG!=='undefined'&&LG&&!(typeof QUICK!=='undefined'&&QUICK), me=season?LG.teams[0]:null, them=CPU;
-  /* (12-30, LAB.tourName=0: as it was) a tournament game goes by its round here too. cardGame puts " · Final" behind it: the title game's round is just that word, so it carries the tournament's in front */
-  const T=pvp&&!(typeof window!=='undefined'&&window.LAB&&LAB.tourName!=null&&!+LAB.tourName)&&M.pvp.doc&&M.pvp.doc.tour, lab=T&&T.lab?(/^final$/i.test(T.lab)?'Tournament':T.lab):'';
-  return {label:pvp?lab||'Head to head':season?LG.rounds[LG.cur].label:'Quick game', col:(me&&me.col&&me.col[0])||'#4C9EFF', res:a>b?'W':a<b?'L':'T', ot:M.ot,
-    me:{name:ME.name,logo:ME.logo,sc:a,sub:season?'You · '+recTxt(me.st):'You'}, them:{name:them.name,logo:them.logo,sc:b,sub:season&&them.st?recTxt(them.st):''},
+  /* (12-30, LAB.tourName=0: as it was) a tournament game goes by its round here too. cardGame puts " · Final" behind it unless it ends in " final" already: the title game's round is just that word, so it carries the tournament's in front */
+  const T=pvp&&!(typeof window!=='undefined'&&window.LAB&&LAB.tourName!=null&&!+LAB.tourName)&&M.pvp.doc&&M.pvp.doc.tour, lab=T&&T.lab?(/^final$/i.test(T.lab)?'Tournament · Final':T.lab):'';
+  return {label:pvp?lab||'Head to head':season?LG.rounds[LG.cur].label:(M.dyn&&M.dyn.label)||'Quick game', col:(me&&me.col&&me.col[0])||'#4C9EFF', res:a>b?'W':a<b?'L':'T', ot:M.ot, cb:a>b&&typeof STORY!=='undefined'&&STORY.comeback||0, line:gameLineOn()&&typeof STORY!=='undefined'&&STORY.line||null,
+    me:{name:teamN(ME),logo:ME.logo,sc:a,sub:season?'You · '+recTxt(me.st):'You'}, them:{name:teamN(them),logo:them.logo,sc:b,sub:season&&them.st?recTxt(them.st):''},
     pog:L[bi]?{p:L[bi],lines:shLines(L[bi],ps[bi])}:null,
     tiles:[[M.st.py+M.st.ry,'Your yards'],[M.opp.yds||0,'Yds allowed'],[M.dst.int+M.dst.fum,'Takeaways'],[M.dst.sk,'Sacks']],
     foot:(DR.got[5]?DR.got[5].season+' '+DR.got[5].n+' defense · ':'')+(season?LG.name+' season':'GFL Seasons')}; }
@@ -582,6 +645,11 @@ function sceneFor(R,g){ const k=LG.rounds.indexOf(R), reg=LG.rounds.filter(r=>r.
    more often snow. A season started before this (no wi) keeps the weather it had. */
 function arriveFor(R,g){ if(!LG.wi||!g) return null; const s=sceneFor(R,g); if(s.snow||s.rain) return null; const k=LG.rounds.indexOf(R), reg=LG.rounds.filter(r=>r.kind==='reg').length, r=seedRng('in:'+LG.name+':'+k+':'+g.h+'-'+g.a);
   if(r()>=1/6) return null; const q=r()<.5?2:3; return {q,w:k>=reg*.6&&r()<.6?'snow':'rain'}; }
+/* (12-30) THE TIME OF YEAR: how much of the regular season has been played before this game, 0 to 1. For the light alone (phase in v6-ground.js) */
+function yearFor(R){ const reg=LG.rounds.filter(r=>r.kind==='reg').length; return reg?Math.min(1,LG.rounds.indexOf(R)/reg):null; }
+/* (12-30) A COLD DAY: a dry game from the week on in which it can snow (sceneFor), also while the snow or the rain is still on its way. What people wear and their breath, nothing else: it is no weather (that is clear, rain or snow), so
+   it stands beside rain and snow, never in one of them: those two decide who slips, what a hand holds and where a kick goes */
+function coldFor(R,g){ const s=sceneFor(R,g), reg=LG.rounds.filter(r=>r.kind==='reg').length; return !s.rain&&!s.snow&&LG.rounds.indexOf(R)>=reg*.6; }
 function paintScenes(){ document.querySelectorAll('canvas[data-scene]').forEach(c=>{ try{ pxScene(c,JSON.parse(c.dataset.scene)); }catch(e){} }); }
 /* pixel icons for the menu bar, drawn from rows of a 12x12 grid */
 const ICONS={next:['............','....####....','..##....##..','.#..#..#..#.','#..........#','#..######..#','#..........#','.#..#..#..#.','..##....##..','....####....','............','............'],
@@ -678,9 +746,9 @@ function troPane(){ const P=$('#tro-pane'); if(!P) return; const L=trophies(), t
   document.querySelectorAll('[data-trt]').forEach(b=>b.classList.toggle('on',b.dataset.trt===tab));
   if(tab==='sea'){ P.innerHTML=seasonShelfHTML(L.filter(t=>!t.kind||t.kind==='res').sort((a,b)=>(b.at||0)-(a.at||0))); return paintTrophies(); }
   P.innerHTML='<div class="lg-empty">Loading</div>';
-  if(tab==='tour'){ (typeof tourHistHTML==='function'?tourHistHTML():Promise.resolve('')).then(h=>{ if(!live()) return; P.innerHTML=h||'<div class="lg-empty">No tournaments yet</div>'; paintTrophies(); }).catch(()=>{ if(live()) P.innerHTML='<div class="lg-empty">Couldn’t load the tournaments</div>'; }); return; }
-  (typeof pvpRecordsHTML==='function'?pvpRecordsHTML():Promise.resolve('')).then(h=>{ if(live()) P.innerHTML=h||'<div class="lg-empty">No head-to-head games yet</div>'; }).catch(()=>{ if(live()) P.innerHTML='<div class="lg-empty">Couldn’t load your records</div>'; }); }
-function openTrophies(from){ const body=from==='setup'?$('#scr-match'):$('#scr-hub .hb-body'); if(!body) return;
+  if(tab==='tour'){ (typeof tourHistHTML==='function'?tourHistHTML():Promise.resolve('')).then(h=>{ if(!live()) return; P.innerHTML=h||'<div class="lg-empty">No tournaments yet</div>'; paintTrophies(); }).catch(()=>{ if(live()) pvpFail(P,'Couldn’t load the tournaments',troPane); }); return; }
+  (typeof pvpRecordsHTML==='function'?pvpRecordsHTML():Promise.resolve('')).then(h=>{ if(!live()) return; P.innerHTML=h||'<div class="lg-empty">No head-to-head games yet</div>'; if(typeof plqWire==='function') plqWire(P); }).catch(()=>{ if(live()) pvpFail(P,'Couldn’t load your records',troPane); }); }
+function openTrophies(from){ const body=from==='setup'?$('#scr-match'):$('#scr-hub .hb-body'); if(!body) return; if(from==='setup'&&typeof DYN!=='undefined') DYN.off();
   body.innerHTML=from==='setup'?`<div class="tro-wrap">${trophyCaseHTML('Back')}</div>`:trophyCaseHTML('Back to the season'); troPane();
   document.querySelectorAll('[data-trt]').forEach(b=>b.onclick=()=>{ TRO_TAB=b.dataset.trt; troPane(); });
   $('#tro-back').onclick=()=>from==='setup'?setupScreen():hub(HUBTAB); }
@@ -691,36 +759,40 @@ function openTrophies(from){ const body=from==='setup'?$('#scr-match'):$('#scr-h
 let QUICK_ONLY=false;
 function setupScreen(){ if(typeof pvpSpecEnd==='function') pvpSpecEnd(); screen('match'); const tc=trophies().length, tint=(ME.col&&ME.col[0])||'';
   if(typeof resume==='function') resume();
-  if(!SC_PULLED&&!QUICK_ONLY){ SC_PULLED=true; seasonCloudPull().then(ch=>{ if(ch&&$('.bento')) setupScreen(); }).catch(()=>{}); }
+  if(!SC_PULLED&&!QUICK_ONLY){ SC_PULLED=true; seasonCloudPull().then(ch=>{ const on=($('.scr.on')||{}).id, m=MATCH.M; if(ch&&$('.mu.menu.hm')&&on!=='scr-dyn'&&!DYN.deck&&!(m&&m.dyn&&/^scr-(game|final)$/.test(on))) setupScreen(); }).catch(()=>{}); }   /* (12-24) a late answer takes nobody off a page, a pack or a game of Dynasty, or out of an old one */
   const L=!QUICK_ONLY&&LG?LG:null, me=L?L.teams[0]:null, R=L?L.rounds[L.cur]:null;
   const place=L?ordinal(standings().findIndex(x=>x.i===0)+1):'', fin=L&&typeof myFinish==='function'?myFinish():null;
   const status=!L?'':L.phase==='done'?(fin?fin.f:'Season over')+' · '+recTxt(me.st):esc(R.label)+' · '+recTxt(me.st)+' · '+place;
+  if(typeof MAP!=='undefined'&&MAP.on()){ $('#scr-match').innerHTML=MAP.html(); MAP.show(); hmWatch(); if(typeof tourWire==='function') tourWire(); pvpBadge(); return; }   /* (12-30) the home is a map: v6-map.js; LAB.mapHome=0: the tiles below */
   /* THE HOME (12-10, live v1056): one stadium picture behind the whole screen, each section a pixel glass tile a
      row tall with a big headline, its text and buttons on a dark side that fades into its picture, the bento centred */
   $('#scr-match').innerHTML=`<div class="hm-sky" aria-hidden="true"></div><div class="mu menu hm">${typeof HOWTO!=='undefined'?HOWTO.btn():''}${typeof SND!=='undefined'?SND.btn():''}<div class="hm-fit"><div class="hm-wm" role="img" aria-label="GFL Seasons"><b class="hm-wm-g" aria-hidden="true"><i>GFL</i><i>GFL</i></b><span class="hm-wm-s" aria-hidden="true">Seasons</span></div><div class="bento${QUICK_ONLY?' q':''}">
-    ${QUICK_ONLY?'':mnSeason(L,status,tint)}
+    ${QUICK_ONLY?'':mnSeason(L,status,tint)}<div class="hm-two">${QUICK_ONLY?'':DYN.row()}${typeof BACK!=='undefined'?BACK.tile():''}</div>
     <section class="bt bt-quick bt-tour">${sceneImg('bracket')}<div class="bt-in"><h2 class="hm-h">Tournament</h2><div class="bt-acts col" id="tour-acts">${typeof tourTile==='function'?tourTile():''}</div></div></section>
     <section class="bt bt-h2h">${sceneImg('faceoff')}<div class="bt-in"><h2 class="hm-h">Head to head</h2><div class="bt-acts col"><button class="btn w" id="qgpvp" data-pvp>Play a friend</button></div></div></section>
     <section class="bt bt-tro">${sceneImg('trophy',tint)}<div class="bt-in"><h2 class="hm-h">Seasons History</h2><div class="bt-acts"><button class="btn w" id="st-tro">View history</button>${typeof ACH_ON!=='undefined'&&ACH_ON?`<button class="ach-btn" id="bt-ach" aria-label="Achievements">${ACH_ICON}</button>`:''}</div></div></section>
   </div></div></div>`;
   /* (12-11) it shows once its fonts are in and it's fitted, so nothing resizes in front of you (at once when they already are) */
   paintArt(); hmFit(); { const F=$('.hm .hm-fit'), show=()=>{ hmFit(); if(F) F.classList.add('ok'); window.__hmShown=1; }; if(window.__hmShown||!document.fonts) show(); else { requestAnimationFrame(()=>document.fonts.ready.then(show)); setTimeout(show,1500); } }   /* the first time, a frame for its fonts to be asked for */
-  hmSay(); if(!window.__hmObs){ const s=$('#scr-match'); if(s){ window.__hmObs=new MutationObserver(()=>hmSay()); window.__hmObs.observe(s,{childList:true}); } }
+  hmWatch();
   { const b=$('.hm .bento'); if(b&&window.ResizeObserver){ let h0=b.offsetHeight; new ResizeObserver(()=>{ const h=b.offsetHeight; if(h&&h!==h0){ h0=h; hmFit(); } }).observe(b); } }   /* a tile that changes later refits the column */   /* whatever else draws in this slot (history, invites) says so */
   const nb=$('#bt-new'); if(nb) nb.onclick=()=>leaguePicker();   /* (12-23) the old one goes at Open Season Pack, not here */
   const cb=$('#bt-cont'); if(cb) cb.onclick=()=>hub('next');
-  { const hw=$('#hm-how'); if(hw) hw.onclick=()=>HOWTO.open(); }
-  mnTaps(); if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
+  { const hw=$('#hm-how'); if(hw) hw.onclick=()=>HOWTO.open(); const bk=$('#hm-back'); if(bk) bk.onclick=()=>BACK.open(); }
+  mnTaps(); if(typeof tourWire==='function') tourWire(); const dg=$('#bt-drill'); if(dg) dg.onclick=()=>drillGo(); $('#qgpvp').onclick=()=>pvpHub(); pvpBadge(); $('#st-tro').onclick=()=>openTrophies('setup'); { const d=$('#bt-dyn'); if(d) d.onclick=()=>DYN.enter(); } const ab=$('#bt-ach'); if(ab) ab.onclick=()=>openAch('setup'); }
 /* (user 12-11: "doesn't actually fit on my phone") the home fits the frame the app gives it under its nav: the wordmark
    shrinks first (down to 56px letters), then the whole column scales down (to 80%), so every tile and the players along
    the foot of the picture show without scrolling. Shorter than that, it scrolls. */
-function hmFit(){ const m=document.querySelector('.mu.menu.hm'), f=m&&m.querySelector('.hm-fit'), w=f&&f.querySelector('.hm-wm'), b=f&&f.querySelector('.bento'); if(!b||!m.clientHeight) return;   /* hidden (another tab): leave it as it was */
+function hmFit(){ if(typeof MAP!=='undefined'&&MAP.fit()) return; const m=document.querySelector('.mu.menu.hm'), f=m&&m.querySelector('.hm-fit'), w=f&&f.querySelector('.hm-wm'), b=f&&f.querySelector('.bento'); if(!b||!m.clientHeight) return;   /* hidden (another tab): leave it as it was */
   f.style.zoom=''; const gmax=Math.min(innerWidth*.4,200), gmin=56; w.style.setProperty('--g',gmax+'px');
   const cs=getComputedStyle(m), avail=m.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom), ws=getComputedStyle(w),
     wh=w.offsetHeight+parseFloat(ws.marginBottom), k=wh/gmax, g=Math.max(gmin,Math.min(gmax,Math.floor((avail-b.offsetHeight)/k)));
   w.style.setProperty('--g',g+'px'); let need=f.offsetHeight;
   if(need>avail&&g>gmin){ w.style.setProperty('--g',Math.max(gmin,Math.floor(g-(need-avail)/k)-1)+'px'); need=f.offsetHeight; }   /* a little over: the wordmark gives first */
-  if(need>avail) f.style.zoom=String(Math.max(.8,Math.floor(avail/need*1000)/1000)); }
+  if(need>avail) f.style.zoom=String(Math.max(.8,Math.floor(avail/need*1000)/1000));
+  /* (12-25) always in the middle, and clear of How to play: on a tall phone the letters at their largest ran into that button, so beside it they are only as wide as the room there is (the G's round corner may reach 3px over) */
+  const h=m.querySelector('#hm-how'); if(!h) return; const q=h.getBoundingClientRect(), c=w.getBoundingClientRect(), room=c.left+c.right-2*(q.right-3); if(c.top<q.bottom&&c.width>room) w.style.setProperty('--g',Math.floor(parseFloat(w.style.getPropertyValue('--g'))*room/c.width)+'px'); }
+function hmWatch(){ hmSay(); if(!window.__hmObs){ const s=$('#scr-match'); if(s){ window.__hmObs=new MutationObserver(()=>hmSay()); window.__hmObs.observe(s,{childList:true}); } } }
 /* (12-11) tells the app whether the home is what shows: only then does it run the frame (and the sky) up behind its nav */
 function hmSay(){ try{ if(window.parent===window) return; const s=document.getElementById('scr-match'); if(s&&s.classList.contains('on')&&!s.firstElementChild) return;   /* empty: it's about to be drawn, say nothing yet */
   const on=!!(s&&s.classList.contains('on')&&s.querySelector(':scope > .mu.menu.hm')); parent.postMessage({gfl:'season-home',on},location.origin); }catch(e){} }
@@ -852,7 +924,7 @@ function resume(){ if(QUICK_ONLY){ LG=null; return false; } LG=scLocal();
   if(!LG||LG.v!==1||!LG.teams) { LG=null; return false; }
   LG.teams.forEach(t=>{ if(t.faab==null) t.faab=100; t.bench=t.bench||[]; }); if(!LG.wire) LG.wire=[];
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])), fresh=p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; else delete p.tag; } };   /* and his overall and his kind of player (12-11), from the new ratings */
-    LG.teams.forEach(t=>{ t.roster.forEach(fresh); t.bench.forEach(fresh); }); LG.wire.forEach(fresh);
+    LG.teams.forEach(t=>{ t.roster.forEach(fresh); t.bench.forEach(fresh); }); LG.wire.forEach(fresh); offerFree(); offered().forEach(fresh);
     const DA=new Map(DEFS.map(d=>['d'+d.id+'-'+d.season,d])); LG.teams.forEach(t=>{ const d=t.dst&&DA.get(t.dst.id); if(d){ t.dst.r=d.r; t.dst.a=d.a&&d.a.slice(); } }); }
   if(gamePlayed()) simRound();
   DR.got=[...LG.teams[0].roster,LG.dstRound===LG.cur?LG.teams[0].dst:null]; DR.i=6; return true; }
