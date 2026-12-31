@@ -187,9 +187,10 @@ function runWaivers(){ if(!wireOpen()) return []; LG.wireDone=LG.cur; const T=LG
 
 const blank=()=>({g:0,w:0,l:0,t:0,pf:0,pa:0,py:0,ry:0,ya:0,take:0,give:0,sk:0});
 
-/* everyone plays everyone once (the circle method), home and away alternating */
-function roundRobin(ids){ const a=ids.slice(); if(a.length%2) a.push(null); const n=a.length, R=[];
-  for(let r=0;r<n-1;r++){ const g=[]; for(let i=0;i<n/2;i++){ const x=a[i], y=a[n-1-i]; if(x!=null&&y!=null) g.push((r+i)%2?{h:x,a:y}:{h:y,a:x}); } R.push(g); a.splice(1,0,a.pop()); }
+/* everyone plays everyone once (the circle method), home and away alternating. (12-30, LAB.fairHome=0: as it was) by the pair alone, and by the week only for the one team that never moves: a team moves
+   on a place each week, so by both it stayed on one side, and of twelve teams one had eleven home games and another one. Now it is half and half, never more than two in a row (with an odd number of teams three) */
+function roundRobin(ids){ const a=ids.slice(), fair=!(typeof window!=='undefined'&&window.LAB&&LAB.fairHome!=null&&!+LAB.fairHome); if(a.length%2) a.push(null); const n=a.length, R=[];
+  for(let r=0;r<n-1;r++){ const g=[]; for(let i=0;i<n/2;i++){ const x=a[i], y=a[n-1-i]; if(x!=null&&y!=null) g.push((fair?i||r:r+i)%2?{h:x,a:y}:{h:y,a:x}); } R.push(g); a.splice(1,0,a.pop()); }
   return R; }
 
 /* THE SEASON PACK. Every team starts from the same spread: one legend, one gold, one silver and two bronze, dealt to the
@@ -307,7 +308,7 @@ function leaveDraft(){ if(typeof PVP_BUILD!=='undefined'&&PVP_BUILD) return pvpC
   DR.i=0; DR.got=[]; setupScreen(); }
 /* THE ✕ IN A HEAD-TO-HEAD GAME (user 12-04): a menu, Leave game or Forfeit, and a forfeit is confirmed first. Watching
    someone else's game, it just leaves. */
-function pvpLeaveNow(){ SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); return pvpLeave(MATCH.M.pvp.doc); }
+function pvpLeaveNow(){ offField(); return pvpLeave(MATCH.M.pvp.doc); }
 function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement('div'); el.id='gmenu'; $('#fw').appendChild(el); }
   const P=MATCH.M&&MATCH.M.pvp, close=()=>{ el.className='subs gm'; $('#ctrl').classList.remove('lock'); }; if(!P) return close();
   el.className='subs gm show'; $('#ctrl').classList.add('lock');
@@ -322,7 +323,7 @@ function gameMenu(step){ let el=$('#gmenu'); if(!el){ el=document.createElement(
 function leaveGame(){ if(LG&&!QUICK&&!(MATCH.M&&MATCH.M.pvp)&&MATCH.waits()) return leaveNow();   /* (12-24) a season game that has not kicked off yet: nothing to lose, so nothing is asked */
   if(MATCH.M&&MATCH.M.pvp){ if(MATCH.M.pvp.spec) return pvpLeaveNow(); return gameMenu(); }
   ask({title:QUICK?'Leave this quick game?':MATCH.busy()?'Leave mid-play? It counts against you':'Leave this game?',img:askVs(ME,CPU),yes:'Leave',no:'Keep playing',danger:true},leaveNow); }
-function offField(){ SIM.stop(); GAME.show(false); const b=$('#ban'); if(b) b.className='banner'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); }
+function offField(){ SIM.stop(); GAME.show(false); const b=$('#ban'), h=$('#hurtn'); if(b) b.className='banner'; if(h) h.className='hurtn'; $('#scr-game').classList.remove('ban'); $('#fw').style.removeProperty('--lift'); ['#ctrl','#drive'].forEach(k=>{ const e=$(k); if(e) e.classList.remove('lock'); }); }   /* (12-30) the buttons a card had locked as well: left with a card up, the next game that went on at the line had dead ones. And the card of an injury */
 function leaveNow(){
   MATCH.keep(true); offField();
   if(QUICK) return quickDone(); if(LG) return hub('next'); DR.i=0; DR.got=[]; setupScreen(); }
@@ -490,7 +491,9 @@ async function cardSeason(d){ await shFonts(); const [c,x]=shCanvas(); const [lg
 /* what goes on each picture */
 function gameShareData(M){ const L=(M.lineup&&M.lineup.length?M.lineup:DR.got.slice(0,5)), ps=M.ps, [a,b]=M.score; let bi=0; L.forEach((p,i)=>{ if(ps[i]&&shScore(ps[i])>shScore(ps[bi])) bi=i; });
   const pvp=!!M.pvp, season=!pvp&&typeof LG!=='undefined'&&LG&&!(typeof QUICK!=='undefined'&&QUICK), me=season?LG.teams[0]:null, them=CPU;
-  return {label:pvp?'Head to head':season?LG.rounds[LG.cur].label:'Quick game', col:(me&&me.col&&me.col[0])||'#4C9EFF', res:a>b?'W':a<b?'L':'T', ot:M.ot,
+  /* (12-30, LAB.tourName=0: as it was) a tournament game goes by its round here too. cardGame puts " · Final" behind it: the title game's round is just that word, so it carries the tournament's in front */
+  const T=pvp&&!(typeof window!=='undefined'&&window.LAB&&LAB.tourName!=null&&!+LAB.tourName)&&M.pvp.doc&&M.pvp.doc.tour, lab=T&&T.lab?(/^final$/i.test(T.lab)?'Tournament':T.lab):'';
+  return {label:pvp?lab||'Head to head':season?LG.rounds[LG.cur].label:'Quick game', col:(me&&me.col&&me.col[0])||'#4C9EFF', res:a>b?'W':a<b?'L':'T', ot:M.ot,
     me:{name:ME.name,logo:ME.logo,sc:a,sub:season?'You · '+recTxt(me.st):'You'}, them:{name:them.name,logo:them.logo,sc:b,sub:season&&them.st?recTxt(them.st):''},
     pog:L[bi]?{p:L[bi],lines:shLines(L[bi],ps[bi])}:null,
     tiles:[[M.st.py+M.st.ry,'Your yards'],[M.opp.yds||0,'Yds allowed'],[M.dst.int+M.dst.fum,'Takeaways'],[M.dst.sk,'Sacks']],

@@ -575,8 +575,8 @@ const M=W.MOVES={on:true,VAR,ONE,build,drawVar,spot,faceEnd,upClip,poseOf,
   /* a miss: one of four, or the plain dive. toward: the way he goes */
   miss(p,vx,vy,t){ if(!M.on) return; const k=mix(p.x,p.y,p.num,t); p.mvk=k<.2?1:k<.4?2:k<.6?3:k<.82?4:0; p.mvd=way(vx||0,vy||(p.facing==='up'?1:-1)); p.mvf=mix(p.num,t)<.5?1:0; p.mvt=t; p.mvl=''; p.mox=p.moy=0; },
   cake(p,o,t){ if(!M.on) return; p.mvk=5; p.mvd=way(o.x-p.x,o.y-p.y); p.mvf=mix(p.num,t)<.5?1:0; p.mvt=t; p.mvl=''; p.mox=p.moy=0; },
-  /* where he is drawn, off his real spot (yards): all of it while he is down, gone by the time he is on his feet */
-  off(p){ const m=MEN.get(p); if(!p.mox&&!p.moy) return null; const k=m&&m.k!=null?m.k:0; return k?[p.mox*k,p.moy*k]:null; } };
+  /* where he is drawn, off his real spot (yards): all of it while he is down, gone by the time he is on his feet. (12-30, seen in the joined round) The first picture after his scene is asked for before he has been drawn once himself: he lay up to two yards away for that one picture, and then where the scene left him */
+  off(p){ const m=MEN.get(p); if(!p.mox&&!p.moy) return null; const k=m&&m.mvt===p.mvt?m.k||0:LIE.has(p.state)?1:0; return k?[p.mox*k,p.moy*k]:null; } };
 const S_t=h=>h.t||0;
 
 /* ═══ WHO IS DRAWN BY THIS FILE, OUTSIDE A SCENE ═══ the one place that says so: a man left lying by one of these scenes, a

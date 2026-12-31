@@ -117,20 +117,26 @@ async function pvpBadge(){ pvpOwedRetry().catch(()=>{}); const el=document.query
    The viewer's own team is set aside while they watch and put back the moment they leave. Nothing is written. */
 let PVP_SPEC_ME=null;
 function pvpSpecEnd(){ if(PVP_SPEC_ME){ ME=PVP_SPEC_ME; PVP_SPEC_ME=null; } }
-async function pvpWatch(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); }
+async function pvpWatch(id,still){ let g; try{ g=await pvpLoad(id); }catch(e){ return !still||still()?toastS('Couldn’t load the game'):null; } if(still&&!still()) return;
   if(!g||!g.tour||!g.a||!g.b||!g.a.team||!g.b.team) return toastS('That game hasn’t started');
-  if(String(g.a.tid)===pvpTid()||String(g.b.tid)===pvpTid()) return pvpOpen(id);   /* your own game plays as yours */
+  if(String(g.a.tid)===pvpTid()||String(g.b.tid)===pvpTid()) return pvpOpen(id,still);   /* your own game plays as yours */
   const home=g.a, away=g.b;
   { const PA=new Map(POOL.map(p=>[p.id+'-'+p.season,p])); [home,away].forEach(s=>(s.team.five||[]).forEach(p=>{ const q=p&&PA.get(p.id+'-'+p.season); if(q&&q.a&&q.pos===p.pos){ p.a=q.a.slice(); p.r=q.r; if(q.tag) p.tag=q.tag; } })); }   /* and his overall and tag (12-11) */
-  pvpSpecEnd(); PVP_SPEC_ME=ME; ME=Object.assign({},PVP_SPEC_ME,{name:home.name,logo:home.logo||null});
+  pvpSpecEnd(); const as=Object.assign({},ME,{name:home.name,logo:home.logo||null});   /* (12-30) he only becomes them as the game comes up: gone by then, no page has met him under their name */
   DR.got=[...home.team.five,home.team.dst]; QUICK=false;
   CPU={name:away.name,logo:away.logo,roster:away.team.five,dst:away.team.dst};
-  const [hc,ac]=await Promise.all([logoColors(ME),logoColors(CPU)]); const [hk,ak]=dressTeams(hc,ac,home.tid,away.tid); setKits(hk,ak);
+  const [hc,ac]=await Promise.all([logoColors(as),logoColors(CPU)]); if(still&&!still()) return; pvpSpecEnd(); PVP_SPEC_ME=ME; ME=as; const [hk,ak]=dressTeams(hc,ac,home.tid,away.tid); setKits(hk,ak);
   screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home:true,label:'Tournament',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role:'a',doc:g,spec:true}}); }
 /* leaving a game goes back where it came from: a tournament game to the tournament (user 12-01: the two are completely
    separate), anything else to the head-to-head list */
 function pvpLeave(doc){ pvpSpecEnd(); if(!(doc&&doc.tour&&typeof tourOpen==='function')) return pvpHub();
   try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null; return tourOpen(); }
+/* (12-30, LAB.openStill=0: as it was) a game tapped here is only gone into while the page it was tapped on is still up: on a slow line he had left the page, and was pulled into the game when it came. The page, not the row: the list draws itself anew.
+   Left once is left: back on the list a moment later he was still pulled in, and after a tap on another game there he got the first one. So the page is watched until it goes, and only the last game tapped opens.
+   The same for Play and Watch on the tournament's page (#tr-root), and for an invite he said Accept to */
+let OPN=0;
+const openStill=id=>{ if(typeof window!=='undefined'&&window.LAB&&LAB.openStill!=null&&!+LAB.openStill) return undefined; const n=++OPN, sc=id==='#tr-root'?'#scr-hub':'#scr-match', s=$(sc), up=()=>!!$(sc+'.on '+id); let left=false;
+  if(s&&typeof MutationObserver!=='undefined'){ const o=new MutationObserver(()=>{ if(!up()){ left=true; o.disconnect(); } }); o.observe(s,{attributes:true,attributeFilter:['class'],childList:true}); } return ()=>!left&&n===OPN&&up(); };
 async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=true; clearTimeout(P.pollT); MATCH.M.pvp=null; } }catch(e){} PVP_BUILD=null; PVP_FORCE=null; PVP_BANK=null;
   screen('match'); const back=()=>{ DR.i=0; DR.got=[]; setupScreen(); };
   $('#scr-match').innerHTML=`<div class="mu pv mn-pg">${mnHead('Head to head','faceoff')}<div class="pv-list" id="pv-list"><div class="lg-empty">Loading</div></div>${mnFoot('<button class="btn w" id="pv-new">New game</button>')}</div>`;
@@ -147,7 +153,7 @@ async function pvpHub(){ pvpSpecEnd(); try{ const P=MATCH.M.pvp; if(P){ P.left=t
   paintArt(); old.filter(x=>x.st==='declined').forEach(pvpMarkDeclined);
   document.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>pvpAccept(b.dataset.acc));
   document.querySelectorAll('[data-dec]').forEach(b=>b.onclick=()=>pvpDecline(b.dataset.dec));
-  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>pvpOpen(b.dataset.open)); }
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>pvpOpen(b.dataset.open,openStill('#pv-list'))); }
 
 /* the homepage's invite card opens the list: on a fresh frame by ?pvp=1, on one already open by a message (not in
    the middle of a game, which stays where it is) */
@@ -184,7 +190,7 @@ async function pvpNew(opp){ const pg=$('#pv-list'); try{ PVP_BOX=await pvpBoxGet
     { const sc=$('#scr-match .mu.pv'); if(sc) sc.scrollTop=y0; if(window.scrollY!==wy0) window.scrollTo(0,wy0); }
     $('#pv-back').onclick=()=>pvpHub(); mnWire(R,PK,draw);
     /* (12-23) a manager you have a game with: it opens. Your own invite to him, still waiting, is on the list */
-    document.querySelectorAll('.mn-op [data-o]').forEach(b=>b.onclick=()=>{ const x=pvpOpenWith(PVP_BOX,b.dataset.o); if(x) return x.st==='active'?pvpOpen(x.id):x.role==='b'?pvpAccept(x.id):pvpHub(); R.opp=b.dataset.o; draw(); });
+    document.querySelectorAll('.mn-op [data-o]').forEach(b=>b.onclick=()=>{ const x=pvpOpenWith(PVP_BOX,b.dataset.o); if(x) return x.st==='active'?pvpOpen(x.id,openStill('#pv-go')):x.role==='b'?pvpAccept(x.id):pvpHub(); R.opp=b.dataset.o; draw(); });
     $('#pv-go').onclick=async()=>{ try{ const bx=await pvpBoxGet(pvpTid()); if(pvpOpenWith(bx,R.opp)) return toastS('You already have a game going with '+(opps.find(x=>x.tid===R.opp)||{}).name); }catch(e){}
       const rules={qlen:+R.qlen||420,mode:R.mode,pos:R.pos.slice(0,5).concat(R.dst),pack:{...R.pack},dst:R.mode==='gabe'?'legend':R.dst}, o=opps.find(x=>x.tid===R.opp);
       pvpBuild(rules,async team=>{ const g={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),v:1,created:Date.now(),status:'invited',time:R.time,wx:R.wx,rules,
@@ -238,8 +244,8 @@ function pvpTermsHTML(g){ const R=g.rules||{}, TL={any:'Random',bronze:'Bronze',
   const row=(l,v)=>`<div><span>${l}</span><b>${v}</b></div>`;
   return `<div class="pv-terms">${row('Quarters',Math.round((R.qlen||420)/60)+' minutes')}${row('Time',{day:'Day',dusk:'Dusk',night:'Night'}[g.time]||'Night')}${row('Weather',{clear:'Clear',rain:'Rain',snow:'Snow'}[g.wx]||'Clear')}
     ${row('Teams',team)}${row('Defense',R.mode==='gabe'?'Legend, all ten men 99':TL[R.dst||(R.pos||[])[5]||'any'])}${row('Overtime','Until somebody wins')}</div>${spots}`; }
-async function pvpAccept(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||g.status!=='invited') return pvpHub();
-  let crossed=null; try{ const bx=await pvpBoxGet(pvpTid()), o=pvpOpenWith(bx,g.a.tid,id); if(o&&o.st==='active') return toastS('Finish your game with '+g.a.name+' first'); if(o) crossed=o.id; }catch(e){}
+async function pvpAccept(id){ const pg=$('#scr-match.on #pv-list,#scr-match.on #pv-go'), still=pg&&openStill('#'+pg.id), left=()=>!!still&&!still(); let g; try{ g=await pvpLoad(id); }catch(e){ return left()?null:toastS('Couldn’t load the game'); } if(left()) return; if(!g||g.status!=='invited') return pvpHub();
+  let crossed=null; try{ const bx=await pvpBoxGet(pvpTid()), o=pvpOpenWith(bx,g.a.tid,id); if(o&&o.st==='active') return toastS('Finish your game with '+g.a.name+' first'); if(o) crossed=o.id; }catch(e){} if(left()) return;   /* he went elsewhere while it was asked for: that page stays */
   screen('match'); $('#scr-match').innerHTML=mnInvite(g); paintArt();   /* (12-23) the invite as its game: v6-menus.js */
   $('#pv-back').onclick=()=>pvpHub(); $('#pv-dec').onclick=()=>pvpDecline(id);
   $('#pv-acc').onclick=()=>pvpBuild(g.rules,async team=>{ try{ const f=await pvpLoad(id); f.b=Object.assign(f.b,{team,name:ME.name,logo:ME.logo||f.b.logo}); f.status='active'; f.next='a'; await pvpSave(f); await pvpBoxes(f); toastS(f.toss?'Game on: they call the toss':'Game on: their ball first');
@@ -314,7 +320,7 @@ function pvpToss(g,role){ const op=g[role==='a'?'b':'a'], T=g.toss||{}, oN=esc(o
     $('#pv-tz-go').onclick=()=>{ pvpTossSaw(g.id); pvpOpen(g.id); }; };
   if(pvpTossV(g.id)>=1) return recap();
   draw(callBy+' called '+PVP_HT[T.call].toLowerCase(),' ','',null); pvpTossSaw(g.id,1); flip(T.res).then(recap); }
-async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return toastS('Couldn’t load the game'); } if(!g||!g.a.team||!g.b.team) return pvpLeave(g);
+async function pvpOpen(id,still){ let g; try{ g=await pvpLoad(id); }catch(e){ return !still||still()?toastS('Couldn’t load the game'):null; } if(still&&!still()) return; if(!g||!g.a.team||!g.b.team) return pvpLeave(g);
   const role=pvpRoleOf(g), me=g[role], op=g[role==='a'?'b':'a'];
   if(g.status==='active'){ const e=PVP_BOX&&PVP_BOX.games.find(x=>x.id===g.id); if(!e||String(e.turn)!==String(g[g.next].tid)) pvpBoxes(g,null,'me').catch(()=>{}); }   /* a stale entry heals on opening */
   /* and while it is their move, theirs too: a drive whose saves were cut off (the app closed straight after) left the other
@@ -326,6 +332,6 @@ async function pvpOpen(id){ let g; try{ g=await pvpLoad(id); }catch(e){ return t
   DR.got=[...me.team.five,me.team.dst]; QUICK=false;
   CPU={name:op.name,logo:op.logo,roster:op.team.five,dst:op.team.dst};
   const meT=Object.assign({},ME,{name:me.name,logo:me.logo||ME.logo});
-  const [mine,theirs]=await Promise.all([logoColors(meT),logoColors(CPU)]), home=role==='a';
+  const [mine,theirs]=await Promise.all([logoColors(meT),logoColors(CPU)]), home=role==='a'; if(still&&!still()) return;
   const [hk,ak]=dressTeams(home?mine:theirs,home?theirs:mine,home?me.tid:op.tid,home?op.tid:me.tid); setKits(home?hk:ak,home?ak:hk);
   screen('game'); MATCH.start({qlen:(g.rules&&g.rules.qlen)||420,team:CPU,dst:CPU.dst,off:offR(CPU),home,label:g.tour?'Tournament':'Head to head',mustWin:false,lineup:DR.got.slice(0,5),time:g.time,rain:g.wx==='rain',snow:g.wx==='snow',pvp:{id:g.id,role,doc:g}}); }

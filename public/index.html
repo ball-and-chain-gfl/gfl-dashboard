@@ -8372,8 +8372,9 @@
     if ('serviceWorker' in navigator) {
       // If an existing SW is replaced by a new build, reload once so the latest UI shows immediately.
       var _hadController = !!navigator.serviceWorker.controller, _swReloaded = false;
+      // Not in the middle of a game: updLater (app.js) says so, remembers it, and reloads once he is out of it (12-30).
       navigator.serviceWorker.addEventListener('controllerchange', function () {
-        if (_hadController && !_swReloaded) { _swReloaded = true; location.reload(); }
+        if (_hadController && !_swReloaded && !(window.updLater && window.updLater())) { _swReloaded = true; location.reload(); }
       });
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('/sw.js').then(function (reg) {

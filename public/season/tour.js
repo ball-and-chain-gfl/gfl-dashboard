@@ -384,8 +384,8 @@ async function tourLock(){ const order=(TOUR_ORDER||[]).slice(); let made=[];
   try{ const N=await tourWrite(F=>{ made=[]; if(!F||F.status!=='seeding') return null; const s=order.filter(t=>F.teams[t]); if(s.length!==F.size) return null; F.seeds=s; F.status='ko'; made=tAdvance(F,Date.now()); return F; });
     if(N&&made.length) await tMakeAll(N,made); }catch(e){ toastS('Couldn’t set the bracket'); }
   TOUR_ORDER=null; TOUR_SEL=null; tourView(); }
-async function tourPlay(k){ const T=TOUR, G=T&&(T.games||[]).find(x=>x.k===k); if(!G) return; let g=null;
-  try{ g=await pvpLoad(G.id); if(!g){ await tMake(T,G); } }catch(e){ return toastS('Couldn’t load the game'); } pvpOpen(G.id); }
+async function tourPlay(k){ const T=TOUR, G=T&&(T.games||[]).find(x=>x.k===k); if(!G) return; let g=null; const still=openStill('#tr-root');   /* (12-30) a slow line: only while this page is up, and only the last tap */
+  try{ g=await pvpLoad(G.id); if(!g){ await tMake(T,G); } }catch(e){ return !still||still()?toastS('Couldn’t load the game'):null; } if(still&&!still()) return; pvpOpen(G.id,still); }
 
 /* ═══ THE HUB ═══ the bracket (and the groups), your games, the leaders. Nothing else. */
 const T_ICONS={groups:['............','.####..####.','.#..#..#..#.','.#..#..#..#.','.####..####.','............','............','.####..####.','.#..#..#..#.','.#..#..#..#.','.####..####.','............'],
@@ -418,7 +418,7 @@ function tourView(tab){ const T=TOUR; if(!tourLive(T)) return setupScreen(); scr
   document.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:b.dataset.tk,k:-1}; tourView(); });
   document.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>{ TOUR_SORT={tab:TOUR_SORT.tab,k:+b.dataset.ts}; tourView(); });
   document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>tourPlay(b.dataset.play));
-  document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>pvpWatch(b.dataset.watch));
+  document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=()=>pvpWatch(b.dataset.watch,openStill('#tr-root')));
   document.querySelectorAll('[data-end]').forEach(b=>b.onclick=()=>tourEndAsk(b.dataset.end));
   document.querySelectorAll('[data-grp]').forEach(b=>b.onclick=()=>{ TOUR_GRP=+b.dataset.grp; tourView(); });
   { const W=$('.kt-wrap'); if(W){ if(TOUR_BTX!=null) W.scrollLeft=TOUR_BTX; else if(W.scrollWidth>W.clientWidth){ const c=W.querySelectorAll('.kt-col')[TOUR_RND||0]; if(c) W.scrollLeft=Math.max(0,c.offsetLeft-W.offsetLeft-(W.clientWidth-c.offsetWidth)/2); } W.onscroll=()=>{ TOUR_BTX=W.scrollLeft; }; } }

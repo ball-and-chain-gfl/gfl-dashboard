@@ -26,12 +26,13 @@ const askVs=(a,b)=>`<span class="ak-c">${crest(a)}</span><i>vs</i><span class="a
 /* THE SECOND TAP OF A DOUBLE TAP never answers the screen the first one opened: when the button that was tapped has gone and
    something else is under the thumb, that tap is let go. The clock starts when the new screen has been drawn, however long that
    took. A play is left alone: there a quick second tap is meant. (12-24) Not after a card: behind Touchback, Go for two or
-   the extra point the second tap ran a play or a kick nobody picked. Only Return it lets it through. */
-{ let b=null, id='', at=0, x=0, y=0, eat=false; const sig=e=>{ const k=e.target.closest&&e.target.closest('button'); return k?k.id+k.className+k.textContent:''; };
-  const second=e=>b&&e.timeStamp-at<300&&Math.hypot(e.clientX-x,e.clientY-y)<30&&!b.getClientRects().length&&sig(e)!==id;
+   the extra point the second tap ran a play or a kick nobody picked. Only Return it lets it through.
+   (12-30) And a question (.ak) that comes up under a tap on the game itself, LAB.askTwo=0: not: X tapped twice brought it up and put it away. one: the question the last tap was in */
+{ let b=null, id='', at=0, x=0, y=0, eat=false, one=null; const q=e=>e.target.closest&&!(typeof window!=='undefined'&&window.LAB&&LAB.askTwo!=null&&!+LAB.askTwo)&&e.target.closest('.ak')||null, sig=e=>{ const k=e.target.closest&&e.target.closest('button'); return k?k.id+k.className+k.textContent:''; };
+  const near=(e,ms)=>e.timeStamp-at<ms&&Math.hypot(e.clientX-x,e.clientY-y)<30, second=e=>b&&near(e,300)&&!b.getClientRects().length&&sig(e)!==id||near(e,400)&&!!q(e)&&q(e)!==one;
   if(typeof window!=='undefined'&&window.addEventListener){ window.addEventListener('pointerdown',e=>{ if(eat=!!second(e)) e.stopImmediatePropagation(); },true); window.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; if(eat||second({target:e.target,timeStamp:e.timeStamp,clientX:t.clientX,clientY:t.clientY})) e.stopImmediatePropagation(); },{capture:true,passive:true});   /* (12-25) the same finger said the other way: the kick's meter listens to both */
     window.addEventListener('click',e=>{ if(!e.isTrusted&&!e.detail) return; if(eat||second(e)){ eat=false; e.stopImmediatePropagation(); e.preventDefault(); return; }
-      const k=e.target.closest&&e.target.closest('button,.bt'); b=k&&(!k.closest('#scr-game')||k.closest('.subs')||k.closest('#ban,.sty-go')&&!/^\s*Return/.test(k.textContent))?k:null; id=sig(e); x=e.clientX; y=e.clientY; at=1/0; requestAnimationFrame(()=>requestAnimationFrame(()=>{ at=performance.now(); })); },true); } }
+      const k=e.target.closest&&e.target.closest('button,.bt'); b=k&&(!k.closest('#scr-game')||k.closest('.subs')||k.closest('#ban,.sty-go')&&!/^\s*Return/.test(k.textContent))?k:null; one=q(e); id=sig(e); x=e.clientX; y=e.clientY; at=1/0; requestAnimationFrame(()=>requestAnimationFrame(()=>{ at=performance.now(); })); },true); } }
 /* NEW SEASON: nothing goes until the packs are opened. From the menu and the hub it opens the league picker; the question comes
    at Open Season Pack, when there's a season to lose, and only a yes lets the old one go */
 function newSeasonAsk(go){ const L=LG, clear=()=>{ if(LG) newSeason(true); DR.i=0; DR.got=[]; go(); };

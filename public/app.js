@@ -10334,6 +10334,7 @@ function fsLiftArm(){
 function fsLift(){
   if(!_fsLiftT||Date.now()<_fsLiftDue) return;
   if(document.visibilityState!=='visible') return;          // the next showing does it
+  if(typeof updLater==='function'&&updLater()) return;      // in the middle of a game: once he is out of it
   location.reload();
 }
 if(typeof document!=='undefined') document.addEventListener('visibilitychange',()=>{ try{ fsLift(); }catch(e){} });
@@ -10697,7 +10698,7 @@ function seasonNavSync(){
     put(); setTimeout(put,320); }
 }
 addEventListener('resize',()=>{ if(_activeTab==='season') seasonNavSync(); });
-addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-screen') return; _seasonGame=!!e.data.game; seasonNavSync(); });
+addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-screen') return; _seasonGame=!!e.data.game; seasonNavSync(); seasonSaid(e); });
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-home') return; _seasonHome=!!e.data.on; seasonNavSync(); });
 addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.gfl!=='season-menu'||_activeTab!=='season') return;
   document.documentElement.classList.add('season-peek'); try{ toggleTabDD(true); }catch(_){} });
@@ -31666,6 +31667,44 @@ const UPD_IDLE=30*1000;        // if found mid-session, wait for a quiet moment
 const UPD_FLOOR=45*1000;       // never reload twice inside this window
 let _bootFp=null, _updPending=false, _idleTimer=null;
 
+/* ── NOT IN THE MIDDLE OF A GAME (12-30) ────────────────────────────────────
+   GFL Seasons sits in a frame of its own, so a thumb at work in a game never
+   reached the listeners further down: a man playing counted as idle, the page
+   reloaded under him and the play he was in was booked as a lost down. Every
+   reload of this page asks first: the build found here (updHold), the new
+   worker taking over (index.html) and the read limit lifting (fsLift).
+   Busy is what the frame said last: a game, its final page or a pack, whichever
+   tab is open. Then the reload is remembered and comes after thirty quiet
+   seconds once he is out of it, or at once when he comes back from another app.
+   Until then it is held (_updHeld, with _idleTimer running), whoever asks: his
+   first touch of the site's own menu after a game is a focus, and must not be
+   what throws the page away.
+   A game nobody has touched for half an hour, by the clock, holds nothing back:
+   a phone put down on a waiting page still gets its update. */
+const SEA_HOLD=true;
+const SEA_LEFT=30*60*1000;
+let _seasonBusy=false, _seasonTouch=0, _updHeld=false;
+function seasonBusy(){ return SEA_HOLD&&_seasonBusy&&Date.now()-_seasonTouch<SEA_LEFT&&!!document.querySelector('.season-frame'); }
+function seasonTouched(){ _seasonTouch=Date.now(); if(_updPending) updArmIdle(); }
+/* the frame says which screen it is on. Its window is the real one by then, so this is where its touches start to count
+   (the same listener on the same window is only ever there once) */
+function seasonSaid(e){
+  if(!SEA_HOLD) return;
+  const was=_seasonBusy; _seasonBusy=!!e.data.busy;
+  if(_seasonBusy&&!was) _seasonTouch=Date.now();
+  try{ e.source.addEventListener('pointerdown',seasonTouched,{capture:true,passive:true}); }catch(_){}
+  if(was&&!_seasonBusy&&_updPending){ _updHeld=true; updArmIdle(); }   // out of it: a quiet moment first, or the page he just opened is gone
+}
+/* in a game: not now. It is remembered, and asked again when nobody has touched the game for SEA_LEFT */
+function updHold(){
+  if(!seasonBusy()) return false;
+  _updPending=_updHeld=true; updArmIdle(_seasonTouch+SEA_LEFT-Date.now());
+  return true;
+}
+/* the same for the reloads that don't start here (index.html, fsLift): not in a game, nor in the quiet wait after one.
+   It never throws: when a broken release has stopped this file halfway, the page must still take the repair */
+function updLater(){ try{ return updHold()||_updHeld; }catch(e){ return false; } }
+
 async function updFingerprint(){
   const parts=[];
   for(const f of UPD_WATCH){
@@ -31679,21 +31718,25 @@ async function updFingerprint(){
   return /[^|]/.test(fp)?fp:null;
 }
 function updReload(){
+  if(updHold()) return;                                 // a game began while the new worker was fetched
   let last=0; try{ last=+(sessionStorage.getItem('gfl-upd-reload')||0); }catch(e){}
   if(Date.now()-last<UPD_FLOOR) return;                 // guard against loops
   try{ sessionStorage.setItem('gfl-upd-reload',String(Date.now())); }catch(e){}
   location.reload();
 }
-async function updApply(){
+async function updApply(once){
+  if(updHold()) return;
   try{
     const reg=await navigator.serviceWorker.getRegistration();
     if(reg){ await reg.update(); }                       // pull the new worker first
+    /* after a game, once and not twice: that worker reloads the page itself as it takes over (index.html). If it never does, this asks again */
+    if(once&&reg&&reg.installing) return updArmIdle(UPD_FLOOR);
   }catch(e){}
   updReload();
 }
-function updArmIdle(){
+function updArmIdle(ms){
   clearTimeout(_idleTimer);
-  _idleTimer=setTimeout(()=>{ if(_updPending) updApply(); },UPD_IDLE);
+  _idleTimer=setTimeout(()=>{ if(!_updPending) return; const held=_updHeld; _updHeld=false; updApply(held); },ms||UPD_IDLE);
 }
 async function updCheck(reason){
   if(document.visibilityState!=='visible') return;
@@ -31709,7 +31752,7 @@ function initAutoUpdate(){
   updFingerprint().then(fp=>{ if(fp&&!_bootFp) _bootFp=fp; });
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') updCheck('resume'); });
   window.addEventListener('pageshow',()=>updCheck('resume'));
-  window.addEventListener('focus',()=>updCheck('resume'));
+  window.addEventListener('focus',()=>{ if(_updHeld) updArmIdle(); else updCheck('resume'); });   // out of the frame onto the page is a focus too: back from another app is told by the two above
   window.addEventListener('online',()=>updCheck('resume'));
   setInterval(()=>updCheck('poll'),UPD_POLL);
   ['pointerdown','keydown','scroll','touchstart'].forEach(ev=>

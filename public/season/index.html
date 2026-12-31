@@ -1787,9 +1787,9 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SHOT=id=>`https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/${id}.png&w=350`;
 const AB={Cardinals:'ari',Falcons:'atl',Ravens:'bal',Bills:'buf',Panthers:'car',Bears:'chi',Bengals:'cin',Browns:'cle',Cowboys:'dal',Broncos:'den',Lions:'det',Packers:'gb',Texans:'hou',Colts:'ind',Jaguars:'jax',Chiefs:'kc',Raiders:'lv',Chargers:'lac',Rams:'lar',Dolphins:'mia',Vikings:'min',Patriots:'ne',Saints:'no',Giants:'nyg',Jets:'nyj',Eagles:'phi',Steelers:'pit','49ers':'sf',Seahawks:'sea',Buccaneers:'tb',Titans:'ten',Commanders:'wsh'};
 const nflImg=(n,c)=>AB[n]?`<img class="${c||''}" src="https://a.espncdn.com/i/teamlogos/nfl/500/${AB[n]}.png" alt="">`:'';
-/* inside the app, it says whether you're in a game: only then does the app's nav step aside */
+/* inside the app, it says whether you're in a game: only then does the app's nav step aside. busy: a game, its final page or a pack, which no reload may cut short (12-30) */
 function screen(n){ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+n)); if(n==='game'){ GAME.size(); } if(typeof SND!=='undefined') SND.stadium(n==='game'?.85:0);
-  try{ if(window.parent!==window) parent.postMessage({gfl:'season-screen',game:n==='game'},location.origin); }catch(e){} if(typeof hmSay==='function') hmSay(); }
+  try{ if(window.parent!==window) parent.postMessage({gfl:'season-screen',game:n==='game',busy:n==='game'||n==='final'||n==='draft'},location.origin); }catch(e){} if(typeof hmSay==='function') hmSay(); }
 /* the film grain, made here */
 (()=>{ const c=document.createElement('canvas'); c.width=c.height=96; const x=c.getContext('2d'), d=x.createImageData(96,96);
   for(let i=0;i<d.data.length;i+=4){ const v=Math.random()<.5?0:255; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=Math.random()*16; }

@@ -1273,6 +1273,7 @@ function makeGame(){
     p.bkp=may&&back&&Math.abs(p.vy)>Math.abs(p.vx)*.7&&sp>.5&&sp<(p.bkp?4.6:3.4)?1:0;
     if(p.bkp){ p.lk=o?'up':'down'; p.ph+=sp*dt*1.1; return; }
     if(p===S.QB&&S.eye&&S.eye.r&&sp<=3){ p.lk=face8(S.eye.r.x-p.x,Math.max(3,S.eye.r.y-p.y),p.lk||p.facing); return; }   /* (try-out kEyes) he looks where your finger is */
+    if(sp>3&&p.lk&&p.hT===t&&KNOB('faceFix',1)){ p.lk=face8(p.vx,p.vy,p.lk); return; }   /* (12-30) the very step he breaks into a run: p.facing is only looked at again in the next one, so an old one showed for a sixtieth of a second, some eight times a play */
     if(sp>3||p.pos==='OL'||p.pos==='DL'||p===S.QB){ p.lk=''; return; }
     const F=p.ft||(p.ft={at:t}); if(sp>.9){ F.at=t; p.lk=face8(p.vx,p.vy,p.lk||p.facing); return; }
     if(t-F.at>.15){ const b=S.ball.air?S.ball.air.to:S.ball.holder; if(b&&b!==p&&Math.hypot(b.x-p.x,b.y-p.y)>1) p.lk=face8(b.x-p.x,b.y-p.y,p.lk||p.facing); } }
@@ -1544,6 +1545,7 @@ function makeGame(){
       if(sp>3&&!p.down&&p.pos!=='OL'&&(!p.hT||t-p.hT>.1)){ const ux=p.vx/sp, uy=p.vy/sp; if(p.hx!=null&&p.hx*ux+p.hy*uy<.7&&!(p.plantUntil>t-.3)){ p.plantUntil=t+.12; p.plantDir=Math.sign(p.hx*uy-p.hy*ux)||1; } p.hx=ux; p.hy=uy; p.hT=t; }
       else if(sp<=3) p.hx=null;
       else if(sp>.6){ p.facing=face8(p.vx,p.vy,p.facing); }
+      if(p.hT===t&&(p===carrier&&S.cut&&t<S.cut.until+.12||p.mir&&t<p.mir&&p.mirC)&&KNOB('faceFix',1)) p.facing=face8(p.vx,p.vy,p.facing);   /* (12-30, seen in the joined round) once in a tenth of a second the line above was passed over, and what the cut and the shuffle ask for (up, down) showed for one picture: the runner's back flashed two or three times a cut, and so did the man across from him */
       feet(p,sp,t,dt,carrier,hold);
       if(p.state==='leap') vmax*=.4;
       if(p===S.carrier&&p.lower&&t<p.lower&&!HOLD.has(p.state)) p.state='truck';
@@ -2632,7 +2634,8 @@ function makeGame(){
     end(dIn?'Broken up':'Incomplete',dIn?(dbl?'Double covered'+(d&&d.name?'; '+d.name+' won it.':', and they won it.'):d&&d.name?'Contested, and '+d.name+' won it.':'Contested, and the defender won it.'):diving?'He laid out for it and couldn\'t hold on.':inHands?'Dropped.':'Just out of his reach.','inc',0,to);
   }
   function end(head,body,kind,yards,at){
-    if(S.over) return; S.over=true; S.endT=S.t; S.P.forEach(p=>{ if(p.lk&&(p.state==='run'||p.state==='stance')) p.facing=p.lk; p.lk=''; p.bkp=0; }); S.cele=null; S.phase='done'; S.doneAt=performance.now(); S.nx=null; S.ball.air=null; if(at&&kind!=='to') S.landed=at;
+    if(S.over) return; S.over=true; if(KNOB('endHold',1)){ S.hold=null; S.press=null; S.gaps=null; }   /* (12-30) the throw he was still holding goes with the whistle: the ring, the bars and the dots stood until the thumb came up, and the dots came out of a man on the ground */
+    S.endT=S.t; S.P.forEach(p=>{ if(p.lk&&(p.state==='run'||p.state==='stance')) p.facing=p.lk; p.lk=''; p.bkp=0; }); S.cele=null; S.phase='done'; S.doneAt=performance.now(); S.nx=null; S.ball.air=null; if(at&&kind!=='to') S.landed=at;
     /* (12-23) the big letters say touchdown: the bar and the card say who, and from how far */
     const tw=kind==='td'&&!tryFor2()?S.carrier||S.ball.holder:null, line=tw?(tw.name?(typeof lastN==='function'&&!/^Backup /.test(tw.name)?lastN(tw.name):tw.name):'#'+tw.num)+', '+yards+(yards===1?' yard':' yards'):null;
     S.result={head,body,kind,yards,line,at:at?{x:at.x,y:at.y}:null,injury:S.injury||null};
