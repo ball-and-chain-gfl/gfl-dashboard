@@ -4887,7 +4887,7 @@
     /* the game is the screen (seasonNavSync): pinned to it, exactly its size, a phone's width on a desktop; nothing
        under it scrolls, and the nav steps aside until the game's menu button asks for it */
     /* on the tab, outside a game: the nav stays, the frame fills the screen under it, and nothing else shows */
-    html.season-on,html.season-on body{overflow:hidden;overscroll-behavior:none;}
+    html.season-on,html.season-on body{overflow:hidden;overscroll-behavior:none;} html.season-on{scrollbar-gutter:auto!important;}   /* nothing scrolls here: no empty strip kept for a scroll bar at the right edge of a computer's screen (12-31) */
     html.season-on footer,html.season-on #sec-nav{display:none;}
     /* the pinned matchup/punishment bar sits over the bottom of the game (its menu, its play buttons): not on this tab */
     html.season-on #my-matchup,html.season-full #my-matchup{display:none!important;}

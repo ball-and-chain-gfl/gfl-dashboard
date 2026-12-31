@@ -120,7 +120,7 @@ const ID={dyn:'bt-dyn',back:'hm-back',tour:'tour-view',h2h:'qgpvp',hist:'st-tro'
 const places=(D,n)=>KEYS.map(k=>`<div class="mp-pl${D.lit[k]?' lit':''}${D.at===k?' at':''}${D.shut&&D.shut[k]?' shut':''}" data-k="${k}"><i class="mp-lit"></i><button type="button" class="mp-hit" id="${k==='season'?(D.has?'bt-cont':'bt-new'):ID[k]}" aria-label="${say(k,D)}"${D.shut&&D.shut[k]?' disabled':''}></button><div class="mp-sg">${sign(k,D,n)}</div></div>`).join('');
 let NOW='', D0=null, N='s';
 function html(){ const r=room(); N=pick(r.W,r.h).n; D0=facts(); NOW=JSON.stringify(D0);
-  return `<div class="mu menu hm mp"><div class="mp-map${SC?' sc':''}" id="mp-map" data-n="${N}"><div class="mp-dots"></div><i class="mp-pic"></i>${SC?'<i class="mp-side"></i><i class="mp-side r"></i><i class="mp-seam"></i><i class="mp-seam r"></i><i class="mp-foot"></i>':''}
+  return `<div class="mu menu hm mp"><div class="mp-map${SC?' sc':''}" id="mp-map" data-n="${N}"><i class="mp-pic"></i>${SC?'<i class="mp-side"></i><i class="mp-side r"></i><i class="mp-seam"></i><i class="mp-seam r"></i><i class="mp-foot"></i>':''}
     <div class="mp-top"><div class="mp-wm" role="img" aria-label="GFL Seasons"><b aria-hidden="true">GFL</b><span aria-hidden="true">Seasons</span></div><button type="button" class="mp-t" id="hm-how"><span>How to play</span></button>${lookBtn()}${typeof SND!=='undefined'?SND.btn('mp-t mp-snd'):''}</div>
     <div class="mp-pls">${places(D0,N)}</div></div></div>`; }
 /* everything in its place for the frame as it is: whole pixels, no sign over the edge. True when the map is what shows */
